@@ -8,7 +8,7 @@
  * them at once (lib/chatHub.ts).
  */
 import type { TablesUpdate } from "@crewtavo/core";
-import { ADMINS, channelSlug, CHAT_COLORS, chatRoleKey, isChatColor, isRole, ROLE_LABELS, STAFF, type ChatColor, type Role } from "@crewtavo/core";
+import { ADMINS, channelSlug, CHAT_COLORS, CHAT_MAX_CHARS, chatRoleKey, isChatColor, isRole, ROLE_LABELS, STAFF, type ChatColor, type Role } from "@crewtavo/core";
 import { isReactionKind, orderReactions, reactionKind } from "@crewtavo/core/chatEmoji";
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
@@ -332,7 +332,7 @@ chat.get("/chat/channels/:id/members", requireUser, requireCompany(), async (c) 
   });
 });
 
-export const messageBody = z.string().max(4000, "Messages can be up to 4,000 characters.");
+export const messageBody = z.string().max(CHAT_MAX_CHARS, "Messages can be up to 20,000 characters.");
 export const attachment = z.object({
   path: z.string().max(300),
   name: z.string().max(200).optional(),

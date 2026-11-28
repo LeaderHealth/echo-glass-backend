@@ -3,12 +3,13 @@
  * its Markdown formatting (bold, italics, lists, quotes, code: core chatBlocks; nothing in it is read as HTML),
  * photos, a linked job, the message it replies to, and reactions. Hovering (or tapping, on a phone)
  * shows what you can do with it: react, reply, reply in a thread, edit or delete your own, pin if you
- * manage the channel. A message with a thread says how many replies it has (ThreadSummary.tsx).
+ * manage the channel. A message with a thread says how many replies it has (ThreadSummary.tsx). A long
+ * message folds after about fifteen lines, with Show more.
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useMemo, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { chatBlocks, chatPlainText, fromEditable, toEditable, type ChatBlock, type ChatInline, type Mentionable } from "@crewtavo/core/chat";
+import { CHAT_MAX_CHARS, chatBlocks, chatPlainText, fromEditable, toEditable, type ChatBlock, type ChatInline, type Mentionable } from "@crewtavo/core/chat";
 import { chatFileKind, chatMessageLink } from "@crewtavo/core/chatContent";
 import { orderReactions } from "@crewtavo/core/chatEmoji";
 import { BrandMark } from "@/components/shell/BrandMark";
@@ -123,6 +124,92 @@ function Blocks({ blocks, ctx, after }: { blocks: ChatBlock[]; ctx: TextContext;
 export function MessageText({ body, ctx, after }: { body: string; ctx: TextContext; after?: ReactNode }) {
   const blocks = useMemo(() => chatBlocks(body), [body]);
   return <Blocks blocks={blocks} ctx={ctx} after={after} />;
+}
+
+/** How tall a message's text shows before it folds: about fifteen lines. */
+const FOLD_AT = 320;
+
+/** The box a message scrolls in: the conversation, or a thread. */
+function scrollerOf(el: HTMLElement): HTMLElement | null {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const overflow = getComputedStyle(p).overflowY;
+    if (overflow === "auto" || overflow === "scroll") return p;
+  }
+  return null;
+}
+
+/**
+ * A long message's text, folded to FOLD_AT with its last lines fading, and Show more to read the
+ * rest (Show less folds it again). One only a little taller isn't folded: it shows whole.
+ */
+function Folding({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const words = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const [long, setLong] = useState(false);
+  const [open, setOpen] = useState(false);
+  /** Where the text's top was when Show more was pressed. */
+  const anchor = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    const el = box.current;
+    const text = words.current;
+    if (!el || !text) return;
+    const measure = () => {
+      const isLong = text.offsetHeight > FOLD_AT + 60;
+      // Folded now, not a render later, so the conversation's own layout effects (a link to this
+      // message scrolls it into view) already see it folded.
+      const folded = isLong && !open;
+      el.style.maxHeight = folded ? `${FOLD_AT}px` : "";
+      el.classList.toggle(s.folded, folded);
+      setLong(isLong);
+      // Edited down to a few lines while open: nothing left to fold.
+      if (!isLong && open) setOpen(false);
+    };
+    measure();
+    // Narrower or wider, or edited, the words take more or fewer lines.
+    const watch = new ResizeObserver(measure);
+    watch.observe(text);
+    return () => watch.disconnect();
+  }, [open]);
+
+  // Opened, the rest comes below where the text starts: the conversation sticks to its newest
+  // message, so without this the start would go up off the screen instead.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!open || anchor.current === null || !el) return;
+    const moved = el.getBoundingClientRect().top - anchor.current;
+    anchor.current = null;
+    if (Math.abs(moved) > 1) scrollerOf(el)?.scrollBy(0, moved);
+  }, [open]);
+
+  const folded = long && !open;
+  return (
+    <>
+      <div ref={box} id={id} className={folded ? s.folded : undefined} style={folded ? { maxHeight: FOLD_AT } : undefined}>
+        <div ref={words} className={s.body}>
+          {children}
+        </div>
+      </div>
+      {long && (
+        <button
+          type="button"
+          className={s.more}
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => {
+            const el = box.current;
+            if (!open && el) anchor.current = el.getBoundingClientRect().top;
+            setOpen(!open);
+            // Folding again from far down a long message brings its start back into view.
+            if (open) requestAnimationFrame(() => el?.scrollIntoView({ block: "nearest" }));
+          }}
+        >
+          {open ? t("Show less") : t("Show more")}
+        </button>
+      )}
+    </>
+  );
 }
 
 export function MessageItem({ message, head, flash, ctx }: { message: ChatMessage; head: boolean; flash?: boolean; ctx: MessageContext }) {
@@ -253,7 +340,7 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
 
         {editing !== null ? (
           <div className={s.editBox}>
-            <textarea className="textarea" value={editing} autoFocus onChange={(e) => setEditing(e.target.value)} onKeyDown={editKeys} aria-label={t("Edit message")} maxLength={4000} />
+            <textarea className="textarea" value={editing} autoFocus onChange={(e) => setEditing(e.target.value)} onKeyDown={editKeys} aria-label={t("Edit message")} maxLength={CHAT_MAX_CHARS} />
             <div className="row" style={{ marginTop: 6, gap: 6, alignItems: "center" }}>
               <Button size="sm" variant="primary" loading={edit.isPending} onClick={saveEdit}>{t("Save")}</Button>
               <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>{t("Cancel")}</Button>
@@ -263,13 +350,13 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
           </div>
         ) : (
           message.body && (
-            <div className={s.body}>
+            <Folding>
               <MessageText
                 body={message.body}
                 ctx={ctx}
                 after={message.edited_at && <span className={s.edited} title={t("Edited {when}", { when: new Date(message.edited_at).toLocaleString(browserOrSpanish()) })}>{t("(edited)")}</span>}
               />
-            </div>
+            </Folding>
           )
         )}
 

@@ -2,14 +2,16 @@
  * Writing a message: text with @mentions picked from a list as you type, up to six photos and
  * documents (PDF, Word, Excel, PowerPoint, text, CSV: taken, chosen, pasted or dropped on the box;
  * photos shrunk before they upload), a job to link, and a reply. The
- * text can be formatted with Markdown (**bold**, _italics_, lists…; Ctrl+B and Ctrl+I mark a word).
- * Enter sends on a computer; on a phone the send button does. A half-written message waits for you
+ * text can be formatted with Markdown (**bold**, _italics_, lists…; Ctrl+B and Ctrl+I mark a word), and
+ * formatting copied from elsewhere pastes in as Markdown (pasteMarkdown.ts). A message holds up to
+ * 20,000 characters. Enter sends on a computer and Shift+Enter starts a new line; on a phone the send
+ * button sends. A half-written message waits for you
  * when you come back to the channel. In a thread (Threads.tsx) it replies there, and can also send
  * the reply to the channel.
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
-import { fromEditable, matchMentions, type Mentionable } from "@crewtavo/core/chat";
+import { CHAT_MAX_CHARS, fromEditable, matchMentions, type Mentionable } from "@crewtavo/core/chat";
 import { CHAT_DOCUMENT_ACCEPT, CHAT_MAX_FILES, chatDocumentType, chatFileKind } from "@crewtavo/core/chatContent";
 import { Icon } from "@/components/ui/Icon";
 import { Menu } from "@/components/ui/Menu";
@@ -27,6 +29,7 @@ import { noSignal, prepareChatFile, sendChatMessage, type WaitingFile } from "./
 import { Avatar, channelLabel, roleColor } from "./ui";
 import { useStopWhenHidden, useTouch, useVoiceRecorder } from "./voice";
 import { MicButton, VoiceRecorder, type VoicePreview } from "./VoiceRecorder";
+import { pastedMarkdown } from "./pasteMarkdown";
 import s from "./chat.module.css";
 import th from "./threads.module.css";
 import { EmojiPicker } from "./EmojiPicker";
@@ -317,11 +320,13 @@ export function Composer({
         setSuggest({ ...suggest, index: (suggest.index + step + matches.length) % matches.length });
         return;
       }
-      if (e.key === "Enter" || e.key === "Tab") {
+      if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
         e.preventDefault();
         choose(matches[suggest.index] ?? matches[0]);
         return;
       }
+      // Shift+Enter starts a new line, as it does anywhere else, and the list goes.
+      if (e.key === "Enter") setSuggest(null);
       if (e.key === "Escape") {
         e.preventDefault();
         setSuggest(null);
@@ -336,6 +341,16 @@ export function Composer({
     }
     if (e.key === "Escape" && replyTo) {
       onCancelReply();
+      return;
+    }
+    // A new line at the very start makes room above the words. The box grows upward, so they stay
+    // where they are on the screen; the cursor waits on the new first line, ready to type there.
+    const el = e.currentTarget;
+    const newLine = e.key === "Enter" && !e.nativeEvent.isComposing && !e.altKey && !e.ctrlKey && !e.metaKey && (e.shiftKey || coarse());
+    if (newLine && text && el.selectionStart === 0 && el.selectionEnd === 0) {
+      e.preventDefault();
+      typeIn("\n");
+      caret.current = [0, 0];
       return;
     }
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !coarse()) {
@@ -355,6 +370,22 @@ export function Composer({
     const middle = marked ? words.slice(mark.length, words.length - mark.length) : `${mark}${words}${mark}`;
     caret.current = words ? [start, start + middle.length] : [start + mark.length, start + mark.length];
     setText(text.slice(0, start) + middle + text.slice(end));
+  };
+
+  /**
+   * Words put in where the cursor is (in place of what's selected) as if typed, so Undo takes them
+   * back; by hand where the browser won't.
+   */
+  const typeIn = (words: string) => {
+    const el = input.current;
+    if (!el) return;
+    el.focus();
+    if (document.execCommand("insertText", false, words)) return;
+    const start = el.selectionStart ?? text.length;
+    const end = el.selectionEnd ?? start;
+    const fits = words.slice(0, Math.max(0, CHAT_MAX_CHARS - text.length + (end - start)));
+    caret.current = [start + fits.length, start + fits.length];
+    setText(text.slice(0, start) + fits + text.slice(end));
   };
 
   /** An emoji from the picker, where the cursor is (in place of what's selected). */
@@ -407,15 +438,24 @@ export function Composer({
 
   // A screenshot or a copied photo pastes in as a photo. Copied text that brings a picture of itself
   // along (Word, a spreadsheet) still pastes as text. A copied document (a PDF from the computer's
-  // files, which brings its name as text) pastes in as the document.
+  // files, which brings its name as text) pastes in as the document. Copied text with formatting
+  // (a web page, an AI chat's answer, Google Docs, Word, Apple Notes) pastes in as Markdown.
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
     const data = e.clipboardData;
     const pasted = [...data.items].filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter((f): f is File => Boolean(f));
     const docs = pasted.filter(isDocument);
-    const pictures = data.getData("text/plain").trim() ? [] : pasted.filter(isPhoto);
-    if (!docs.length && !pictures.length) return;
+    const plain = data.getData("text/plain");
+    const pictures = plain.trim() ? [] : pasted.filter(isPhoto);
+    if (docs.length || pictures.length) {
+      e.preventDefault();
+      addFiles([...pictures.map(pastedName), ...docs]);
+      return;
+    }
+    const html = data.getData("text/html");
+    const markdown = html ? pastedMarkdown(new DOMParser().parseFromString(html, "text/html").body, plain) : null;
+    if (!markdown) return;
     e.preventDefault();
-    addFiles([...pictures.map(pastedName), ...docs]);
+    typeIn(markdown);
   };
   const hasFiles = (e: DragEvent) => [...e.dataTransfer.types].includes("Files");
   const onDragOver = (e: DragEvent) => {
@@ -539,7 +579,7 @@ export function Composer({
             onPaste={onPaste}
             onClick={(e) => lookForMention(e.currentTarget.value, e.currentTarget.selectionStart ?? 0)}
             onBlur={() => setTimeout(() => setSuggest(null), 150)}
-            maxLength={4000}
+            maxLength={CHAT_MAX_CHARS}
           />
           {/* On a phone, the keyboard has its own emoji. */}
           <EmojiPicker label={t("Add an emoji")} triggerClassName={`${s.composerBtn} hide-mobile`} trigger={<Icon name="react" size={17} />} onPick={insertEmoji} />

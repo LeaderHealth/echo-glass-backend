@@ -109,6 +109,11 @@ button.convTopic:hover { color: var(--ink); }
 .time { display: inline-flex; align-items: center; gap: 3px; color: var(--quiet); font-size: var(--fs-11); font-variant-numeric: tabular-nums; }
 .body { display: grid; gap: 4px; min-width: 0; margin: 1px 0 0; color: var(--ink); font-size: var(--fs-14); line-height: 1.45; overflow-wrap: anywhere; }
 .body a { color: var(--info); text-decoration: underline; text-underline-offset: 2px; }
+/* A long message, folded (MessageItem's Folding): its last lines fade out above Show more. */
+.folded { overflow: hidden; overflow: clip; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent); }
+.more { justify-self: start; width: max-content; margin: 2px 0 0; padding: 2px 0; border: 0; background: none; color: var(--info); font: inherit; font-size: var(--fs-13); font-weight: 600; cursor: pointer; }
+.more:hover { text-decoration: underline; text-underline-offset: 2px; }
+.more:focus-visible { outline: none; border-radius: 4px; box-shadow: var(--ring); }
 /* Markdown in a message (MessageItem's MessageText): lines kept as typed, and nothing wider than the message. */
 .para, .heading { margin: 0; white-space: pre-wrap; }
 .heading { font-size: 1.07em; font-weight: 700; }

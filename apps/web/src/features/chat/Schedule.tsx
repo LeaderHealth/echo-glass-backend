@@ -5,7 +5,7 @@
  * messages waiting to go says how many above the box, and lists them to send now, edit or delete.
  * The server sends them at their time, as their author (apps/api/src/services/chatLater.ts).
  */
-import { chatPlainText, fromEditable, toEditable, type Mentionable, type MessagePart } from "@crewtavo/core/chat";
+import { CHAT_MAX_CHARS, chatPlainText, fromEditable, toEditable, type Mentionable, type MessagePart } from "@crewtavo/core/chat";
 import { pickedTime, pickerStart, sendLaterChoices } from "@crewtavo/core/chatField";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
@@ -271,7 +271,7 @@ function EditScheduled({ message, options, onClose }: { message: ScheduledMessag
     <Dialog open onClose={onClose} title={t("Edit the scheduled message")} size="sm">
       <form className="dialog-body stack-sm" onSubmit={(e) => { e.preventDefault(); if (at && !empty) save.mutate(); }}>
         <Field label={t("Message")}>
-          <textarea className="textarea" rows={4} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} />
+          <textarea className="textarea" rows={4} maxLength={CHAT_MAX_CHARS} value={text} onChange={(e) => setText(e.target.value)} />
         </Field>
         <div className={f.pickRow}>
           <Field label={t("Date")}><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field>
