@@ -196,6 +196,20 @@ export function chatInline(src: string, depth = 0): ChatInline[] {
   if (depth > MOST_NESTED) return src ? [{ kind: "text", text: src }] : [];
   const out: ChatInline[] = [];
   const none = new Map<string, number>();
+  // Where the next "]", "](" and line break are, and a "](" known to make no link. A link's words
+  // run from its "[" to the first "]" on that line, so the pattern is tried only where that "]" is a
+  // "](", and once its address is found to make no link, no "[" before the same "](" is tried again.
+  const after = (mark: string, from: number) => {
+    const at = src.indexOf(mark, from);
+    return at === -1 ? Infinity : at;
+  };
+  let bracket = -1;
+  let middle = -1;
+  let newline = -1;
+  let paren = -1;
+  let space = -1;
+  let noLink = -1;
+  const SPACE = /\s/g;
   let text = "";
   const push = (node: ChatInline) => {
     if (text) out.push({ kind: "text", text });
@@ -238,9 +252,26 @@ export function chatInline(src: string, depth = 0): ChatInline[] {
       }
     }
     if (c === "[") {
-      LINK.lastIndex = i;
-      const m = LINK.exec(src);
-      if (m && SAFE_HREF.test(m[2])) {
+      if (bracket < i) bracket = after("]", i);
+      if (middle < i) middle = after("](", i);
+      if (newline < i) newline = after("\n", i);
+      // Its address runs from "](" to the next ")", with no space in it.
+      if (middle !== Infinity && paren < middle + 2) paren = after(")", middle + 2);
+      if (middle !== Infinity && space < middle + 2) {
+        SPACE.lastIndex = middle + 2;
+        space = SPACE.exec(src)?.index ?? Infinity;
+      }
+      const address = paren - middle - 2;
+      let m: RegExpExecArray | null = null;
+      if (bracket === middle && middle < newline && middle !== noLink && middle - i >= 2 && middle - i <= 1001 && address >= 1 && address <= 2000 && paren < space) {
+        LINK.lastIndex = i;
+        m = LINK.exec(src);
+        if (!m || !SAFE_HREF.test(m[2])) {
+          noLink = middle;
+          m = null;
+        }
+      }
+      if (m) {
         // A link's words can't hold another link ("[https://a](https://b)"): those are words here.
         const unlink = (nodes: ChatInline[]): ChatInline[] => nodes.flatMap((n) => (n.kind === "link" ? unlink(n.children) : "children" in n ? [{ ...n, children: unlink(n.children) }] : [n]));
         push({ kind: "link", href: m[2], children: unlink(chatInline(m[1], depth + 1)) });
