@@ -81,6 +81,9 @@ export interface Mentionable {
   token: string;
 }
 
+/** The most a message holds, in characters (the database's own check, 20261130100000_chat_longer_messages.sql). */
+export const CHAT_MAX_CHARS = 20_000;
+
 export const userToken = (id: string) => `<@${id}>`;
 export const roleToken = (key: string) => `<@&${key}>`;
 export const EVERYONE_TOKEN = "@everyone";
@@ -156,13 +159,20 @@ export type ChatBlock =
 
 const SAFE_HREF = /^(?:https?:\/\/|mailto:|tel:)/i;
 const BARE_URL = /https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]*_~]/y;
-const LINK = /\[([^\]\n]+)\]\(([^)\s]+)\)/y;
+const LINK = /\[([^\]\n]{1,1000})\]\(([^)\s]{1,2000})\)/y;
 const MENTION = new RegExp(TOKEN.source, "y");
 const ESCAPABLE = /[\\`*_~[\]()#>+\-.!|]/;
 const WORD = /[\p{L}\p{N}_]/u;
 
-/** Where a run marked with `mark` closes, after `from`: not just after a space, nor (for "_") inside a word. */
-function closing(src: string, mark: string, from: number): number {
+/**
+ * Where a run marked with `mark` closes, after `from`: not just after a space, nor (for "_") inside a word.
+ * `none` remembers, for each mark, the earliest place a search found no close: none closes after a later
+ * place either, so a line of thousands of marks that never close ("*a *a *a …") is read once, not once
+ * for each mark.
+ */
+function closing(src: string, mark: string, from: number, none: Map<string, number>): number {
+  const known = none.get(mark);
+  if (known !== undefined && from >= known) return -1;
   for (let at = src.indexOf(mark, from); at !== -1; at = src.indexOf(mark, at + 1)) {
     if (at === from || /\s/.test(src[at - 1])) continue;
     if (mark.length === 1 && src[at + 1] === mark) {
@@ -174,12 +184,18 @@ function closing(src: string, mark: string, from: number): number {
     while (src[at + mark.length] === mark[0]) at += 1;
     return at;
   }
+  none.set(mark, Math.min(from, known ?? from));
   return -1;
 }
 
-/** Bold (**, __), italics (*, _), strikethrough (~~), `code`, [links](https://…), bare links and mentions in a line. */
-export function chatInline(src: string): ChatInline[] {
+/** How deep formatting goes inside formatting: below it, the marks are words. Thousands of "**" in a row can't run the browser out of stack. */
+const MOST_NESTED = 12;
+
+/** Bold (**, __), italics (*, _), strikethrough (~~), `code`, [links](https://…), bare links and mentions in a line. `depth`: how many marks it's inside. */
+export function chatInline(src: string, depth = 0): ChatInline[] {
+  if (depth > MOST_NESTED) return src ? [{ kind: "text", text: src }] : [];
   const out: ChatInline[] = [];
+  const none = new Map<string, number>();
   let text = "";
   const push = (node: ChatInline) => {
     if (text) out.push({ kind: "text", text });
@@ -227,24 +243,24 @@ export function chatInline(src: string): ChatInline[] {
       if (m && SAFE_HREF.test(m[2])) {
         // A link's words can't hold another link ("[https://a](https://b)"): those are words here.
         const unlink = (nodes: ChatInline[]): ChatInline[] => nodes.flatMap((n) => (n.kind === "link" ? unlink(n.children) : "children" in n ? [{ ...n, children: unlink(n.children) }] : [n]));
-        push({ kind: "link", href: m[2], children: unlink(chatInline(m[1])) });
+        push({ kind: "link", href: m[2], children: unlink(chatInline(m[1], depth + 1)) });
         i += m[0].length;
         continue;
       }
     }
     const pair = src.slice(i, i + 2);
     if ((pair === "**" || pair === "__" || pair === "~~") && src[i + 2] && !/\s/.test(src[i + 2]) && !(pair === "__" && WORD.test(prev))) {
-      const end = closing(src, pair, i + 2);
+      const end = closing(src, pair, i + 2, none);
       if (end > i + 2) {
-        push({ kind: pair === "~~" ? "strike" : "bold", children: chatInline(src.slice(i + 2, end)) });
+        push({ kind: pair === "~~" ? "strike" : "bold", children: chatInline(src.slice(i + 2, end), depth + 1) });
         i = end + 2;
         continue;
       }
     }
     if ((c === "*" || c === "_") && src[i + 1] && !/\s/.test(src[i + 1]) && src[i + 1] !== c && !(c === "_" && WORD.test(prev))) {
-      const end = closing(src, c, i + 1);
+      const end = closing(src, c, i + 1, none);
       if (end > i + 1) {
-        push({ kind: "italic", children: chatInline(src.slice(i + 1, end)) });
+        push({ kind: "italic", children: chatInline(src.slice(i + 1, end), depth + 1) });
         i = end + 1;
         continue;
       }
@@ -257,17 +273,41 @@ export function chatInline(src: string): ChatInline[] {
 }
 
 const FENCE = /^\s*```/;
-const HEADING = /^\s{0,3}#{1,3}\s+(.+?)\s*#*\s*$/;
+const HEADING = /^\s{0,3}#{1,3}[ \t]+(.*)$/;
+
+/**
+ * A line's heading words: after "#", "##" or "###" and a space, without the spaces at the end or a
+ * closing run of "#" after a space ("## Notes ##"), but keeping one that ends a word ("# Learn C#").
+ * Read with plain loops, so a line of any length is read once.
+ */
+function headingWords(line: string): string | null {
+  const m = HEADING.exec(line);
+  if (!m) return null;
+  const words = m[1];
+  const space = (at: number) => at >= 0 && /\s/.test(words[at]);
+  let end = words.length;
+  while (space(end - 1)) end -= 1;
+  let hashes = end;
+  while (hashes > 0 && words[hashes - 1] === "#") hashes -= 1;
+  if (hashes < end && (hashes === 0 || space(hashes - 1))) {
+    end = hashes;
+    while (space(end - 1)) end -= 1;
+  }
+  return end > 0 ? words.slice(0, end) : null;
+}
 const QUOTE = /^\s{0,3}>\s?(.*)$/;
 const ITEM = /^\s*(?:([-*+•])|(\d{1,3})[.)])\s+(.*)$/;
 
-/** A message's text as blocks to show: paragraphs, short headings, quotes, bulleted and numbered lists and code. */
-export function chatBlocks(body: string): ChatBlock[] {
+/** How many quotes deep a quote goes: further ">" are words. */
+const MOST_QUOTED = 4;
+
+/** A message's text as blocks to show: paragraphs, short headings, quotes, bulleted and numbered lists and code. `depth`: how many quotes it's inside. */
+export function chatBlocks(body: string, depth = 0): ChatBlock[] {
   const lines = body.replace(/\r\n?/g, "\n").split("\n");
   const blocks: ChatBlock[] = [];
   let paragraph: string[] = [];
   const flush = () => {
-    if (paragraph.length) blocks.push({ kind: "paragraph", lines: paragraph.map(chatInline) });
+    if (paragraph.length) blocks.push({ kind: "paragraph", lines: paragraph.map((l) => chatInline(l)) });
     paragraph = [];
   };
   for (let i = 0; i < lines.length; i++) {
@@ -284,18 +324,18 @@ export function chatBlocks(body: string): ChatBlock[] {
       flush();
       continue;
     }
-    const heading = HEADING.exec(line);
-    if (heading) {
+    const heading = headingWords(line);
+    if (heading !== null) {
       flush();
-      blocks.push({ kind: "heading", children: chatInline(heading[1]) });
+      blocks.push({ kind: "heading", children: chatInline(heading) });
       continue;
     }
-    if (QUOTE.test(line)) {
+    if (depth < MOST_QUOTED && QUOTE.test(line)) {
       flush();
       const quoted: string[] = [];
       for (; i < lines.length && QUOTE.test(lines[i]); i++) quoted.push(QUOTE.exec(lines[i])![1]);
       i -= 1;
-      blocks.push({ kind: "quote", blocks: chatBlocks(quoted.join("\n")) });
+      blocks.push({ kind: "quote", blocks: chatBlocks(quoted.join("\n"), depth + 1) });
       continue;
     }
     const item = ITEM.exec(line);
@@ -312,7 +352,7 @@ export function chatBlocks(body: string): ChatBlock[] {
         else break;
       }
       i -= 1;
-      list.items = texts.map(chatInline);
+      list.items = texts.map((l) => chatInline(l));
       texts = [];
       blocks.push(list);
       continue;
