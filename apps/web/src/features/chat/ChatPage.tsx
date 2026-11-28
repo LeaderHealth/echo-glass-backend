@@ -217,8 +217,8 @@ function ChannelList({ state, current, threadsView }: { state: ChatState | undef
   return (
     <aside className={s.side} aria-label={t("Channels")}>
       <div className={s.sideHead}>
-        {/* On a phone the top bar already names the business: the list has the screen's large title. */}
-        <span className={`${s.sideTitle} hide-mobile`}>{session.company.name}</span>
+        {/* The top bar already names the business. A phone's list has the screen's large title; a
+            computer's has just its buttons, at the right. */}
         <h1 className={`${s.sideTitle} mobile-only`}>{t("Team chat")}</h1>
         <Link to="/chat?view=search" className={`${s.settings} mobile-only`} aria-label={t("Search chat")} title={t("Search chat")}><Icon name="search" size={16} /></Link>
         {state && <PauseMenu />}
