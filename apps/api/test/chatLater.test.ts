@@ -21,6 +21,7 @@ vi.mock("../src/lib/supabase", () => {
     const builder: Record<string, unknown> = {
       select: () => builder,
       order: () => builder,
+      range: () => builder,
       eq: (c: string, v: unknown) => (filters.push((r) => r[c] === v), builder),
       in: (c: string, vs: unknown[]) => (filters.push((r) => vs.includes(r[c])), builder),
       maybeSingle: async () => ({ data: out()[0] ?? null, error: null }),

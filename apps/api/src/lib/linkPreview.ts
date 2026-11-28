@@ -18,6 +18,7 @@ import { PNG } from "pngjs";
 import { isPng, pngSize } from "../services/logo";
 import { isJpeg } from "../services/photos";
 import { privateHost, publicGet } from "./publicHttp";
+import { MOST_JPEG_SCANS, jpegScans, pngInterlaced } from "./pictureChecks";
 import { shrinkRgba, type Rgba } from "./thumbnail";
 
 export interface LinkPreview {
@@ -295,11 +296,11 @@ export function previewPicture(bytes: Uint8Array, max = PREVIEW_LIMITS.imagePx):
     .then(() => {
       let pixels: Rgba;
       if (isJpeg(bytes)) {
-        if (!decodable(jpegSize(bytes))) return null;
+        if (!decodable(jpegSize(bytes)) || jpegScans(bytes) > MOST_JPEG_SCANS) return null;
         const photo = decode(bytes, { useTArray: true, formatAsRGBA: true, maxResolutionInMP: MAX_MEGAPIXELS, maxMemoryUsageInMB: 64 });
         pixels = { data: photo.data, width: photo.width, height: photo.height };
       } else if (isPng(bytes)) {
-        if (!decodable(pngSize(bytes))) return null;
+        if (!decodable(pngSize(bytes)) || pngInterlaced(bytes)) return null;
         const png = PNG.sync.read(Buffer.from(bytes));
         // On white: a see-through picture would come out black as a JPEG.
         const data = new Uint8Array(png.data);

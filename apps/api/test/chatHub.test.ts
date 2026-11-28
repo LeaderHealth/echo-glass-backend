@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { forgetAudiences, onlineUsers, resetHub, subscribe, toChannel, toCompany, toUser, type ChatEvent } from "../src/lib/chatHub";
+import { forgetAudiences, MOST_TABS, onlineUsers, resetHub, subscribe, toChannel, toCompany, toUser, type ChatEvent } from "../src/lib/chatHub";
 import type { Db } from "../src/lib/supabase";
 
 // The service-role client, answering "who can see this channel?" the way public.chat_audience does.
@@ -77,5 +77,18 @@ describe("live team chat", () => {
     toCompany("kilo", { type: "chat", enabled: false });
     toUser("kilo", "tyler", { type: "read", channel_id: "north" });
     expect(got).toEqual(["tyler:chat", "ben:chat", "tyler:read"]);
+  });
+
+  it("lets one person keep only a few tabs open, closing the oldest, and writes each event once", () => {
+    const closed: number[] = [];
+    const sent: Array<[number, string]> = [];
+    for (let tab = 0; tab < MOST_TABS + 3; tab++) subscribe("kilo", "tyler", (_e, data) => sent.push([tab, data]), () => closed.push(tab));
+    subscribe("kilo", "ben", () => undefined, () => closed.push(-1));
+    expect(closed).toEqual([0, 1, 2]);
+    sent.length = 0;
+    toCompany("kilo", { type: "chat", enabled: true });
+    expect(sent.map(([tab]) => tab)).toEqual([3, 4, 5, 6, 7]);
+    expect(new Set(sent.map(([, data]) => data))).toEqual(new Set([JSON.stringify({ type: "chat", enabled: true })]));
+    expect(onlineUsers("kilo").sort()).toEqual(["ben", "tyler"]);
   });
 });

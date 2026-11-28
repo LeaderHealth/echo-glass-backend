@@ -12,6 +12,7 @@
 import { INSTAGRAM_RATIO } from "@crewtavo/core/social";
 import { decode, encode } from "jpeg-js";
 import { PNG } from "pngjs";
+import { MOST_JPEG_SCANS, jpegScans, pngInterlaced } from "./pictureChecks";
 import { isPng, pngSize } from "../services/logo";
 import { isJpeg } from "../services/photos";
 import { shrinkRgba, type Rgba } from "./thumbnail";
@@ -131,6 +132,8 @@ function otherFormat(bytes: Uint8Array): string | null {
 /** The photo's pixels, the right way up and opaque. */
 export function decodePhoto(bytes: Uint8Array): Rgba {
   if (isJpeg(bytes)) {
+    // One that would take seconds to decode (lib/pictureChecks.ts).
+    if (jpegScans(bytes) > MOST_JPEG_SCANS) throw new ShareImageError("broken", "This photo couldn't be read, so it can't be posted. Save it again as a JPEG and try that.");
     try {
       const photo = decode(bytes, { useTArray: true, formatAsRGBA: true, maxResolutionInMP: MAX_MEGAPIXELS, maxMemoryUsageInMB: 1024 });
       return orient({ data: photo.data, width: photo.width, height: photo.height }, exifOrientation(bytes));
@@ -142,6 +145,7 @@ export function decodePhoto(bytes: Uint8Array): Rgba {
   if (isPng(bytes)) {
     const [width, height] = pngSize(bytes);
     if (width * height > MAX_MEGAPIXELS * 1_000_000) throw new ShareImageError("too_large", "This photo is too large to post.");
+    if (pngInterlaced(bytes)) throw new ShareImageError("format", "Interlaced PNG photos can't be posted. Save it again as a JPEG, or as a PNG that isn't interlaced.");
     try {
       const png = PNG.sync.read(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
       return flatten({ data: new Uint8Array(png.data.buffer, png.data.byteOffset, png.data.byteLength), width: png.width, height: png.height });

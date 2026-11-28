@@ -20,6 +20,7 @@ import { channelKind, noteSeen } from "../lib/chatSeen";
 import { IN_CHANNEL, threadSummaries } from "../lib/chatThreads";
 import { dbError, HttpError, must, readJson, uuid } from "../lib/http";
 import { reportError } from "../lib/monitoring";
+import { allow } from "../lib/limit";
 import { adminClient, type Db } from "../lib/supabase";
 import { loadTranscripts, withTranscripts } from "../lib/chatWords";
 import { afterMessage } from "../services/chatVoice";
@@ -29,6 +30,10 @@ export const chat = new Hono<AppEnv>();
 /** A live connection lasts this long, then the browser opens a new one (with a fresh sign-in). */
 const LIVE_MS = 10 * 60_000;
 const PING_MS = 20_000;
+/** Messages one person can send in a minute: far more than anyone types, few enough that no one floods everyone's notifications. */
+const POSTS_PER_MINUTE = 30;
+/** Events waiting for a tab that has stopped reading: past this, it's let go (it opens a new one when it reads again). */
+const MOST_WAITING_BYTES = 1_000_000;
 const PAGE = 50;
 
 const OFF = "Team chat is turned off. An owner or admin can turn it on in Apps.";
@@ -136,12 +141,34 @@ export async function loadPeople(db: Db, companyId: string, ids: Iterable<string
   return out;
 }
 
+/**
+ * Every reaction on these messages, a thousand at a time: the database answers at most that many
+ * rows at once, and a busy page can have more (a dozen people, a dozen reactions each).
+ */
+async function reactionsOf(db: Db, messageIds: string[]) {
+  const all: Array<{ message_id: string; user_id: string; kind: string; created_at: string }> = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db
+      .from("chat_reactions")
+      .select("message_id, user_id, kind, created_at")
+      .in("message_id", messageIds)
+      .order("created_at")
+      .order("message_id")
+      .order("user_id")
+      .order("kind")
+      .range(from, from + 999);
+    if (error) return { data: null, error };
+    all.push(...(data ?? []));
+    if ((data ?? []).length < 1000) return { data: all, error: null };
+  }
+}
+
 /** Messages with their authors, the message each replies to, and their reactions. */
 export async function shapeMessages(db: Db, companyId: string, rows: MessageRow[]): Promise<ChatMessageOut[]> {
   if (!rows.length) return [];
   const replyIds = [...new Set(rows.map((r) => r.reply_to).filter((id): id is string => Boolean(id)))];
   const [reactions, replies, threads, words] = await Promise.all([
-    db.from("chat_reactions").select("message_id, user_id, kind, created_at").in("message_id", rows.map((r) => r.id)).order("created_at"),
+    reactionsOf(db, rows.map((r) => r.id)),
     replyIds.length ? db.from("chat_messages").select("id, author_id, body, deleted_at").in("id", replyIds) : Promise.resolve({ data: [], error: null }),
     threadSummaries(db, rows.filter((r) => !r.thread_root).map((r) => r.id)),
     loadTranscripts(db, rows.filter((r) => Array.isArray(r.attachments) && r.attachments.length).map((r) => r.id)),
@@ -361,6 +388,10 @@ chat.post("/chat/channels/:id/messages", requireUser, requireCompany(), async (c
   );
   const { db, companyId, userId } = c.var;
   await requireOn(c);
+  // Each message can notify a whole channel, so one person can't send a flood of them.
+  if (!(await allow(c.env, `chat-post:${userId}`, POSTS_PER_MINUTE, 60))) {
+    throw new HttpError(429, "That's a lot of messages at once. Wait a moment, then send it again.");
+  }
   const { data, error } = await db
     .from("chat_messages")
     .insert({
@@ -494,6 +525,13 @@ chat.patch("/chat/channels/:id", requireUser, requireCompany(), async (c) => {
 // The live connection
 // ---------------------------------------------------------------------------------------------
 
+/** Whether someone is still an active member of the team (not a subcontractor). A database hiccup keeps them on. */
+async function stillOnTeam(admin: Db, companyId: string, userId: string): Promise<boolean> {
+  const { data, error } = await admin.from("memberships").select("active, role").eq("company_id", companyId).eq("user_id", userId).maybeSingle();
+  if (error) return true;
+  return Boolean(data?.active && data.role !== "subcontractor");
+}
+
 /**
  * Server-sent events over a plain request (Railway passes them straight through; no extra
  * service). The browser reads it with fetch, so it can send the sign-in as a header, and opens a
@@ -503,15 +541,25 @@ chat.get("/chat/live", requireUser, requireCompany(), async (c) => {
   const { companyId, userId } = c.var;
   await requireOn(c);
   c.header("X-Accel-Buffering", "no");
+  const admin = adminClient(c.env);
   return streamSSE(c, async (stream) => {
     let open = true;
-    const send = (event: ChatEvent) => {
+    let waiting = 0;
+    const end = () => {
       if (!open) return;
-      stream.writeSSE({ event: event.type, data: JSON.stringify(event) }).catch(() => {
-        open = false;
-      });
+      open = false;
+      stream.abort();
     };
-    const stop = subscribe(companyId, userId, send);
+    const send = (event: ChatEvent, data: string) => {
+      if (!open) return;
+      if (waiting > MOST_WAITING_BYTES) return end();
+      waiting += data.length;
+      stream.writeSSE({ event: event.type, data }).then(
+        () => void (waiting -= data.length),
+        () => void (open = false),
+      );
+    };
+    const stop = subscribe(companyId, userId, send, end);
     stream.onAbort(() => {
       open = false;
       stop();
@@ -521,6 +569,8 @@ chat.get("/chat/live", requireUser, requireCompany(), async (c) => {
       const until = Date.now() + LIVE_MS;
       while (open && Date.now() < until) {
         await stream.sleep(PING_MS);
+        // Someone made inactive, or a subcontractor now, stops hearing the team at once.
+        if (open && !(await stillOnTeam(admin, companyId, userId))) break;
         if (open) await stream.writeSSE({ event: "ping", data: "{}" });
       }
     } finally {

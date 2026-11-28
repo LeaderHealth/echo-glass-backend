@@ -8,6 +8,7 @@
  * a JPEG, is small already, or doesn't decode is passed on as it came.
  */
 import { decode, encode } from "jpeg-js";
+import { MOST_JPEG_SCANS, jpegScans } from "./pictureChecks";
 
 export const THUMBNAIL_PX = 480;
 const QUALITY = 78;
@@ -27,6 +28,8 @@ export function thumbnail(body: Uint8Array, type: string, max = THUMBNAIL_PX): P
 
 /** The photo at most `max` px on its longer side, as a JPEG; null when it's that small already. */
 function shrink(body: Uint8Array, max: number): { body: Uint8Array; type: string } | null {
+  // One that would take seconds to decode (lib/pictureChecks.ts) is passed on as it came.
+  if (jpegScans(body) > MOST_JPEG_SCANS) return null;
   const photo = decode(body, { useTArray: true, formatAsRGBA: true, maxResolutionInMP: 40, maxMemoryUsageInMB: 256 });
   const small = shrinkRgba(photo, max);
   if (small === photo) return null;
