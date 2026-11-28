@@ -7,7 +7,7 @@
  * message folds after about fifteen lines, with Show more.
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { CHAT_MAX_CHARS, chatBlocks, chatPlainText, fromEditable, toEditable, type ChatBlock, type ChatInline, type Mentionable } from "@crewtavo/core/chat";
 import { chatFileKind, chatMessageLink } from "@crewtavo/core/chatContent";
@@ -126,6 +126,8 @@ export function MessageText({ body, ctx, after }: { body: string; ctx: TextConte
   return <Blocks blocks={blocks} ctx={ctx} after={after} />;
 }
 
+const coarse = () => window.matchMedia("(pointer: coarse)").matches;
+
 /** How tall a message's text shows before it folds: about fifteen lines. */
 const FOLD_AT = 320;
 
@@ -225,12 +227,17 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
   const author = message.author;
   const saved = useSavedMessage(message);
 
+  // One that fails goes back to what showed before, and says so (the app's toast).
   const react = useMutation({
-    meta: { inline: true },
     mutationFn: (v: { kind: string; on: boolean }) => api.post<{ reactions: ChatReactionGroup[] }>(`/chat/messages/${message.id}/reactions`, v),
-    onMutate: (v) => setReactions(queryClient, company, message.channel_id, message.id, orderReactions(toggledReactions(message.reactions, v.kind, ctx.me, v.on))),
+    onMutate: (v) => {
+      // Kept now: by the time it fails, `message` is the changed one the screen shows.
+      const before = message.reactions;
+      setReactions(queryClient, company, message.channel_id, message.id, orderReactions(toggledReactions(before, v.kind, ctx.me, v.on)));
+      return { before };
+    },
     onSuccess: (res) => setReactions(queryClient, company, message.channel_id, message.id, res.reactions),
-    onError: () => setReactions(queryClient, company, message.channel_id, message.id, message.reactions),
+    onError: (_error, _v, context) => context && setReactions(queryClient, company, message.channel_id, message.id, context.before),
   });
   const edit = useMutation({
     meta: { inline: true },
@@ -245,8 +252,9 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
     onSuccess: (res) => replaceMessage(queryClient, company, res.message),
   });
   const pin = useMutation({
-    meta: { success: message.pinned_at ? t("Message unpinned") : t("Message pinned") },
-    mutationFn: () => api.post<{ message: ChatMessage }>(`/chat/messages/${message.id}/pin`, { pinned: !message.pinned_at }),
+    // From what was asked: the answer (or the live event before it) has already changed `message`.
+    meta: { success: (_: unknown, pinned: boolean) => (pinned ? t("Message pinned") : t("Message unpinned")) },
+    mutationFn: (pinned: boolean) => api.post<{ message: ChatMessage }>(`/chat/messages/${message.id}/pin`, { pinned }),
     onSuccess: (res) => replaceMessage(queryClient, company, res.message),
   });
 
@@ -262,7 +270,8 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
   };
   const editKeys = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Escape") setEditing(null);
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+    // On a phone Return makes a new line, as it does in the box below: Save saves.
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !coarse()) {
       e.preventDefault();
       saveEdit();
     }
@@ -277,6 +286,17 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
     if (!e.currentTarget.contains(target) || target.closest("a, button, textarea, input, dialog, [popover], [role='dialog']")) return;
     if (window.matchMedia("(hover: none)").matches) setMenu((m) => !m);
   };
+  // Tools a tap showed go at a tap anywhere else (another message, the box, the thread's screen), so
+  // two don't show at once and they aren't still up when you come back to the conversation.
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const away = (e: PointerEvent) => {
+      if (!row.current?.contains(e.target as Node)) setMenu(false);
+    };
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, [menu]);
 
   const job = message.job_id ? ctx.jobs?.get(message.job_id) : undefined;
   // Photos as pictures, voice notes, and every other file (a document) as a card.
@@ -289,6 +309,7 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
 
   return (
     <div
+      ref={row}
       id={`${ctx.idPrefix ?? "message-"}${message.id}`}
       className={s.msg}
       data-head={head || undefined}
@@ -344,7 +365,7 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
             <div className="row" style={{ marginTop: 6, gap: 6, alignItems: "center" }}>
               <Button size="sm" variant="primary" loading={edit.isPending} onClick={saveEdit}>{t("Save")}</Button>
               <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>{t("Cancel")}</Button>
-              <span className={s.editHint}>{t("Enter to save, Esc to cancel")}</span>
+              {!coarse() && <span className={s.editHint}>{t("Enter to save, Esc to cancel")}</span>}
             </div>
             {edit.error && <div className="field-error">{(edit.error as Error).message}</div>}
           </div>
@@ -416,7 +437,7 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
             items={[
               { label: t("Reply in thread"), icon: "messages", kbd: "T", onSelect: () => ctx.onThread?.(message.id), hidden: !ctx.onThread || Boolean(message.thread_root) },
               { label: t("Edit"), icon: "edit", kbd: "E", onSelect: startEdit, hidden: !mine || !ctx.canPost },
-              { label: message.pinned_at ? t("Unpin") : t("Pin to the channel"), icon: message.pinned_at ? "unpin" : "pushpin", kbd: "P", onSelect: () => pin.mutate(), hidden: !ctx.canManage },
+              { label: message.pinned_at ? t("Unpin") : t("Pin to the channel"), icon: message.pinned_at ? "unpin" : "pushpin", kbd: "P", onSelect: () => pin.mutate(!message.pinned_at), hidden: !ctx.canManage },
               { label: t("Copy text"), icon: "copy", kbd: "C", onSelect: () => copyText(toEditable(message.body, nameFor), "Copied"), hidden: !message.body },
               remind.entry,
               // The people who may change jobs (the API and the database decide again).

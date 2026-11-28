@@ -136,7 +136,10 @@ button.convTopic:hover { color: var(--ink); }
   position: absolute; top: -14px; right: 8px; z-index: 3; display: flex; gap: 2px; padding: 2px; border: 1px solid var(--menu-border); border-radius: 8px;
   background: var(--menu); box-shadow: var(--menu-shadow); opacity: 0; pointer-events: none; transition: opacity var(--dur-fast);
 }
-.msg:hover .tools, .msg:focus-within .tools, .msg[data-menu] .tools, .tools:has(:popover-open) { opacity: 1; pointer-events: auto; }
+.msg:focus-within .tools, .msg[data-menu] .tools, .tools:has(:popover-open) { opacity: 1; pointer-events: auto; }
+/* Only where there's a pointer to hover with: a phone keeps a tapped message "hovered", which would
+   leave its tools up after the tap that put them away, or beside another message's. */
+@media (hover: hover) { .msg:hover .tools { opacity: 1; pointer-events: auto; } }
 /* A menu opened from the toolbar stays usable after the pointer leaves the message. */
 .tools [popover] { pointer-events: auto; }
 .tools .icon { width: 28px; height: 28px; border-radius: 6px; color: var(--text-2); }
@@ -329,7 +332,7 @@ a.jobCard:hover { border-color: var(--border-strong); background: var(--fill); c
   .layout[data-view="channel"] .side { display: none; }
   .layout[data-view="list"] .conversation { display: none; }
   /* The keyboard is up (ChatPage's useKeyboardFit): just the part of the screen still showing, so the box sits on the keyboard. */
-  .layout[data-keyboard] { position: fixed; top: var(--keyboard-top, 0px); right: 0; left: 0; z-index: 25; height: var(--keyboard-height, 100dvh); }
+  .layout[data-keyboard] { position: fixed; top: var(--keyboard-top, 0px); right: 0; left: 0; z-index: 25; box-sizing: border-box; height: var(--keyboard-height, 100dvh); padding-top: env(safe-area-inset-top); }
   .off { padding: 32px 16px; }
 
   /* The channel list: a large title, then each channel as a row with what it's for and when it last spoke. */

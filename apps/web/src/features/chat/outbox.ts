@@ -127,6 +127,19 @@ async function keep(message: WaitingMessage): Promise<boolean> {
 }
 const unkeep = (id: string) => inStore("readwrite", (store) => store.delete(id)).catch(() => undefined);
 
+/**
+ * Whether the phone still keeps it. Each tab of the app holds its own list of what's waiting, read
+ * from storage when it opened, so one deleted (or sent) in another tab is only gone from storage.
+ * If storage doesn't answer it's taken as still there: sent as before, which the server takes once.
+ */
+async function stillKept(id: string): Promise<boolean> {
+  try {
+    return (await inStore("readonly", (store) => store.get(id) as IDBRequest<Stored | undefined>)) !== undefined;
+  } catch {
+    return true;
+  }
+}
+
 async function load(userId: string) {
   let stored: Stored[];
   try {
@@ -252,6 +265,13 @@ async function flush(now = false) {
       const next = [...mine].sort((a, b) => a.createdAt - b.createdAt)[0];
       // One going straight from the box is first: the rest wait for its answer, which tries them then.
       if (!next || next.direct) return;
+      // Deleted or sent in another tab meanwhile: not sent again from here, and no longer shown.
+      if (next.kept && !(await stillKept(next.id))) {
+        set(waiting.filter((m) => m.id !== next.id));
+        continue;
+      }
+      // Deleted in this tab while storage was asked.
+      if (!held(next.id)) continue;
       change(next.id, { sending: true });
       let failure: unknown = null;
       let sent: ChatMessage | null = null;
@@ -356,9 +376,16 @@ export const waitingIn = (list: readonly WaitingMessage[], userId: string, compa
 
 /** How many of this person's messages wait in each conversation, for the channel list. */
 export function useWaitingCounts(userId: string, companyId: string): Map<string, number> {
-  const list = useSyncExternalStore(subscribeWaiting, all);
+  return waitingCounts(useSyncExternalStore(subscribeWaiting, all), userId, companyId);
+}
+
+/** The ones each conversation shows (waitingIn): a reply only in its thread is counted there, not in the list. */
+export function waitingCounts(list: readonly WaitingMessage[], userId: string, companyId: string): Map<string, number> {
   const counts = new Map<string, number>();
-  for (const m of list) if (m.userId === userId && m.companyId === companyId && !m.direct) counts.set(m.channelId, (counts.get(m.channelId) ?? 0) + 1);
+  for (const m of list) {
+    if (m.userId !== userId || m.companyId !== companyId || m.direct || (m.thread_root && !m.also_in_channel)) continue;
+    counts.set(m.channelId, (counts.get(m.channelId) ?? 0) + 1);
+  }
   return counts;
 }
 

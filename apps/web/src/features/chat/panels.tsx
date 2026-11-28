@@ -39,11 +39,12 @@ export function PanelHead({ title, icon, onClose, children }: { title: string; i
 }
 
 /** Everyone on the team who can write in chat, by name (GET /api/chat/people). */
-export function useChatPeople() {
+export function useChatPeople(enabled = true) {
   const { company } = useSession();
   return useQuery({
     queryKey: ["chat", company.id, "people"],
     queryFn: () => api.get<{ people: ChatPerson[] }>("/chat/people").then((r) => r.people),
+    enabled,
     staleTime: 5 * 60_000,
     meta: { silent: true },
   });

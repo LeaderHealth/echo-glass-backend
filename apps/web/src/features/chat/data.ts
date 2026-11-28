@@ -273,6 +273,20 @@ export function replaceMessage(queryClient: QueryClient, company: string, messag
   updatePages(queryClient, company, message.channel_id, (data) => replaceIn(data, message));
   updateThreads(queryClient, company, (m) => (m.id === message.id ? message : m));
   queryClient.invalidateQueries({ queryKey: chatKeys.pins(company, message.channel_id) });
+  // Saved for later (SavedPanel.tsx) shows it as it is now, and not at all once it's deleted: its
+  // list is kept for minutes, so it wouldn't hear of either by itself.
+  queryClient.setQueryData<SavedList>([...chatKeys.all(company), "saved"], (data) => {
+    if (!data?.ids.includes(message.id)) return data;
+    return message.deleted_at
+      ? { ids: data.ids.filter((id) => id !== message.id), items: data.items.filter((x) => x.message.id !== message.id) }
+      : { ...data, items: data.items.map((x) => (x.message.id === message.id ? { ...x, message } : x)) };
+  });
+}
+
+/** Saved for later as GET /chat/saved answers (SavedPanel.tsx). */
+interface SavedList {
+  ids: string[];
+  items: Array<{ saved_at: string; message: ChatMessage }>;
 }
 
 export function setReactions(queryClient: QueryClient, company: string, channel: string, messageId: string, reactions: ChatReactionGroup[]) {
@@ -481,6 +495,12 @@ export function useChatLive() {
         }
         case "message_updated":
           replaceMessage(queryClient, company, event.message);
+          // Deleted, or edited by someone else, a message may no longer mention you (or now does):
+          // the channel's and the threads' badges are counted again, not left until the next poll.
+          if (event.message.deleted_at || event.message.author_id !== me) {
+            refreshState();
+            if (event.message.thread_root) queryClient.invalidateQueries({ queryKey: chatKeys.threads(company) });
+          }
           return;
         case "reactions":
           setReactions(queryClient, company, event.channel_id, event.message_id, event.reactions);

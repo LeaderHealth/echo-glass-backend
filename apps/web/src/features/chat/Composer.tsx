@@ -22,6 +22,7 @@ import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { DOCUMENT_ICONS } from "./ChatFiles";
 import { addMessage, useTyping, type ChatChannel, type ChatMessage } from "./data";
+import { draftKey as chatDraftKey, getDraft, hasDraft, keepDraft } from "./drafts";
 import { JobPicker, type JobPick } from "./JobPicker";
 import { StatusChip, type ChatStatus } from "./Status";
 import { laterLabel, scheduledKey, ScheduledBar, SendLaterMenu, SendLaterSheet, useLongPress } from "./Schedule";
@@ -59,17 +60,10 @@ interface Upload {
   size?: number;
 }
 
-interface Draft {
-  text: string;
-  picked: MentionOption[];
-}
-
 type OutgoingPayload = { body: string; attachments: WaitingFile[]; job_id: string | null; reply_to: string | null; thread_root: string | null; also_in_channel: boolean };
 /** What a refused send puts back in the box. */
 type Restore = { key: string; text: string; picked: MentionOption[]; uploads: Upload[]; job: JobPick | null };
 
-/** Drafts by channel, for as long as the tab is open. */
-const drafts = new Map<string, Draft>();
 const MAX_FILES = CHAT_MAX_FILES;
 const coarse = () => window.matchMedia("(pointer: coarse)").matches;
 const isPhoto = (f: File) => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name);
@@ -90,6 +84,7 @@ export function Composer({
   onCancelReply,
   focusKey,
   insert,
+  onInserted,
   thread,
 }: {
   channel: ChatChannel;
@@ -100,15 +95,17 @@ export function Composer({
   focusKey: string;
   /** A mention to add at the end of what's typed (Mention, from someone's profile). */
   insert?: { option: MentionOption; nonce: number } | null;
+  /** The mention is in: the page lets it go, so a box opened later (the next thread's) doesn't take it too. */
+  onInserted?: () => void;
   /** Replying in this message's thread, rather than to the channel. */
   thread?: { root: string } | null;
 }) {
   const session = useSession();
   const queryClient = useQueryClient();
   const storageFull = useStorageFull();
-  // A thread's half-written reply is kept apart from the channel's.
-  const draftKey = thread ? `thread:${thread.root}` : channel.id;
-  const saved = drafts.get(draftKey);
+  // A thread's half-written reply is kept apart from the channel's, and each person's apart (drafts.ts).
+  const draftKey = chatDraftKey(session.userId, session.company.id, thread ? `thread:${thread.root}` : channel.id);
+  const saved = getDraft(draftKey);
   const [text, setText] = useState(saved?.text ?? "");
   const [picked, setPicked] = useState<MentionOption[]>(saved?.picked ?? []);
   const [uploads, setUploads] = useState<Upload[]>([]);
@@ -132,7 +129,7 @@ export function Composer({
 
   // Another channel: keep this one's draft, bring back that one's.
   useEffect(() => {
-    const draft = drafts.get(draftKey);
+    const draft = getDraft(draftKey);
     setText(draft?.text ?? "");
     setPicked(draft?.picked ?? []);
     setUploads([]);
@@ -140,10 +137,7 @@ export function Composer({
     setSuggest(null);
     setAlsoSend(false);
   }, [draftKey]);
-  useEffect(() => {
-    if (text || picked.length) drafts.set(draftKey, { text, picked });
-    else drafts.delete(draftKey);
-  }, [draftKey, text, picked]);
+  useEffect(() => keepDraft(draftKey, { text, picked }), [draftKey, text, picked]);
   useEffect(() => {
     if (focusKey && input.current) {
       input.current.focus();
@@ -151,12 +145,16 @@ export function Composer({
       input.current.setSelectionRange(end, end);
     }
   }, [focusKey]);
+  // Each mention goes in once, however often this runs before the page lets it go.
+  const inserted = useRef<number | null>(null);
   useEffect(() => {
-    if (!insert) return;
+    if (!insert || inserted.current === insert.nonce) return;
+    inserted.current = insert.nonce;
     const { option } = insert;
     setText((t) => `${t}${t && !/\s$/.test(t) ? " " : ""}@${option.label} `);
     setPicked((list) => [...list.filter((p) => p.token !== option.token), option]);
-  }, [insert]);
+    onInserted?.();
+  }, [insert, onInserted]);
   // Grow with what's typed, up to a few lines.
   useEffect(() => {
     const el = input.current;
@@ -189,7 +187,7 @@ export function Composer({
       restore.uploads.forEach((u) => u.preview && URL.revokeObjectURL(u.preview));
     },
     onError: (_error, { restore }) => {
-      if (!drafts.has(restore.key)) drafts.set(restore.key, { text: restore.text, picked: restore.picked });
+      if (!hasDraft(restore.key)) keepDraft(restore.key, { text: restore.text, picked: restore.picked });
       if (now.current.mounted && now.current.key === restore.key && !now.current.text.trim()) {
         setText(restore.text);
         setPicked(restore.picked);
@@ -250,7 +248,7 @@ export function Composer({
     setJob(null);
     onCancelReply();
     setAlsoSend(false);
-    drafts.delete(draftKey);
+    keepDraft(draftKey, null);
   };
 
   // Send later (Schedule.tsx): the chevron beside Send on a computer, a long press on Send on a phone.

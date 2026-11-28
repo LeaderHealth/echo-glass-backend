@@ -6,7 +6,7 @@
  * useChatLive (mounted by the app shell).
  */
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Link, NavLink, useMatch, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { EVERYONE_TOKEN, roleToken, userToken } from "@crewtavo/core/chat";
 import { chatFileKind } from "@crewtavo/core/chatContent";
@@ -65,22 +65,49 @@ function store(key: string, value: unknown) {
 
 const wide = () => window.matchMedia("(min-width: 901px)").matches;
 
+/** A phone's layout (chat.module.css), following the screen as it turns or resizes. */
+function useNarrow() {
+  const [narrow, setNarrow] = useState(() => !wide());
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 900px)");
+    const changed = () => setNarrow(query.matches);
+    changed();
+    query.addEventListener("change", changed);
+    return () => query.removeEventListener("change", changed);
+  }, []);
+  return narrow;
+}
+
 /**
  * With the phone's keyboard up, the chat fits the part of the screen still showing, so the box you
  * type in sits on the keyboard with the conversation above it. iOS doesn't shrink the page for the
  * keyboard (nor do Android's browsers by default): it slides the page up under it, which left the
  * chat sized for the whole screen with a blank band between the box and the keyboard, where the
  * hidden tab bar had been. The size and place of what's showing come from visualViewport.
+ *
+ * The keyboard is up while you're typing in the chat and what's showing is well short of how tall
+ * it was before you started. That height is remembered rather than read again: an iPhone app on the
+ * home screen (iOS 26) shrinks the page itself along with the keyboard, so comparing the page with
+ * what's showing found no keyboard at all, and the chat was sized for the screen less the tab bar.
  */
 function useKeyboardFit(ref: RefObject<HTMLElement>) {
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv || !window.matchMedia("(pointer: coarse)").matches) return;
+    let before = Math.max(vv.height, window.innerHeight);
+    const typing = () => {
+      const el = ref.current;
+      const at = document.activeElement;
+      return Boolean(el && at instanceof HTMLElement && el.contains(at) && (at.isContentEditable || at instanceof HTMLTextAreaElement || (at instanceof HTMLInputElement && !["checkbox", "radio", "button", "file", "range"].includes(at.type))));
+    };
     const fit = () => {
       const el = ref.current;
       if (!el) return;
+      const inChat = typing();
+      // Before typing, and after: how tall the screen is (it changes when the phone turns).
+      if (!inChat) before = Math.max(vv.height, window.innerHeight);
       // Zoomed in with two fingers is a smaller view too, but not a keyboard.
-      const up = vv.scale < 1.05 && window.innerHeight - vv.height > 120;
+      const up = inChat && vv.scale < 1.05 && Math.max(before, window.innerHeight) - vv.height > 120;
       if (up) {
         el.dataset.keyboard = "";
         el.style.setProperty("--keyboard-top", `${Math.round(vv.offsetTop)}px`);
@@ -94,9 +121,15 @@ function useKeyboardFit(ref: RefObject<HTMLElement>) {
     fit();
     vv.addEventListener("resize", fit);
     vv.addEventListener("scroll", fit);
+    // Typing starts and stops: the keyboard's own resize can come before or after the focus moves.
+    const later = () => requestAnimationFrame(fit);
+    document.addEventListener("focusin", later);
+    document.addEventListener("focusout", later);
     return () => {
       vv.removeEventListener("resize", fit);
       vv.removeEventListener("scroll", fit);
+      document.removeEventListener("focusin", later);
+      document.removeEventListener("focusout", later);
     };
   }, [ref]);
 }
@@ -223,7 +256,7 @@ function ChannelList({ state, current, threadsView }: { state: ChatState | undef
         <Link to="/chat?view=search" className={`${s.settings} mobile-only`} aria-label={t("Search chat")} title={t("Search chat")}><Icon name="search" size={16} /></Link>
         {state && <PauseMenu />}
         {state?.direct_messages && <NewMessageButton />}
-        <RemindersButton channels={channels} className={s.settings} />
+        <RemindersButton state={state} className={s.settings} />
         {state?.me?.admin && (
           <Link to="/chat/settings" className={s.settings} aria-label={t("Chat settings")} title={t("Chat settings")}><Icon name="settings" size={16} /></Link>
         )}
@@ -319,7 +352,9 @@ function Conversation({ channel, state, around, thread, membersOpen, onToggleMem
   const openPerson = (from: "channel" | "thread") => (id: string) => setPersonAt({ id, from });
   const [pinsOpen, setPinsOpen] = useState(false);
   const [topicOpen, setTopicOpen] = useState(false);
-  const [mentionInsert, setMentionInsert] = useState<{ option: MentionOption; nonce: number; into: "channel" | "thread" } | null>(null);
+  // Into the channel's box, or one thread's ("thread:" and its root); let go once it's in.
+  const [mentionInsert, setMentionInsert] = useState<{ option: MentionOption; nonce: number; into: string } | null>(null);
+  const mentionDone = useCallback(() => setMentionInsert(null), []);
   // Where "New" goes: as many of the latest messages as were unread when the channel opened.
   const [unreadAtOpen] = useState(channel.unread);
   const top = useRef<HTMLDivElement>(null);
@@ -332,7 +367,12 @@ function Conversation({ channel, state, around, thread, membersOpen, onToggleMem
   }, [messages.data]);
 
   // Reading: this channel counts as read while it's open, and again when you come back to the tab.
+  // On a phone an open thread is a screen of its own over the channel: what comes in meanwhile is
+  // read once you're back in the channel, not while it's out of sight.
+  const narrow = useNarrow();
+  const covered = Boolean(thread) && narrow;
   useEffect(() => {
+    if (covered) return;
     setViewing(channel.id);
     void markRead(queryClient, company, channel.id);
     const back = () => document.visibilityState === "visible" && markRead(queryClient, company, channel.id);
@@ -341,7 +381,7 @@ function Conversation({ channel, state, around, thread, membersOpen, onToggleMem
       setViewing(null);
       document.removeEventListener("visibilitychange", back);
     };
-  }, [channel.id, company, queryClient]);
+  }, [channel.id, company, queryClient, covered]);
 
   // Older messages load as you scroll up to the top.
   useEffect(() => {
@@ -546,11 +586,12 @@ function Conversation({ channel, state, around, thread, membersOpen, onToggleMem
         onCancelReply={() => setReplyTo(null)}
         focusKey={focusKey}
         insert={mentionInsert?.into === "channel" ? mentionInsert : null}
+        onInserted={mentionDone}
       />
     </section>
     {thread ? (
       <ThreadPanel key={thread} channel={channel} rootId={thread} ctx={{ ...ctx, onPerson: openPerson("thread") }} options={options}
-        insert={mentionInsert?.into === "thread" ? mentionInsert : null} onClose={() => navigate(`/chat/${channel.id}`)} />
+        insert={mentionInsert?.into === `thread:${thread}` ? mentionInsert : null} onInserted={mentionDone} onClose={() => navigate(`/chat/${channel.id}`)} />
     ) : (
       <>
         {membersOpen && <div className={s.membersBackdrop} onClick={onToggleMembers} aria-hidden="true" />}
@@ -562,7 +603,7 @@ function Conversation({ channel, state, around, thread, membersOpen, onToggleMem
       person={person}
       onClose={() => setPersonAt(null)}
       onMention={channel.can_post ? (p) => {
-        const into = personAt?.from ?? "channel";
+        const into = personAt?.from === "thread" && thread ? `thread:${thread}` : "channel";
         setMentionInsert({ option: { kind: "user", label: p.name, token: userToken(p.id), avatar: p.avatar_color, photo: p.avatar_url }, nonce: Date.now(), into });
         if (into === "channel") setFocusKey(`mention:${Date.now()}`);
       } : null}

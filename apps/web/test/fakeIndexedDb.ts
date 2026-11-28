@@ -24,6 +24,11 @@ export class FakeIndexedDb {
     return [...(this.databases.get(database)?.get(store)?.values() ?? [])];
   }
 
+  /** A row taken out by something else using the same storage: another tab of the app. */
+  drop(database: string, store: string, id: string) {
+    this.databases.get(database)?.get(store)?.delete(id);
+  }
+
   open(name: string) {
     const request: FakeRequest<unknown> = { result: undefined, error: null };
     queueMicrotask(() => {
@@ -68,6 +73,7 @@ export class FakeIndexedDb {
         }),
       delete: (id: string) => write(() => void draft.delete(id)),
       getAll: () => ask(() => [...draft.values()].map((row) => structuredClone(row))),
+      get: (id: string) => ask(() => (draft.has(id) ? structuredClone(draft.get(id)) : undefined)),
     };
     // One transaction at a time, in the order they were opened, as the real one does for writes.
     this.last = this.last.then(async () => {

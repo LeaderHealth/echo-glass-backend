@@ -42,8 +42,8 @@ export function ChannelNotifyMenu({ channel }: { channel: ChatChannel }) {
   const { company } = useSession();
   const queryClient = useQueryClient();
   const level = notifyOf(channel);
+  // Shown at once, put back if it fails, and said so (the app's toast): the menu has closed by then.
   const set = useMutation({
-    meta: { inline: true },
     mutationFn: (notify: NotifyLevel) => api.put(`/chat/channels/${channel.id}/notify`, { notify }),
     onMutate: (notify) => {
       const before = queryClient.getQueryData<ChatState>(chatKeys.state(company.id));

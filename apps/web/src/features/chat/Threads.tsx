@@ -31,10 +31,11 @@ import { t } from "@/lib/i18n";
 /** Where a thread opens: its channel, with the thread on the side. */
 export const threadPath = (channelId: string, rootId: string, message?: string) => `/chat/${channelId}?thread=${rootId}${message ? `&message=${message}` : ""}`;
 
-export function ThreadPanel({ channel, rootId, ctx, options, insert, onClose }: {
+export function ThreadPanel({ channel, rootId, ctx, options, insert, onInserted, onClose }: {
   channel: ChatChannel; rootId: string; ctx: MessageContext; options: MentionOption[];
-  /** A mention to add to the reply (Mention, on a card opened from the thread). */
+  /** A mention to add to the reply (Mention, on a card opened from the thread), and what to do once it's in. */
   insert?: { option: MentionOption; nonce: number } | null;
+  onInserted?: () => void;
   onClose: () => void;
 }) {
   const session = useSession();
@@ -188,7 +189,7 @@ export function ThreadPanel({ channel, rootId, ctx, options, insert, onClose }: 
         </div>
       </div>
       {root && !root.deleted_at && (
-        <Composer channel={channel} options={options} replyTo={replyTo} onCancelReply={() => setReplyTo(null)} focusKey={focusKey} insert={insert} thread={{ root: rootId }} />
+        <Composer channel={channel} options={options} replyTo={replyTo} onCancelReply={() => setReplyTo(null)} focusKey={focusKey} insert={insert} onInserted={onInserted} thread={{ root: rootId }} />
       )}
     </aside>
   );

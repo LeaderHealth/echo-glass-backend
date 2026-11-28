@@ -43,7 +43,8 @@ export function useSavedMessage(message: ChatMessage) {
   const saved = useSaved();
   const on = saved.data?.ids.includes(message.id) ?? false;
   const toggle = useMutation({
-    meta: { success: on ? t("Removed from saved") : t("Saved for later") },
+    // From what was asked, not from `on`: the change shows at once, so by the answer `on` has turned over.
+    meta: { success: (_: unknown, next: boolean) => (next ? t("Saved for later") : t("Removed from saved")) },
     mutationFn: (next: boolean) => api.put<{ saved: boolean }>(`/chat/messages/${message.id}/saved`, { saved: next }),
     onMutate: (next) => {
       const before = queryClient.getQueryData<Saved>(savedKey(company.id));

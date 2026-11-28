@@ -146,23 +146,54 @@ export function SendLaterMenu({ disabled, onPick }: { disabled: boolean; onPick:
   );
 }
 
+/**
+ * The sheet opens while the finger that held Send is still down, and it lifts over the sheet: the
+ * click that lift makes isn't a choice. Clicks are passed over for a moment after it opens, and for
+ * a moment after that finger lifts, however long it was held. Returns whether a click now is one of those.
+ */
+function useOpeningPressIgnored(open: boolean, ms = 400) {
+  const quietUntil = useRef(0);
+  useEffect(() => {
+    if (!open) return;
+    quietUntil.current = Date.now() + ms;
+    let pressed = false;
+    const down = () => {
+      pressed = true;
+    };
+    // A lift with no press since the sheet opened is the long press's own finger.
+    const up = () => {
+      if (!pressed) quietUntil.current = Date.now() + ms;
+    };
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", up, true);
+    return () => {
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", up, true);
+    };
+  }, [open, ms]);
+  return () => Date.now() < quietUntil.current;
+}
+
 /** On a phone, after a long press on Send: the same times, as a sheet. */
 export function SendLaterSheet({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (at: Date) => void }) {
   const { company } = useSession();
   const [picking, setPicking] = useState(false);
   const choices = sendLaterChoices(new Date(), company.timezone);
+  const ignored = useOpeningPressIgnored(open);
   return (
     <>
       <Dialog open={open && !picking} onClose={onClose} title={t("Send later")} size="sm">
         <div className="dialog-body">
           <div className={f.choices}>
             {choices.map((c) => (
-              <button key={c.key} type="button" className={f.choice} onClick={() => { onClose(); onPick(c.at); }}>
+              <button key={c.key} type="button" className={f.choice} onClick={() => { if (ignored()) return; onClose(); onPick(c.at); }}>
                 <Icon name="clock" size={20} />
                 <span><strong>{t(c.label)}</strong><small>{laterLabel(c.at.toISOString(), company.timezone)}</small></span>
               </button>
             ))}
-            <button type="button" className={f.choice} onClick={() => setPicking(true)}>
+            <button type="button" className={f.choice} onClick={() => !ignored() && setPicking(true)}>
               <Icon name="calendar" size={20} />
               <span><strong>{t("Pick a date and time")}</strong></span>
             </button>

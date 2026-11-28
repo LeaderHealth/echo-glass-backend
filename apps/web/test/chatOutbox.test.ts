@@ -169,6 +169,21 @@ describe("a Team chat message", () => {
     expect(kept()).toEqual([]);
   });
 
+  it("deleted in another tab isn't sent by this one, which loaded its own copy, and stops showing here", async () => {
+    const app = await openApp(false);
+    app.start("u1");
+    await app.send("Wrong channel");
+    await settled();
+    const [waiting] = app.waitingNow();
+    // The other tab's Delete takes it out of the phone's storage only.
+    idb.current.drop("crewtavo-chat", "outbox", waiting!.id);
+    onlineManager.setOnline(true);
+    await settled();
+    expect(server.posts).toBe(0);
+    expect(server.messages.size).toBe(0);
+    expect(app.waitingNow()).toEqual([]);
+  });
+
   it("is someone else's to send: another person signed in on the phone doesn't send it, and signing out clears it", async () => {
     const app = await openApp(false);
     app.start("u1");
@@ -242,5 +257,8 @@ describe("thread replies waiting", () => {
     expect(app.waitingIn(all, "u1", "c1", "ch1").map((m) => m.body)).toEqual(["In both", "In the channel"]);
     expect(app.waitingIn(all, "u1", "c1", "ch1", "root1").map((m) => m.body)).toEqual(["In the thread", "In both"]);
     expect(app.waitingIn(all, "u1", "c2", "ch1")).toEqual([]);
+    // The channel list counts what the channel shows: the reply only in its thread isn't among them.
+    expect(app.waitingCounts(all, "u1", "c1").get("ch1")).toBe(2);
+    expect(app.waitingCounts(all, "u1", "c2").get("ch1")).toBeUndefined();
   });
 });

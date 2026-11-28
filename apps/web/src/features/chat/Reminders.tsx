@@ -19,7 +19,8 @@ import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
-import { chatOn, type ChatChannel, type ChatMessage } from "./data";
+import { chatOn, type ChatMessage, type ChatState } from "./data";
+import { useChatPeople, useNames } from "./panels";
 import { laterLabel, PickTimeDialog } from "./Schedule";
 import { channelLabel } from "./ui";
 import f from "./field.module.css";
@@ -74,7 +75,7 @@ export function useRemindMe(message: ChatMessage): { entry: MenuSub; dialog: Rea
 }
 
 /** By the channel list: my reminders still to come, when I have any. */
-export function RemindersButton({ channels, className }: { channels: ChatChannel[]; className?: string }) {
+export function RemindersButton({ state, className }: { state: ChatState | undefined; className?: string }) {
   const reminders = useReminders();
   const [open, setOpen] = useState(false);
   const count = reminders.data?.length ?? 0;
@@ -85,16 +86,20 @@ export function RemindersButton({ channels, className }: { channels: ChatChannel
         <Icon name="alarm" size={16} />
         <span className={f.reminderCount} aria-hidden="true">{count}</span>
       </button>
-      <RemindersDialog open={open} onClose={() => setOpen(false)} reminders={reminders.data ?? []} channels={channels} />
+      <RemindersDialog open={open} onClose={() => setOpen(false)} reminders={reminders.data ?? []} state={state} />
     </>
   );
 }
 
-function RemindersDialog({ open, onClose, reminders, channels }: { open: boolean; onClose: () => void; reminders: Reminder[]; channels: ChatChannel[] }) {
+function RemindersDialog({ open, onClose, reminders, state }: { open: boolean; onClose: () => void; reminders: Reminder[]; state: ChatState | undefined }) {
   const { company } = useSession();
   const queryClient = useQueryClient();
+  const channels = state?.channels ?? [];
+  // The team's names for the @mentions in each message's words (asked for once it's open).
+  const people = useChatPeople(open);
+  const names = useNames(state, people.data);
+  // One that won't delete says so (the app's toast): the list shows nothing of it.
   const remove = useMutation({
-    meta: { inline: true },
     mutationFn: (id: string) => api.delete(`/chat/reminders/${id}`),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: remindersKey(company.id) }),
   });
@@ -104,7 +109,7 @@ function RemindersDialog({ open, onClose, reminders, channels }: { open: boolean
         <ul className={f.laterList}>
           {reminders.map((r) => {
             const channel = channels.find((c) => c.id === r.channel_id);
-            const words = chatPlainText(r.message.body, (p) => (p.kind === "everyone" ? t("everyone") : p.kind === "user" ? t("someone") : t("role"))) || t("Photos or files");
+            const words = chatPlainText(r.message.body, names) || t("Photos or files");
             return (
               <li key={r.id} className={f.laterRow}>
                 <span className={f.laterWhen}><Icon name="alarm" size={12} />{laterLabel(r.remind_at, company.timezone)}</span>
