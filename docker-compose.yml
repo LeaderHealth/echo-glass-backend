@@ -78,6 +78,8 @@ services:
       PGRST_JWT_SECRET: ${JWT_SECRET}
       PGRST_APP_SETTINGS_JWT_EXP: 3600
       PGRST_SERVER_HOST: "*"
+      # Two worker threads, as on Railway (.railway/railway.ts), rather than one per CPU.
+      GHCRTS: "-N2"
 
   storage:
     image: supabase/storage-api:v1.82.1

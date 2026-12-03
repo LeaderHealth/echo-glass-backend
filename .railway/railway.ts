@@ -110,6 +110,9 @@ export default defineRailway(() => {
       PGRST_JWT_SECRET: jwtSecret,
       PGRST_APP_SETTINGS_JWT_EXP: "3600",
       PGRST_SERVER_HOST: "*",
+      // Two worker threads. PostgREST otherwise starts one for every CPU the machine has, and on
+      // Railway's hosts that's about 400 MB of memory for nothing (about 45 MB with two).
+      GHCRTS: "-N2",
     },
   });
 

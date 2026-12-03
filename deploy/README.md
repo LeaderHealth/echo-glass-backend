@@ -82,7 +82,7 @@ reference and works as written):
 | Service | Image | Also |
 | --- | --- | --- |
 | `auth` | `public.ecr.aws/supabase/gotrue:v2.197.0` | |
-| `rest` | `public.ecr.aws/supabase/postgrest:v16.4` | |
+| `rest` | `public.ecr.aws/supabase/postgrest:v16.4` | `GHCRTS` = `-N2` (two worker threads: PostgREST otherwise starts one for every CPU the host has, about 400 MB of memory on Railway's hosts rather than about 45 MB; instances made before December 2026 don't have it, and adding it under `rest`'s **Variables** cuts about $3.60 a month from their usage) |
 | `storage` | `public.ecr.aws/supabase/storage-api:v1.82.1` | Volume mounted at `/var/lib/storage`; `PORT` = `5000` (Railway otherwise sets `PORT` and Storage listens there); `FILE_SIZE_LIMIT` = `209715200` (200 MB per file, for plan sets; instances made before October 2026 have `52428800`); `TUS_URL_EXPIRY_MS` = `86400000` (a resumable upload can carry on for a day rather than Storage's default hour; instances made before October 2026 don't have it, and uploads work there too) |
 
 Keep these versions in step with `docker-compose.yml`, and test a version change there first.
