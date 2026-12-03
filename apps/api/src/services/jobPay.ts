@@ -49,7 +49,7 @@ const PAY_WITH_PARTS = `${PAY_FIELDS}, lines:job_pay_lines(id, description, basi
 /** One pay as the person sees it (row-level security decides whether they do), with its lines and visits. */
 export async function payById(s: JobPayScope, id: string) {
   const pay = must(
-    await s.db.from("job_pay").select(PAY_WITH_PARTS).eq("company_id", s.companyId).eq("id", id).order("sort", { referencedTable: "job_pay_lines" }).maybeSingle(),
+    await s.db.from("job_pay").select(PAY_WITH_PARTS).eq("company_id", s.companyId).eq("id", id).order("sort", { referencedTable: "lines" }).maybeSingle(),
     "That pay wasn't found. It may have been deleted.",
   );
   mayHandlePay(s, pay);
