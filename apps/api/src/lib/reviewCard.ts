@@ -5,9 +5,9 @@
  * its brand colour or Crewtavo's. "Google review" is written out, without Google's logo.
  *
  * Drawn as SVG and turned into pixels by resvg in WebAssembly (@resvg/resvg-wasm, MPL-2.0) with the
- * Figtree font (OFL-1.1), then into a JPEG by jpeg-js: nothing native, so it works in the one
- * bundled server file, for automatic posts with no browser involved. scripts/build-server.mjs copies
- * the .wasm, the fonts and their licences into dist/server/assets.
+ * Figtree font (OFL-1.1), then into a JPEG by the photo work's WebAssembly (lib/photos.ts): nothing
+ * native, so it works in the one bundled server file, for automatic posts with no browser involved.
+ * scripts/build-server.mjs copies the .wasm files, the fonts and their licences into dist/server/assets.
  */
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -15,7 +15,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { fitCardText, measureFigtree, type CardColors } from "@crewtavo/core/social";
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
-import { encode } from "jpeg-js";
+import { encodeJpeg } from "./photos";
 
 export const CARD_PX = 1080;
 const QUALITY = 90;
@@ -54,13 +54,15 @@ export interface CardInput {
  * script (dist/server/scripts → ../assets), or in the source (apps/api/assets, with the .wasm read
  * from node_modules), in that order.
  */
-export function assetDir(): { fonts: string; wasm: string } {
+export function assetDir(): { fonts: string; wasm: string; photos: string } {
   for (const rel of ["./assets/", "../assets/", "../../assets/"]) {
     const dir = fileURLToPath(new URL(rel, import.meta.url));
     if (!existsSync(`${dir}fonts/${FONTS[0]}`)) continue;
-    if (existsSync(`${dir}resvg.wasm`)) return { fonts: `${dir}fonts/`, wasm: `${dir}resvg.wasm` };
+    // The photo work's (lib/photos.ts), in the source and next to the bundle alike.
+    const photos = `${dir}photos.wasm`;
+    if (existsSync(`${dir}resvg.wasm`)) return { fonts: `${dir}fonts/`, wasm: `${dir}resvg.wasm`, photos };
     try {
-      return { fonts: `${dir}fonts/`, wasm: createRequire(import.meta.url).resolve("@resvg/resvg-wasm/index_bg.wasm") };
+      return { fonts: `${dir}fonts/`, wasm: createRequire(import.meta.url).resolve("@resvg/resvg-wasm/index_bg.wasm"), photos };
     } catch {
       // No node_modules here: this isn't the source.
     }
@@ -160,8 +162,9 @@ export async function renderReviewCard(input: CardInput): Promise<Uint8Array> {
   try {
     const image = resvg.render();
     try {
-      const jpeg = encode({ data: image.pixels, width: image.width, height: image.height }, QUALITY);
-      return new Uint8Array(jpeg.data.buffer, jpeg.data.byteOffset, jpeg.data.byteLength);
+      const jpeg = encodeJpeg(image.pixels, image.width, image.height, QUALITY);
+      if (jpeg.problem) throw new Error(`The review card couldn't be made into a JPEG (${jpeg.problem}).`);
+      return jpeg.body;
     } finally {
       image.free();
     }

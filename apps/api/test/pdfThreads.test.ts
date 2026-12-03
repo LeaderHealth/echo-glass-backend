@@ -1,33 +1,45 @@
 /**
- * The threads PDFs are made on (pdf/threads.ts): how many at once, and a thread stopped when it takes
- * too long while the server's own thread keeps answering. A stand-in script plays the PDF's thread
- * (fixtures/pdf-thread.mjs); documentPdf.test.ts makes real PDFs on one.
+ * The processes PDFs are made in (pdf/threads.ts): how many at once, and a process stopped when it
+ * takes too long while the server's own thread keeps answering. A stand-in script plays the PDF's
+ * process (fixtures/pdf-thread.mjs); documentPdf.test.ts makes real PDFs in one.
  */
 import { describe, expect, it } from "vitest";
-import { Busy, gate, onThread, TookTooLong } from "../src/pdf/threads";
+import { Busy, gate, onProcess, TookTooLong } from "../src/pdf/threads";
 
 const SCRIPT = new URL("./fixtures/pdf-thread.mjs", import.meta.url);
 const limits = { timeoutMs: 5_000, memoryMb: 64 };
 
-describe("a PDF's thread", () => {
-  it("answers what the thread posts back, given what it's sent", async () => {
-    expect(await onThread(SCRIPT, "hello", { fonts: "/fonts/" }, limits)).toEqual({ echo: "hello", data: { fonts: "/fonts/" } });
+describe("a PDF's process", () => {
+  it("answers what the process sends back, given what it's sent", async () => {
+    expect(await onProcess(SCRIPT, "hello", { fonts: "/fonts/" }, limits)).toEqual({ echo: "hello", data: { fonts: "/fonts/" } });
   });
 
   it("is stopped when it takes too long, while this thread keeps answering", async () => {
     let ticks = 0;
     const timer = setInterval(() => ticks++, 20);
     const started = Date.now();
-    await expect(onThread(SCRIPT, "spin", null, { ...limits, timeoutMs: 500 })).rejects.toBeInstanceOf(TookTooLong);
+    await expect(onProcess(SCRIPT, "spin", null, { ...limits, timeoutMs: 500 })).rejects.toBeInstanceOf(TookTooLong);
     clearInterval(timer);
     expect(Date.now() - started).toBeLessThan(4_000);
     // The thread that runs everything else was free the whole time.
     expect(ticks).toBeGreaterThan(5);
   });
 
-  it("fails when the thread stops or throws without answering", async () => {
-    await expect(onThread(SCRIPT, "exit", null, limits)).rejects.toThrow(/exit code 3/);
-    await expect(onThread(SCRIPT, "throw", null, limits)).rejects.toThrow("Broke");
+  it("fails when the process stops or throws without answering, saying why", async () => {
+    await expect(onProcess(SCRIPT, "exit", null, limits)).rejects.toThrow(/exit code 3/);
+    await expect(onProcess(SCRIPT, "throw", null, limits)).rejects.toThrow(/exit code 1.*Broke/s);
+  });
+
+  it("doesn't hand the process the server's secrets", async () => {
+    process.env.CREWTAVO_TEST_SECRET = "shh";
+    try {
+      const { env } = await onProcess<{ env: string[] }>(SCRIPT, "env", null, limits);
+      // Nothing of the server's (macOS gives every process __CF_USER_TEXT_ENCODING of its own).
+      expect(env).not.toContain("CREWTAVO_TEST_SECRET");
+      expect(env).not.toContain("PATH");
+    } finally {
+      delete process.env.CREWTAVO_TEST_SECRET;
+    }
   });
 });
 

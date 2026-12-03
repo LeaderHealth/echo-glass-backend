@@ -9,7 +9,7 @@
  * the local Supabase that `npx supabase start` runs, which also applies the migrations.
  */
 import { spawn } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { context } from "esbuild";
@@ -30,8 +30,8 @@ const vars = Object.fromEntries(
 const outfile = join(root, "dist/dev/server.mjs");
 // The web app comes from Vite in development; an empty folder keeps the server's static files quiet.
 mkdirSync(join(root, "dist/dev/no-web-app"), { recursive: true });
-// The PDF's maker (pdfkit) loads its built-in fonts as "#standard-fonts/..." from the package around the bundle: here, pdfkit's own.
-writeFileSync(join(root, "dist/dev/package.json"), `${JSON.stringify({ private: true, imports: { "#standard-fonts/*": "pdfkit/standard-fonts/*" } }, null, 2)}\n`);
+// The PDF's template, next to the bundle as in the real build.
+cpSync(join(root, "apps/api/src/pdf/document.typ"), join(root, "dist/dev/document.typ"));
 // Invoices' and quotes' PDFs and the review card take their fonts from next to the server (lib/reviewCard.ts
 // assetDir), as in the real build (scripts/build-server.mjs).
 cpSync(join(root, "apps/api/assets/fonts"), join(root, "dist/dev/assets/fonts"), { recursive: true });
@@ -44,6 +44,8 @@ const build = await context({
   target: "node22",
   sourcemap: "linked",
   logLevel: "warning",
+  // The PDF's maker is native code: Node loads it from node_modules.
+  external: ["@myriaddreamin/typst-ts-node-compiler"],
   // Some dependencies still call require(); give ESM output a require that works.
   banner: { js: "import { createRequire as __devCreateRequire } from 'node:module'; const require = __devCreateRequire(import.meta.url);" },
 });

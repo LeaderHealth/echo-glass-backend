@@ -5,17 +5,15 @@
  * is padded, never cropped, into the shapes it takes (4:5 to 1.91:1), and a carousel's to a square,
  * Instagram's crop for one.
  *
- * Pure JavaScript (jpeg-js and pngjs), so the server stays one bundled file. JPEG and PNG only:
- * nothing pure reads HEIC or WebP, so those can't be marked OK to share (set_photo_shareable). One
- * photo at a time, as thumbnail.ts does, with the server free to answer requests between them.
+ * Made by the photo work in WebAssembly (lib/photos.ts), so the server stays one bundled file. JPEG
+ * and PNG only: HEIC and WebP can't be marked OK to share (set_photo_shareable). One photo at a time,
+ * as thumbnail.ts does, with the server free to answer requests between them.
  */
 import { INSTAGRAM_RATIO } from "@crewtavo/core/social";
-import { decode, encode } from "jpeg-js";
-import { PNG } from "pngjs";
 import { MOST_JPEG_SCANS, jpegScans, pngInterlaced } from "./pictureChecks";
+import { sharePhoto } from "./photos";
 import { isPng, pngSize } from "../services/logo";
 import { isJpeg } from "../services/photos";
-import { shrinkRgba, type Rgba } from "./thumbnail";
 
 export const SHARE_MAX_PX = 2048;
 /** Instagram takes 320 to 1440 px across. */
@@ -34,8 +32,8 @@ export class ShareImageError extends Error {
 
 /**
  * The EXIF orientation of a JPEG (tag 0x0112 in its APP1 segment), 1 to 8, or 1 when it has none.
- * Read before the EXIF is thrown away, since jpeg-js doesn't turn the picture by itself and a phone's
- * photo would come out on its side.
+ * Read before the EXIF is thrown away, since the decoder doesn't turn the picture by itself and a
+ * phone's photo would come out on its side.
  */
 export function exifOrientation(bytes: Uint8Array): number {
   if (!isJpeg(bytes)) return 1;
@@ -72,52 +70,7 @@ export function exifOrientation(bytes: Uint8Array): number {
   return 1;
 }
 
-/** The pixels turned as EXIF orientation `o` says: mirrored, turned or both. */
-export function orient(image: Rgba, o: number): Rgba {
-  if (o <= 1 || o > 8) return image;
-  const { width: w, height: h, data } = image;
-  const turned = o >= 5;
-  const out = new Uint8Array(data.length);
-  const ow = turned ? h : w;
-  for (let sy = 0; sy < h; sy++) {
-    for (let sx = 0; sx < w; sx++) {
-      let dx: number;
-      let dy: number;
-      switch (o) {
-        case 2: dx = w - 1 - sx; dy = sy; break;
-        case 3: dx = w - 1 - sx; dy = h - 1 - sy; break;
-        case 4: dx = sx; dy = h - 1 - sy; break;
-        case 5: dx = sy; dy = sx; break;
-        case 6: dx = h - 1 - sy; dy = sx; break;
-        case 7: dx = h - 1 - sy; dy = w - 1 - sx; break;
-        default: dx = sy; dy = w - 1 - sx; break;
-      }
-      const s = (sy * w + sx) * 4;
-      const d = (dy * ow + dx) * 4;
-      out[d] = data[s]!;
-      out[d + 1] = data[s + 1]!;
-      out[d + 2] = data[s + 2]!;
-      out[d + 3] = data[s + 3]!;
-    }
-  }
-  return { data: out, width: ow, height: turned ? w : h };
-}
-
 const hexRgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) || 0) as [number, number, number];
-
-/** A PNG's see-through parts laid on white, as a JPEG has no way to keep them. */
-function flatten(image: Rgba): Rgba {
-  const { data } = image;
-  for (let i = 0; i < data.length; i += 4) {
-    const a = data[i + 3]! / 255;
-    if (a >= 1) continue;
-    data[i] = Math.round(data[i]! * a + 255 * (1 - a));
-    data[i + 1] = Math.round(data[i + 1]! * a + 255 * (1 - a));
-    data[i + 2] = Math.round(data[i + 2]! * a + 255 * (1 - a));
-    data[i + 3] = 255;
-  }
-  return image;
-}
 
 /** What the bytes are, when they're a format people send that can't be posted. */
 function otherFormat(bytes: Uint8Array): string | null {
@@ -129,59 +82,26 @@ function otherFormat(bytes: Uint8Array): string | null {
   return null;
 }
 
-/** The photo's pixels, the right way up and opaque. */
-export function decodePhoto(bytes: Uint8Array): Rgba {
+const BROKEN = "This photo couldn't be read, so it can't be posted.";
+
+/**
+ * Throws ShareImageError for a photo that can't be posted, from its bytes alone: one that isn't a
+ * JPEG or PNG, has more pixels than any phone's photo, or would take seconds or gigabytes to decode.
+ */
+function checkPhoto(bytes: Uint8Array): void {
   if (isJpeg(bytes)) {
     // One that would take seconds to decode (lib/pictureChecks.ts).
-    if (jpegScans(bytes) > MOST_JPEG_SCANS) throw new ShareImageError("broken", "This photo couldn't be read, so it can't be posted. Save it again as a JPEG and try that.");
-    try {
-      const photo = decode(bytes, { useTArray: true, formatAsRGBA: true, maxResolutionInMP: MAX_MEGAPIXELS, maxMemoryUsageInMB: 1024 });
-      return orient({ data: photo.data, width: photo.width, height: photo.height }, exifOrientation(bytes));
-    } catch (error) {
-      if (/maxResolutionInMP|maxMemoryUsageInMB/.test(String(error))) throw new ShareImageError("too_large", "This photo is too large to post.");
-      throw new ShareImageError("broken", "This photo couldn't be read, so it can't be posted.");
-    }
+    if (jpegScans(bytes) > MOST_JPEG_SCANS) throw new ShareImageError("broken", `${BROKEN} Save it again as a JPEG and try that.`);
+    return;
   }
   if (isPng(bytes)) {
     const [width, height] = pngSize(bytes);
     if (width * height > MAX_MEGAPIXELS * 1_000_000) throw new ShareImageError("too_large", "This photo is too large to post.");
     if (pngInterlaced(bytes)) throw new ShareImageError("format", "Interlaced PNG photos can't be posted. Save it again as a JPEG, or as a PNG that isn't interlaced.");
-    try {
-      const png = PNG.sync.read(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
-      return flatten({ data: new Uint8Array(png.data.buffer, png.data.byteOffset, png.data.byteLength), width: png.width, height: png.height });
-    } catch {
-      throw new ShareImageError("broken", "This photo couldn't be read, so it can't be posted.");
-    }
+    return;
   }
   const other = otherFormat(bytes);
   throw new ShareImageError("format", other ? `${other} photos can't be posted. Only JPEG and PNG photos can.` : "Only JPEG and PNG photos can be posted.");
-}
-
-/** The pixels laid on a canvas `width` × `height` of `color`, in its middle. */
-function padTo(image: Rgba, width: number, height: number, color: string): Rgba {
-  if (width === image.width && height === image.height) return image;
-  const [r, g, b] = hexRgb(color);
-  const out = new Uint8Array(width * height * 4);
-  for (let i = 0; i < out.length; i += 4) {
-    out[i] = r;
-    out[i + 1] = g;
-    out[i + 2] = b;
-    out[i + 3] = 255;
-  }
-  const left = Math.floor((width - image.width) / 2);
-  const top = Math.floor((height - image.height) / 2);
-  for (let y = 0; y < image.height; y++) {
-    out.set(image.data.subarray(y * image.width * 4, (y + 1) * image.width * 4), ((top + y) * width + left) * 4);
-  }
-  return { data: out, width, height };
-}
-
-/** The canvas Instagram takes for a picture this shape, padding it out rather than cropping. */
-export function instagramCanvas(width: number, height: number): { width: number; height: number } {
-  const ratio = width / height;
-  if (ratio < INSTAGRAM_RATIO.min) return { width: Math.ceil(height * INSTAGRAM_RATIO.min), height };
-  if (ratio > INSTAGRAM_RATIO.max) return { width, height: Math.ceil(width / INSTAGRAM_RATIO.max) };
-  return { width, height };
 }
 
 export interface SharedJpeg {
@@ -200,19 +120,19 @@ export interface ShareOptions {
 }
 
 function make(bytes: Uint8Array, options: ShareOptions): SharedJpeg {
-  const max = options.max ?? (options.pad ? INSTAGRAM_MAX_PX : SHARE_MAX_PX);
-  let image = decodePhoto(bytes);
-  if (options.pad) {
-    // Shrunk first so the padding never makes it wider than the most.
-    image = shrinkRgba(image, max);
-    const canvas = options.pad === "square" ? { width: Math.max(image.width, image.height), height: Math.max(image.width, image.height) } : instagramCanvas(image.width, image.height);
-    image = padTo(image, canvas.width, canvas.height, options.padColor ?? "#efeeea");
-    image = shrinkRgba(image, max);
-  } else {
-    image = shrinkRgba(image, max);
-  }
-  const jpeg = encode({ data: image.data, width: image.width, height: image.height }, QUALITY);
-  return { body: new Uint8Array(jpeg.data.buffer, jpeg.data.byteOffset, jpeg.data.byteLength), width: image.width, height: image.height };
+  checkPhoto(bytes);
+  const made = sharePhoto(bytes, {
+    orientation: exifOrientation(bytes),
+    max: options.max ?? (options.pad ? INSTAGRAM_MAX_PX : SHARE_MAX_PX),
+    pad: options.pad,
+    color: hexRgb(options.padColor ?? "#efeeea"),
+    ratio: INSTAGRAM_RATIO,
+    quality: QUALITY,
+    maxPixels: MAX_MEGAPIXELS * 1_000_000,
+  });
+  if (!made.problem) return made;
+  if (made.problem === "too_large") throw new ShareImageError("too_large", "This photo is too large to post.");
+  throw new ShareImageError("broken", BROKEN);
 }
 
 let queue: Promise<unknown> = Promise.resolve();

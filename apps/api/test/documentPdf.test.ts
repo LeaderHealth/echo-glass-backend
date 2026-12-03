@@ -1,12 +1,11 @@
 /**
- * The PDF of an estimate or invoice, made on the server (services/documentPdf.ts, pdf/DocumentPdf.tsx,
+ * The PDF of an estimate or invoice, made on the server (services/documentPdf.ts, pdf/document.typ,
  * routes/documentPdf.ts) and read back with pdf.js: its sheets, the words on each, where the
  * business's own letterhead lands, where its pictures may come from, who may have one made (print
  * tickets) and how big a document may be. Storage, the database, the sign-in and the rate limit are
  * stand-ins.
  */
-import { writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { copyFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import { DEFAULT_TEMPLATE, templateSettings, type TemplateSettings } from "@crewtavo/core/documents";
@@ -16,7 +15,6 @@ import type { DocumentCompany, DocumentData } from "../../web/src/features/docum
 import type { Env } from "../src/env";
 import { signToken } from "../src/lib/crypto";
 import { clientLink } from "../src/lib/links";
-import { assetDir } from "../src/lib/reviewCard";
 import { memoryDb, type MemoryDb } from "./fixtures/memoryDb";
 
 const stored = vi.hoisted(() => ({ files: new Map<string, Uint8Array>(), asked: [] as string[], broken: false, reported: [] as unknown[] }));
@@ -121,7 +119,7 @@ beforeEach(() => {
 });
 
 type Box = { left: number; right: number; bottom: number; top: number };
-type Sheet = { width: number; height: number; text: string; pictures: Box[]; words: Array<{ str: string; right: number }> };
+type Sheet = { width: number; height: number; text: string; pictures: Box[]; words: Array<{ str: string; right: number }>; fonts: string[] };
 
 /** Whether a sheet's words include `words`, spaces aside (pdf.js reads letter-spaced words a letter at a time). */
 const has = (sheet: Sheet, words: string) => sheet.text.replace(/\s/g, "").includes(words.replace(/\s/g, ""));
@@ -129,21 +127,23 @@ const has = (sheet: Sheet, words: string) => sheet.text.replace(/\s/g, "").inclu
 /** Multiplies two PDF matrices: `m` applied first, then `n`. */
 const times = (m: number[], n: number[]) => [m[0]! * n[0]! + m[1]! * n[2]!, m[0]! * n[1]! + m[1]! * n[3]!, m[2]! * n[0]! + m[3]! * n[2]!, m[2]! * n[1]! + m[3]! * n[3]!, m[4]! * n[0]! + m[5]! * n[2]! + n[4]!, m[4]! * n[1]! + m[5]! * n[3]! + n[5]!];
 
-/** A PDF read back: each sheet's size, its words, and the box each picture fills (in points, from the bottom left). */
+/** A PDF read back: each sheet's size, its words, the box each picture fills (in points, from the bottom left), and the fonts its words are in. */
 async function read(pdf: Uint8Array): Promise<Sheet[]> {
-  const doc = await getDocument({ data: new Uint8Array(pdf), verbosity: 0 }).promise;
+  const doc = await getDocument({ data: new Uint8Array(pdf), verbosity: 0, fontExtraProperties: true }).promise;
   const out: Sheet[] = [];
   for (let n = 1; n <= doc.numPages; n++) {
     const page = await doc.getPage(n);
     const content = await page.getTextContent();
     const ops = await page.getOperatorList();
     const boxes: Box[] = [];
+    const fonts = new Set<string>();
     let matrix = [1, 0, 0, 1, 0, 0];
     const saved: number[][] = [];
     ops.fnArray.forEach((fn, i) => {
       if (fn === OPS.save) saved.push(matrix);
       else if (fn === OPS.restore) matrix = saved.pop() ?? matrix;
       else if (fn === OPS.transform) matrix = times(ops.argsArray[i] as number[], matrix);
+      else if (fn === OPS.setFont) fonts.add((page.commonObjs.get((ops.argsArray[i] as [string])[0]) as { name: string }).name.replace(/^[A-Z]{6}\+/, ""));
       else if (fn === OPS.paintImageXObject || fn === OPS.paintInlineImageXObject) {
         const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => [matrix[0]! * x! + matrix[2]! * y! + matrix[4]!, matrix[1]! * x! + matrix[3]! * y! + matrix[5]!]);
         boxes.push({ left: Math.min(...corners.map((c) => c[0]!)), right: Math.max(...corners.map((c) => c[0]!)), bottom: Math.min(...corners.map((c) => c[1]!)), top: Math.max(...corners.map((c) => c[1]!)) });
@@ -151,7 +151,7 @@ async function read(pdf: Uint8Array): Promise<Sheet[]> {
     });
     const [, , width, height] = page.view;
     const words = content.items.flatMap((item) => ("str" in item && item.str.trim() ? [{ str: item.str, right: item.transform[4] + item.width }] : []));
-    out.push({ width: width!, height: height!, text: content.items.map((item) => ("str" in item ? item.str : "")).join(" ").replace(/\s+/g, " "), pictures: boxes, words });
+    out.push({ width: width!, height: height!, text: content.items.map((item) => ("str" in item ? item.str : "")).join(" ").replace(/\s+/g, " "), pictures: boxes, words, fonts: [...fonts].sort() });
   }
   return out;
 }
@@ -278,14 +278,14 @@ describe("the PDF of an invoice", () => {
 
   const NAMES = "Łukasz Nguyễn-Peña, Đặng Thị Hương, Søren Ørsted, Zoë Brontë, Ștefan Gărgăriță, Müller Straße";
 
-  it("has a font with every letter of a name with accents, Vietnamese's included, in each weight", () => {
-    // fontkit, as react-pdf reads fonts with (it has no types of its own).
-    const { openSync } = createRequire(import.meta.url)("fontkit") as { openSync(path: string): { hasGlyphForCodePoint(c: number): boolean } };
-    const fonts = (style: string) => ["figtree-latin", "figtree-latin-ext", "noto-sans-vietnamese"].map((file) => openSync(`${assetDir().fonts}${file}-${style}.woff`));
-    for (const style of ["400-normal", "400-italic", "700-normal", "700-italic"]) {
-      const missing = [...NAMES.replace(/[\s,-]/g, "")].filter((letter) => !fonts(style).some((font) => font.hasGlyphForCodePoint(letter.codePointAt(0)!)));
-      expect(missing, style).toEqual([]);
-    }
+  it("has a font with every letter of a name with accents, Vietnamese's included, in each weight", async () => {
+    const styles = ["", "<em>", "<strong>", "<strong><em>"];
+    const blocks = styles.map((open) => ({ kind: "p" as const, html: `${open}${NAMES}` }));
+    const [page] = await sheets({}, { ...invoice, contract: { sections: [{ id: "s1", title: "", html: "", place: "signatures", initials: false, blocks }] } });
+    expect(page!.text.replace(/[\s\p{Cc}]/gu, "").split(NAMES.replace(/\s/g, "")).length - 1).toBe(styles.length);
+    // Every letter in Figtree or Noto Sans, in each style: none from a font Typst fell back to.
+    expect(page!.fonts).toEqual(expect.arrayContaining(["Figtree-Regular", "Figtree-Italic", "Figtree-Bold", "Figtree-BoldItalic", "NotoSans-Regular", "NotoSans-Italic", "NotoSans-Bold", "NotoSans-BoldItalic"]));
+    expect(page!.fonts.filter((f) => !/^(Figtree|NotoSans)-/.test(f))).toEqual([]);
   });
 
   it("prints a name with accents as it's written, in the modern and the classic look", async () => {
@@ -514,13 +514,12 @@ describe("POST /api/public/documents/<name>.pdf", () => {
   });
 });
 
-describe("a PDF made on a thread of its own, as the built server makes it", () => {
+describe("a PDF made in a process of its own, as the built server makes it", () => {
   const out = fileURLToPath(new URL("../../../dist/test/pdf-worker/", import.meta.url));
-  const thread = () => pathToFileURL(`${out}pdf-worker.mjs`);
+  const script = () => pathToFileURL(`${out}pdf-worker.mjs`);
 
   beforeAll(async () => {
-    // Bundled as scripts/build-server.mjs bundles it, next to a package.json that says where the PDF's
-    // maker finds its built-in fonts (as scripts/dev-api.mjs writes one).
+    // Bundled as scripts/build-server.mjs bundles it, with the template next to it and Typst from node_modules.
     const { build } = await import("esbuild");
     await build({
       entryPoints: [fileURLToPath(new URL("../src/pdf/worker.ts", import.meta.url))],
@@ -530,10 +529,12 @@ describe("a PDF made on a thread of its own, as the built server makes it", () =
       format: "esm",
       target: "node22",
       logLevel: "warning",
+      external: ["@myriaddreamin/typst-ts-node-compiler"],
       banner: { js: "import { createRequire as __testCreateRequire } from 'node:module'; const require = __testCreateRequire(import.meta.url);" },
     });
-    writeFileSync(`${out}package.json`, `${JSON.stringify({ private: true, imports: { "#standard-fonts/*": "pdfkit/standard-fonts/*" } })}\n`);
-    setPdfWorker(thread());
+    mkdirSync(out, { recursive: true });
+    copyFileSync(fileURLToPath(new URL("../src/pdf/document.typ", import.meta.url)), `${out}document.typ`);
+    setPdfWorker(script());
   }, 120_000);
   afterAll(() => setPdfWorker(null));
 
@@ -541,7 +542,7 @@ describe("a PDF made on a thread of its own, as the built server makes it", () =
     // The same document made on this thread, to compare with.
     setPdfWorker(null);
     const here = await sheets(ownLetterhead(true), long);
-    setPdfWorker(thread());
+    setPdfWorker(script());
     stored.asked.length = 0;
 
     const pages = await sheets(ownLetterhead(true), long);

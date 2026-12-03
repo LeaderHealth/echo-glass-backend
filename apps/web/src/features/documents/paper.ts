@@ -36,7 +36,7 @@ export const SHEETS: Readonly<Record<PaperSize, { width: number; height: number 
 /** The sheet a document is on: its business's paper, letter unless it's said. */
 export const sheetOf = (paper: PaperSize | null | undefined) => SHEETS[paper === "a4" ? "a4" : "letter"];
 
-/** The page's size for @page and react-pdf: "letter" or "A4". */
+/** The page's size for @page: "letter" or "A4". */
 export const pageSizeName = (paper: PaperSize | null | undefined) => (paper === "a4" ? "A4" : "letter");
 /** How far in from the content box the words sit (44 px from the paper's edge, all told). */
 export const BODY_INSET = 6;

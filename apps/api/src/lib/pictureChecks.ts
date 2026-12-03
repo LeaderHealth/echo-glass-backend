@@ -1,8 +1,8 @@
 /**
- * Checks on a picture's own bytes before it's decoded in JavaScript (jpeg-js, pngjs), which runs on
- * the server's one thread. A JPEG made of a great many scans takes seconds to decode however few
- * bytes it has, as each scan is a pass over the whole picture; and pngjs inflates an interlaced PNG
- * whole, with no limit on how big it gets, where a megabyte can hold gigabytes of zeros.
+ * Checks on a picture's own bytes before it's decoded (lib/photos.ts), which runs on the server's one
+ * thread. A JPEG made of a great many scans takes seconds to decode however few bytes it has, as each
+ * scan is a pass over the whole picture; and an interlaced PNG has to be inflated whole, where a
+ * megabyte can hold gigabytes of zeros.
  */
 
 /** More scans than any camera, editor or encoder writes: libjpeg's progressive JPEGs have 10. */

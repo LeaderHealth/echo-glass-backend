@@ -15,7 +15,7 @@
  * room left is cut between two of its lines, and each page draws only its part's own words.
  *
  * Two copies of the layout: in Safari, printing sends the document to the server instead
- * (pdfPrint.ts), which draws it again with react-pdf (apps/api/src/pdf/DocumentPdf.tsx), so the
+ * (pdfPrint.ts), which draws it again with Typst (apps/api/src/pdf/document.ts and document.typ), so the
  * iPhone prints on the whole sheet. A change to what the pages show or how (a new line, a size, a
  * template option) goes in both: the tests check the words and where key things land, not that
  * the two look alike.

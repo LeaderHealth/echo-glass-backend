@@ -1,8 +1,8 @@
 /**
- * The PDF of an estimate or invoice (pdf/DocumentPdf.tsx), made here rather than in the browser:
- * Safari on an iPhone crashes making one (its JavaScript engine runs out of stack in react-pdf's
- * dependencies), and a PDF from the server is just a file the phone shows and prints, on the whole
- * sheet with no browser header or footer.
+ * The PDF of an estimate or invoice (pdf/document.ts and document.typ, laid out by Typst), made here
+ * rather than in the browser: Safari on an iPhone crashes making one in the page, and a PDF from the
+ * server is just a file the phone shows and prints, on the whole sheet with no browser header or
+ * footer.
  *
  * It's made for someone the server knows: the page asks for a print ticket first (printTicket), as a
  * signed-in member of the business or with a Client Hub link, and the ticket says whose document it
@@ -10,7 +10,7 @@
  * the letterhead, logo and package pictures by their /api/public paths, a signature or initials as
  * the PNG it was drawn as. Any other picture is left off.
  *
- * A document is limited in size (PDF_LIMITS), and its PDF is made on a thread of its own
+ * A document is limited in size (PDF_LIMITS), and its PDF is made in a process of its own
  * (pdf/worker.ts), a couple at once, each stopped when it takes too long: making one never holds up
  * the rest of the server.
  */
@@ -24,9 +24,9 @@ import { signToken, verifyToken } from "../lib/crypto";
 import { assetDir } from "../lib/reviewCard";
 import { storedFile } from "../lib/storedFile";
 import { adminClient, type Db } from "../lib/supabase";
-import { documentPictures, type PdfPicture } from "../pdf/DocumentPdf";
+import { documentPictures, type PdfPicture } from "../pdf/document";
 import { renderDocument, type RenderJob } from "../pdf/render";
-import { gate, onThread } from "../pdf/threads";
+import { gate, onProcess } from "../pdf/threads";
 import { LETTERHEAD_MAX_BYTES } from "./letterhead";
 import { isDrawnPng, isPng, LOGO_MAX_BYTES, pngSize } from "./logo";
 import { PACKAGE_PICTURE_MAX_BYTES } from "./packagePictures";
@@ -295,16 +295,16 @@ export function tooMuchToDraw(data: DocumentData): boolean {
 }
 
 /**
- * Making PDFs: two at once, eight more waiting their turn (past that, Busy), each on its thread for
- * 20 seconds at most and with a cap on the memory it holds.
+ * Making PDFs: two at once, eight more waiting their turn (past that, Busy), each in its process for
+ * 20 seconds at most and with a cap on the memory its JavaScript holds.
  */
-const THREADS = { size: 2, waiting: 8, timeoutMs: 20_000, memoryMb: 320 };
-const turn = gate(THREADS.size, THREADS.waiting);
+const PROCESSES = { size: 2, waiting: 8, timeoutMs: 20_000, memoryMb: 320 };
+const turn = gate(PROCESSES.size, PROCESSES.waiting);
 
 let worker: URL | null | undefined;
 
 /**
- * The thread's script, next to the bundled server (dist/server/pdf-worker.mjs, scripts/build-server.mjs).
+ * The PDF process's script, next to the bundled server (dist/server/pdf-worker.mjs, scripts/build-server.mjs).
  * Without one (running from the source, as the tests do), the PDF is made on this thread, still
  * within the limits on how many at once.
  */
@@ -316,7 +316,7 @@ function pdfWorker(): URL | null {
   return worker;
 }
 
-/** For tests: the thread's script to use (a build of pdf/worker.ts), or null to make PDFs on this thread. */
+/** For tests: the PDF process's script to use (a build of pdf/worker.ts), or null to make PDFs on this thread. */
 export function setPdfWorker(file: URL | null) {
   worker = file;
 }
@@ -338,8 +338,8 @@ export async function documentPdf(env: Env, input: { companyId: string; template
     const fonts = assetDir().fonts;
     const file = pdfWorker();
     if (!file) return Buffer.from(await renderDocument(job, fonts));
-    const reply = await onThread<{ pdf?: Uint8Array; error?: string }>(file, job, { fonts }, THREADS);
-    if (!reply.pdf) throw new Error(reply.error ?? "The PDF's thread answered without one.");
+    const reply = await onProcess<{ pdf?: Uint8Array; error?: string }>(file, job, { fonts }, PROCESSES);
+    if (!reply.pdf) throw new Error(reply.error ?? "The PDF's process answered without one.");
     return Buffer.from(reply.pdf.buffer, reply.pdf.byteOffset, reply.pdf.byteLength);
   } finally {
     done();

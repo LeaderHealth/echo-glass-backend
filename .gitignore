@@ -21,3 +21,6 @@ supabase/.temp
 e2e/.auth/
 e2e/.results/
 e2e/.report/
+
+# Rust build output (apps/api/photos)
+target/

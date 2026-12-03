@@ -1,40 +1,27 @@
 /**
- * Drawing an estimate or invoice as a PDF with react-pdf (DocumentPdf.tsx), once its pictures are
- * loaded (services/documentPdf.ts). It takes the processor for as long as it takes, so the server
- * runs it on a thread of its own (worker.ts); it reads nothing but what it's given, and the fonts.
+ * Drawing an estimate or invoice as a PDF with Typst (document.typ, from what document.ts works out),
+ * once its pictures are loaded (services/documentPdf.ts). It takes the processor for as long as it
+ * takes, so the server runs it on a thread of its own (worker.ts); it reads nothing but what it's
+ * given, the template and the fonts.
  */
+import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
-import { createElement } from "react";
-import { Font, renderToBuffer } from "@react-pdf/renderer";
+import { NodeCompiler } from "@myriaddreamin/typst-ts-node-compiler";
 import type { TemplateSettings } from "@crewtavo/core/documents";
 import type { DocumentCompany, DocumentData } from "../../../web/src/features/documents/types";
-import { DocumentPdf, type PdfPicture } from "./DocumentPdf";
+import { documentView, type Pic, type PdfPicture } from "./document";
 
 /**
- * Figtree, then for the letters it doesn't have, its Latin Extended part (Ł, ő, ș) and then Noto
- * Sans for Vietnamese (ễ, ơ, đ): each letter is printed in the first that has it.
+ * Figtree in each weight the document uses, then Noto Sans for Vietnamese (ễ, ơ, đ): each letter
+ * is printed in the first that has it. The classic look's Libertinus Serif is built into Typst.
  */
-export const FONTS = ["Figtree", "Figtree Ext", "Noto Sans"];
-let registered = false;
+const FONTS = ["Figtree-Regular", "Figtree-Italic", "Figtree-Medium", "Figtree-SemiBold", "Figtree-Bold", "Figtree-BoldItalic", ...["400-normal", "400-italic", "700-normal", "700-italic"].map((s) => `noto-sans-vietnamese-${s}`)];
 
-/** The fonts, from `dir` (assets/fonts next to the server, as the review card's are). Words aren't hyphenated. */
-export function registerFonts(dir: string) {
-  if (registered) return;
-  const family = (family: string, file: string, styles: string[]) =>
-    Font.register({
-      family,
-      fonts: styles.map((style) => {
-        const [weight, italic] = style.split("-");
-        return { src: `${dir}${file}-${style}.woff`, fontWeight: Number(weight), fontStyle: italic === "italic" ? "italic" : "normal" };
-      }),
-    });
-  const figtree = ["400-normal", "400-italic", "500-normal", "600-normal", "700-normal", "700-italic"];
-  family("Figtree", "figtree-latin", figtree);
-  family("Figtree Ext", "figtree-latin-ext", figtree);
-  family("Noto Sans", "noto-sans-vietnamese", ["400-normal", "400-italic", "700-normal", "700-italic"]);
-  Font.registerHyphenationCallback((word) => [word]);
-  registered = true;
-}
+/** The template: next to this file in the source, next to the bundle once built (scripts/build-server.mjs). */
+const TEMPLATE = new URL("./document.typ", import.meta.url);
+
+/** Where the template finds the pictures: a folder that's only in memory, so it reads no file on the disk. */
+const ROOT = "/crewtavo-pdf";
 
 /** What to draw: the document as the page sent it, and its pictures by the URL it has for each (null for one left off). */
 export interface RenderJob {
@@ -52,8 +39,8 @@ export interface RenderJob {
 const CHANNELS: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
 
 /**
- * Whether a PNG's pixel data, unpacked, is no bigger than its header says it is. react-pdf unpacks a
- * PNG with transparency (a drawn signature is one) whole: a few KB packed tightly could unpack to
+ * Whether a PNG's pixel data, unpacked, is no bigger than its header says it is. The PDF's maker unpacks a
+ * PNG whole: a few KB packed tightly could unpack to
  * gigabytes. So this unpacks it first, stopping at the most its size allows.
  */
 export function pngUnpacksToItsSize(bytes: Uint8Array): boolean {
@@ -85,14 +72,30 @@ export function pngUnpacksToItsSize(bytes: Uint8Array): boolean {
 
 /** The PDF, as its bytes. A PNG that unpacks to more than its size is left off, as a picture that didn't load. */
 export async function renderDocument(job: RenderJob, fontDir: string): Promise<Uint8Array> {
-  registerFonts(fontDir);
-  const pictures = new Map<string, PdfPicture | null>();
+  const compiler = NodeCompiler.create({ workspace: ROOT, fontArgs: [{ fontBlobs: FONTS.map((f) => readFileSync(`${fontDir}${f}.ttf`)) }] });
+  const pictures = new Map<string, Pic | null>();
   for (const [url, picture] of job.pictures) {
-    // Bytes that came from another thread are a plain Uint8Array: react-pdf reads a Buffer.
+    // Bytes that came from another thread are a plain Uint8Array.
     const data = picture && Buffer.from(picture.src.data.buffer, picture.src.data.byteOffset, picture.src.data.byteLength);
-    pictures.set(url, picture && data && (picture.src.format !== "png" || pngUnpacksToItsSize(data)) ? { ...picture, src: { data, format: picture.src.format } } : null);
+    if (!picture || !data || (picture.src.format === "png" && !pngUnpacksToItsSize(data))) {
+      pictures.set(url, null);
+      continue;
+    }
+    const path = `/pictures/${pictures.size}.${picture.src.format}`;
+    compiler.mapShadow(`${ROOT}${path}`, data);
+    pictures.set(url, { path, width: picture.width, height: picture.height });
   }
   const { template, company, data, currency, timeZone, country } = job;
-  const pdf = await renderToBuffer(createElement(DocumentPdf, { template, company, data, currency, timeZone, country, pictures, font: FONTS }) as Parameters<typeof renderToBuffer>[0]);
+  const view = documentView({ template, company, data, currency, timeZone, country, pictures });
+  const doc = compiler.compile({ mainFileContent: readFileSync(TEMPLATE, "utf8"), inputs: { data: JSON.stringify(view) } });
+  const result = doc.result;
+  if (!result) {
+    const problems = compiler.fetchDiagnostics(doc.takeDiagnostics()!) as Array<{ message?: string; range?: string }>;
+    throw new Error(`The PDF's template didn't lay out: ${problems.map((p) => `${p.message} (document.typ ${p.range})`).join("; ")}`);
+  }
+  const pdf = compiler.pdf(result);
+  // Typst remembers what it worked out in a cache the whole process shares, every thread's PDFs
+  // included, and keeps it until told: each PDF is made once, so nothing is kept.
+  compiler.evictCache(0);
   return new Uint8Array(pdf.buffer, pdf.byteOffset, pdf.byteLength);
 }

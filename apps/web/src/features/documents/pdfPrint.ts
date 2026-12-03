@@ -6,7 +6,7 @@
  *
  * The document a screen would print (its PrintableDocument) is kept here while it's on the page;
  * printing sends it, as a form, into a new tab, and the tab shows the PDF. Nothing is made on the
- * phone: Safari there crashes making a PDF with react-pdf.
+ * phone: Safari there crashed making one with react-pdf, as the page once did.
  *
  * The server makes a PDF only for someone it knows, and a form can't carry the sign-in: so printing
  * first asks for a print ticket, which the form carries. The office's come with the person's sign-in;

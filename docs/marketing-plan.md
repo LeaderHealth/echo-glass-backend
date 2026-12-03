@@ -723,8 +723,9 @@ What was decided building it:
   first line of the guide ("Before you start"), used for both the privacy policy URL and the data
   deletion instructions. With no website on file, the guide says to add one first. A privacy page
   hosted by Crewtavo is a follow-up: it's legal text the business has to own.
-- **Photo formats:** JPEG (jpeg-js) and PNG (pngjs 7.0.0, MIT, alpha laid on white) only. HEIC, WebP,
-  GIF and TIFF can't be posted: the only pure decoders are WASM or LGPL. **OK to share** is refused on
+- **Photo formats:** JPEG and PNG (alpha laid on white) only, decoded by the server's photo work in
+  Rust compiled to WebAssembly (`apps/api/photos`, `apps/api/src/lib/photos.ts`). HEIC, WebP, GIF and
+  TIFF can't be posted. **OK to share** is refused on
   them ("Only JPEG and PNG photos can be posted. Save this one as a JPEG and add it again."); iPhones
   already send JPEG from the photo picker. Shared photos are turned by their EXIF orientation, at most
   2048 px, quality 85, re-encoded with no EXIF, ICC or other metadata (no GPS of a client's home).
@@ -732,8 +733,8 @@ What was decided building it:
   brand colour or a light grey. Photos over 50 MP aren't decoded.
 - **The review card:** SVG drawn to pixels by `@resvg/resvg-wasm` 2.6.2 (MPL-2.0) with static Figtree
   Regular and SemiBold (OFL-1.1, vendored in `apps/api/assets/fonts`), then a 1080 × 1080 JPEG by
-  jpeg-js: nothing native, so it works in the one bundled server and for automatic posts with no
-  browser. `scripts/build-server.mjs` copies the `.wasm`, the fonts and both licences into
+  the photo work's WebAssembly: nothing native, so it works in the one bundled server and for automatic posts with no
+  browser. `scripts/build-server.mjs` copies the `.wasm` files, the fonts and both licences into
   `dist/server/assets/` (NOTICE lists no third-party licences, so it's unchanged), and builds
   `scripts/render-card.mjs --check` to prove it. Gold stars drawn as paths, the words fitted with
   Figtree's own widths (`fitCardText`, `FIGTREE_WIDTHS`): as large as fits the room left (72 px for a

@@ -1,10 +1,10 @@
 import { deflateSync } from "node:zlib";
-import { encode } from "jpeg-js";
+import { decode, encode } from "jpeg-js";
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
 import { previewPicture } from "../src/lib/linkPreview";
 import { jpegScans, MOST_JPEG_SCANS, pngInterlaced } from "../src/lib/pictureChecks";
-import { decodePhoto, ShareImageError } from "../src/lib/shareImage";
+import { ShareImageError, shareJpeg } from "../src/lib/shareImage";
 import { thumbnail } from "../src/lib/thumbnail";
 
 /** A progressive grayscale JPEG, 2828 px square, of `scans` tiny scans that each pass over every block. */
@@ -83,7 +83,7 @@ describe("pictures checked before they're decoded", () => {
     const started = performance.now();
     expect(await previewPicture(bytes)).toBeNull();
     expect((await thumbnail(bytes, "image/jpeg")).body).toBe(bytes);
-    expect(() => decodePhoto(bytes)).toThrow(ShareImageError);
+    await expect(shareJpeg(bytes)).rejects.toThrow(ShareImageError);
     expect(performance.now() - started).toBeLessThan(500);
   });
 
@@ -91,7 +91,7 @@ describe("pictures checked before they're decoded", () => {
     const bytes = interlacedZeros(200);
     const started = performance.now();
     expect(await previewPicture(bytes)).toBeNull();
-    expect(() => decodePhoto(bytes)).toThrow(/Interlaced PNG/);
+    await expect(shareJpeg(bytes)).rejects.toThrow(/Interlaced PNG/);
     expect(performance.now() - started).toBeLessThan(500);
   });
 
@@ -100,5 +100,17 @@ describe("pictures checked before they're decoded", () => {
     const png = new PNG(photo());
     png.data = photo().data;
     expect(await previewPicture(new Uint8Array(PNG.sync.write(png)))).toMatch(/^data:image\/jpeg;base64,/);
+  });
+
+  it("makes a phone-sized photo a small JPEG for a card, and passes on one that's small already", async () => {
+    const [width, height] = [4032, 3024];
+    const data = new Uint8Array(width * height * 4).map((_, i) => (i % 4 === 3 ? 255 : (i >> 6) & 255));
+    const big = new Uint8Array(encode({ data, width, height }, 85).data);
+    const small = await thumbnail(big, "image/jpeg");
+    expect(small.type).toBe("image/jpeg");
+    expect(small.body.length).toBeLessThan(big.length / 4);
+    expect([decode(small.body).width, decode(small.body).height]).toEqual([480, 360]);
+    const tiny = new Uint8Array(encode(photo(), 80).data);
+    expect((await thumbnail(tiny, "image/jpeg")).body).toBe(tiny);
   });
 });

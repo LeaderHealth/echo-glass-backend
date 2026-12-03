@@ -13,13 +13,11 @@ import type { IncomingMessage } from "node:http";
 import { isIP } from "node:net";
 import { pipeline, type Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
-import { decode, encode } from "jpeg-js";
-import { PNG } from "pngjs";
 import { isPng, pngSize } from "../services/logo";
 import { isJpeg } from "../services/photos";
 import { privateHost, publicGet } from "./publicHttp";
+import { shrinkPhoto } from "./photos";
 import { MOST_JPEG_SCANS, jpegScans, pngInterlaced } from "./pictureChecks";
-import { shrinkRgba, type Rgba } from "./thumbnail";
 
 export interface LinkPreview {
   /** The page it ended up on, after any redirects. */
@@ -294,25 +292,14 @@ export function previewPicture(bytes: Uint8Array, max = PREVIEW_LIMITS.imagePx):
   const next = shrinking
     .then(() => new Promise((resolve) => setImmediate(resolve)))
     .then(() => {
-      let pixels: Rgba;
       if (isJpeg(bytes)) {
         if (!decodable(jpegSize(bytes)) || jpegScans(bytes) > MOST_JPEG_SCANS) return null;
-        const photo = decode(bytes, { useTArray: true, formatAsRGBA: true, maxResolutionInMP: MAX_MEGAPIXELS, maxMemoryUsageInMB: 64 });
-        pixels = { data: photo.data, width: photo.width, height: photo.height };
       } else if (isPng(bytes)) {
         if (!decodable(pngSize(bytes)) || pngInterlaced(bytes)) return null;
-        const png = PNG.sync.read(Buffer.from(bytes));
-        // On white: a see-through picture would come out black as a JPEG.
-        const data = new Uint8Array(png.data);
-        for (let i = 0; i < data.length; i += 4) {
-          const alpha = data[i + 3]! / 255;
-          for (let c = 0; c < 3; c++) data[i + c] = Math.round(data[i + c]! * alpha + 255 * (1 - alpha));
-          data[i + 3] = 255;
-        }
-        pixels = { data, width: png.width, height: png.height };
       } else return null;
-      const small = shrinkRgba(pixels, max);
-      return `data:image/jpeg;base64,${Buffer.from(encode(small, 72).data).toString("base64")}`;
+      // A see-through PNG is laid on white: it would come out black as a JPEG.
+      const small = shrinkPhoto(bytes, { max, quality: 72, maxPixels: MAX_MEGAPIXELS * 1_000_000, always: true });
+      return small.problem ? null : `data:image/jpeg;base64,${Buffer.from(small.body).toString("base64")}`;
     })
     .catch(() => null);
   shrinking = next;

@@ -45,6 +45,7 @@ jobs:
       # Applies every migration to Postgres in Docker and runs the RLS/workflow tests.
       - run: npm run test:db
       - run: npm run build:server
+      - run: npm run build:photos -- --check
 
   # A database with rows in it, as the previous release left it, takes every migration added since
   # (scripts/test-upgrade.sh). test:db above only migrates an empty database, so a migration that

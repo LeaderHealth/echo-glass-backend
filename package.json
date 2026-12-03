@@ -12,6 +12,7 @@
     "dev:api": "node scripts/dev-api.mjs",
     "build": "npm run build -w @crewtavo/web",
     "build:server": "node scripts/build-server.mjs",
+    "build:photos": "node scripts/build-photos.mjs",
     "start": "node dist/server/server.mjs",
     "instance": "node scripts/instance.mjs",
     "migrate": "node scripts/migrate.mjs",

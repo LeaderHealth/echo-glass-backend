@@ -12,7 +12,7 @@
     "@anthropic-ai/sdk": "0.135.0",
     "@crewtavo/core": "*",
     "@hono/node-server": "2.1.11",
-    "@react-pdf/renderer": "4.9.0",
+    "@myriaddreamin/typst-ts-node-compiler": "0.7.0",
     "@resvg/resvg-wasm": "2.6.2",
     "@sentry/core": "11.16.0",
     "@sentry/node": "11.16.0",
@@ -20,12 +20,11 @@
     "aws4fetch": "1.0.20",
     "hono": "4.13.20",
     "jpeg-js": "0.4.4",
-    "pngjs": "7.0.0",
-    "react": "18.3.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "26.6.5",
-    "@types/pngjs": "6.0.5"
+    "@types/pngjs": "6.0.5",
+    "pngjs": "7.0.0"
   }
 }

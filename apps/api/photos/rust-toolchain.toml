@@ -1,0 +1,6 @@
+# One compiler for everyone, so the photos.wasm built from this source is the same file anywhere
+# (CI rebuilds it and checks it matches the one in apps/api/assets).
+[toolchain]
+channel = "1.87.0"
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"
