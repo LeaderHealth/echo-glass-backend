@@ -8,25 +8,30 @@
  *
  * A note someone typed (a job's instructions for the crew) is shown through it too, as a `note`:
  * its line breaks stay where they were typed, and a video's link stays a link.
+ *
+ * So are the AI chat's answers, as `chat`: links to Crewtavo's own screens (/jobs/…) stay links, and
+ * tables ("| Crew | Free |") are tables.
  */
 import { videoEmbed, videoIframe } from "./video";
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 const SAFE_LINK = /^(?:https?:\/\/|mailto:|tel:)/i;
+/** A link to one of Crewtavo's own screens: /jobs/…, not //other.site. */
+const APP_LINK = /^\/(?![/\\])/;
 
 /** GitHub's alert kinds as the editor's three callouts. */
 const CALLOUT: Record<string, string> = { note: "tip", tip: "tip", important: "important", warning: "warning", caution: "warning" };
 
 /** Bold, italics, code and links in one line of text, as HTML and as plain text. */
-function inline(source: string): { html: string; text: string } {
+function inlineMarks(source: string, appLinks = false): { html: string; text: string } {
   const codes: string[] = [];
   // Code first, so nothing inside it is read as Markdown.
   let html = escapeHtml(source.replace(/`([^`]+)`/g, (_, code: string) => `\u0000${codes.push(code) - 1}\u0000`));
   html = html
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_whole, label: string, url: string) => {
       const href = url.replace(/&amp;/g, "&");
-      return SAFE_LINK.test(href) ? `<a href="${escapeHtml(href)}">${label}</a>` : label;
+      return SAFE_LINK.test(href) || (appLinks && APP_LINK.test(href)) ? `<a href="${escapeHtml(href)}">${label}</a>` : label;
     })
     .replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, (_, a?: string, b?: string) => `<strong>${a ?? b}</strong>`)
     .replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)|(^|[^_\w])_([^_\s][^_]*?)_(?!\w)/g, (_, p1?: string, a?: string, p2?: string, b?: string) => `${p1 ?? p2 ?? ""}<em>${a ?? b}</em>`)
@@ -39,8 +44,9 @@ function inline(source: string): { html: string; text: string } {
   return { html, text };
 }
 
-/** A guide's body_html and body_text from Markdown. `note`: a typed note's, each line break kept and no video shown. */
-export function markdownToGuide(markdown: string, { note = false }: { note?: boolean } = {}): { html: string; text: string } {
+/** A guide's body_html and body_text from Markdown. `note`: a typed note's, each line break kept and no video shown. `chat`: an AI chat answer's, with app links and tables. */
+export function markdownToGuide(markdown: string, { note = false, chat = false }: { note?: boolean; chat?: boolean } = {}): { html: string; text: string } {
+  const inline = (source: string) => inlineMarks(source, chat);
   const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
   const html: string[] = [];
   const text: string[] = [];
@@ -103,6 +109,18 @@ export function markdownToGuide(markdown: string, { note = false }: { note?: boo
     }
     if (!line.trim()) {
       flush();
+      continue;
+    }
+    if (chat && /^\s*\|/.test(line)) {
+      flush();
+      const rows: string[][] = [];
+      for (; i < lines.length && /^\s*\|/.test(lines[i]); i++) rows.push(lines[i].trim().replace(/^\||\|$/g, "").split("|").map((cell) => cell.trim()));
+      i--;
+      // A row of dashes under the first says it's the header.
+      const head = rows.length > 1 && rows[1].every((cell) => /^:?-{2,}:?$/.test(cell)) ? rows.splice(0, 2)[0] : null;
+      const cells = (row: string[], tag: "th" | "td") => row.map((cell) => `<${tag}>${inline(cell).html}</${tag}>`).join("");
+      html.push(`<table>${head ? `<thead><tr>${cells(head, "th")}</tr></thead>` : ""}<tbody>${rows.map((row) => `<tr>${cells(row, "td")}</tr>`).join("")}</tbody></table>`);
+      text.push(...[head, ...rows].filter((row): row is string[] => Boolean(row)).map((row) => row.map((cell) => inline(cell).text).join("  ")));
       continue;
     }
     const heading = line.match(/^\s*(#{1,6})\s+(.*?)\s*#*\s*$/);

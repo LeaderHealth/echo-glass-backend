@@ -65,6 +65,13 @@ describe("what each level reads of the company's settings", () => {
     for (const key of FIELD_APPS) expect(FIELD_SETTINGS as readonly string[]).not.toContain(key);
   });
 
+  it("and of AI, only how far it may go for each role", () => {
+    const ai = { enabled: true, read_only: false, roles: { field_crew: "off" }, budgets: { roles: { field_crew: 5 } } };
+    expect(fieldSettings({ assistants: ai })).toEqual({ assistants: { roles: { field_crew: "off" } } });
+    expect(fieldSettings({ assistants: { enabled: false } })).toEqual({ assistants: { roles: null } });
+    expect(settingsFor("office", { assistants: ai }).assistants).toEqual(ai);
+  });
+
   it("settings that aren't an object read as none", () => {
     expect(fieldSettings(null)).toEqual({});
     expect(fieldSettings([1])).toEqual({});

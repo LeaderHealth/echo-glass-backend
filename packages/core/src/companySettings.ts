@@ -6,7 +6,8 @@
  * person their company's settings by these rules. Subs get company_basics() instead.
  *
  * Mirrors private.field_settings and public.company_settings in the database
- * (supabase/migrations/20261123100100_prices_and_settings_for_the_office.sql).
+ * (supabase/migrations/20261123100100_prices_and_settings_for_the_office.sql, and
+ * 20261203100100_assistant_role_limits.sql for the AI limits).
  */
 import type { Role } from "./roles";
 
@@ -19,7 +20,11 @@ export const FIELD_SETTINGS = ["clock", "branding", "working_hours", "schedule",
 /** Apps the business turns on (Apps), of which crew leads and field crew read only whether each is on. */
 export const FIELD_APPS = ["team_chat", "drive", "marketing", "paving_app", "roofing_app", "snow_app", "careers", "website"] as const;
 
-/** What crew leads and field crew read of the settings: FIELD_SETTINGS, and whether each of FIELD_APPS is on. */
+/**
+ * What crew leads and field crew read of the settings: FIELD_SETTINGS, whether each of FIELD_APPS is
+ * on, and how far AI may go for each role (assistants.roles, so the Assistant isn't offered to a role
+ * it's off for): nothing else about AI, the budgets least of all.
+ */
 export function fieldSettings(settings: unknown): Record<string, unknown> {
   const all = settings && typeof settings === "object" && !Array.isArray(settings) ? (settings as Record<string, unknown>) : {};
   const out: Record<string, unknown> = {};
@@ -28,6 +33,10 @@ export function fieldSettings(settings: unknown): Record<string, unknown> {
     if (!(key in all)) continue;
     const app = all[key];
     out[key] = { enabled: app && typeof app === "object" && !Array.isArray(app) ? ((app as { enabled?: unknown }).enabled ?? null) : null };
+  }
+  if ("assistants" in all) {
+    const ai = all.assistants;
+    out.assistants = { roles: ai && typeof ai === "object" && !Array.isArray(ai) ? ((ai as { roles?: unknown }).roles ?? null) : null };
   }
   return out;
 }

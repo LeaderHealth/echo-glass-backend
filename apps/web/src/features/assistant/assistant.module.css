@@ -1,0 +1,212 @@
+/* Crewtavo's AI chat (the assistant chat design canvas), on the app's tokens. */
+
+/* The page: earlier chats on the left, the conversation beside them, under the top bar. */
+.layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); height: calc(100dvh - var(--page-top)); background: var(--page); overflow: hidden; }
+.conversation { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.top { display: flex; align-items: center; gap: 4px; flex: none; height: 52px; padding: 0 12px 0 20px; }
+.title { min-width: 0; margin: 0; overflow: hidden; font-size: var(--fs-14); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.grow { flex: 1; }
+
+.iconButton { display: grid; place-items: center; flex: none; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--text-3); text-decoration: none; cursor: pointer; }
+.iconButton:hover:not(:disabled) { background: var(--fill-2); color: var(--ink); }
+.iconButton:disabled { opacity: 0.4; cursor: default; }
+.iconButton.historyButton { display: none; }
+
+/* Earlier chats. */
+.history { display: flex; flex-direction: column; min-height: 0; padding: 12px 10px; background: var(--ground); border-right: 1px solid var(--ground-border); }
+.historyTop { display: flex; align-items: center; gap: 4px; height: 36px; margin-bottom: 6px; padding: 0 2px 0 8px; }
+.historyTop h2 { flex: 1; margin: 0; font-size: var(--fs-15, 15px); font-weight: 700; letter-spacing: -0.01em; }
+.historySearch { display: flex; align-items: center; gap: 8px; height: 32px; margin: 0 2px 6px; padding: 0 6px 0 10px; border-radius: 8px; background: var(--fill-3); color: var(--text-3); }
+.historySearch input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: var(--fs-13); color: var(--ink); }
+.historySearch input::placeholder { color: var(--text-3); }
+.historyList { flex: 1; min-height: 0; margin: 0 -4px; padding: 0 4px; overflow-y: auto; scrollbar-width: thin; }
+.historyLabel { padding: 14px 10px 4px; font-size: var(--fs-11); font-weight: 600; color: var(--text-3); }
+.historyItem { position: relative; }
+.historyRow { box-sizing: border-box; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 30px 0 10px; border-radius: 7px; font-size: var(--fs-13); font-weight: 500; color: var(--text-2); text-decoration: none; white-space: nowrap; }
+.historyRow span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.historyRow:hover, .historyItem[data-current] .historyRow { background: var(--ground-hover); color: var(--ink); }
+.historyItem[data-current] .historyRow { font-weight: 600; }
+.historyMore { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-3); opacity: 0; cursor: pointer; }
+.historyMore:hover { background: var(--fill-3); color: var(--ink); }
+.historyItem:hover .historyMore, .historyItem:focus-within .historyMore, .historyItem[data-current] .historyMore, .historyMore[aria-expanded="true"] { opacity: 1; }
+@media (hover: none) { .historyMore { opacity: 1; } }
+.historyRename { box-sizing: border-box; width: 100%; height: 32px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--page); font: inherit; font-size: var(--fs-13); color: var(--ink); }
+.historyNone { padding: 8px 10px; font-size: var(--fs-13); color: var(--text-3); }
+.historyFoot { flex: none; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--ground-border); }
+.historyFoot .historyRow { padding-right: 10px; }
+.historyFoot .historyRow svg { color: var(--quiet); }
+.historyScrim { display: none; }
+
+/* A conversation: the thread scrolls, the composer stays under it. */
+.conversationBody { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.scroller { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.thread { box-sizing: border-box; width: 100%; max-width: 784px; margin: 0 auto; padding: 12px 32px 20px; }
+.dock { flex: none; padding: 0 32px 12px; }
+.fine { margin: 8px 0 0; font-size: var(--fs-12); color: var(--text-3); text-align: center; }
+
+/* The person's message: a soft bubble on the right. */
+.question { display: flex; justify-content: flex-end; margin: 0 0 26px; }
+.bubble { max-width: 78%; padding: 10px 16px; border-radius: 20px 20px 6px 20px; background: var(--fill-2); font-size: var(--fs-15, 15px); line-height: 1.5; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Crewtavo's answer: no bubble, the mark on the left. */
+.answer { display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 16px; margin-bottom: 28px; }
+.who { display: grid; place-items: center; width: 28px; height: 28px; margin-top: -2px; }
+.say { min-width: 0; font-size: var(--fs-15, 15px); line-height: 1.6; color: var(--ink); }
+.prose > :first-child { margin-top: 0; }
+.prose p, .prose ul, .prose ol, .prose blockquote, .prose table { margin: 0 0 12px; }
+.prose ul, .prose ol { padding-left: 22px; }
+.prose li { margin-bottom: 6px; padding-left: 2px; }
+.prose li::marker { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.prose h1, .prose h2, .prose h3, .prose h4 { margin: 18px 0 8px; font-size: var(--fs-15, 15px); font-weight: 650; letter-spacing: -0.005em; }
+.prose strong, .prose b { font-weight: 600; }
+.prose a { color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+.prose a:hover { text-decoration-color: currentColor; }
+.prose code { padding: 1px 4px; border-radius: 4px; background: var(--fill-2); font-size: 0.9em; }
+.prose table { font-size: var(--fs-14); font-variant-numeric: tabular-nums; }
+.prose th, .prose td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--row-divider); text-align: left; vertical-align: top; }
+.prose th { font-weight: 600; color: var(--text-2); border-bottom-color: var(--divider); }
+.prose blockquote { padding-left: 12px; border-left: 2px solid var(--divider); color: var(--text-2); }
+
+.working { margin: 0 0 12px; font-size: var(--fs-14); color: var(--text-3); animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .working { animation: none; } }
+
+/* What it looked at, folded by default. */
+.did { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; height: 28px; margin: 0 0 8px -8px; padding: 0 10px 0 8px; border: 0; border-radius: 8px; background: none; color: var(--text-3); font: inherit; font-size: var(--fs-13); font-weight: 500; cursor: pointer; }
+.did span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.did:hover { background: var(--fill-2); color: var(--ink); }
+.chevron { flex: none; transition: transform var(--dur-fast) var(--ease-out); }
+.did[aria-expanded="true"] .chevron { transform: rotate(90deg); }
+.steps { display: grid; gap: 7px; margin: 0 0 14px; padding: 2px 0 4px; list-style: none; font-size: var(--fs-13); color: var(--text-3); }
+.steps li { display: flex; align-items: center; gap: 9px; }
+.steps svg { flex: none; color: var(--green); }
+
+/* Changes it made, skipped or couldn't make. */
+.settled { display: grid; gap: 6px; margin: 4px 0 14px; padding: 0; list-style: none; font-size: var(--fs-14); color: var(--text-2); }
+.settled li { display: flex; align-items: flex-start; gap: 8px; }
+.settled svg { flex: none; margin-top: 3px; }
+.settled [data-state="done"] svg { color: var(--green); }
+.settled [data-state="skipped"] { color: var(--text-3); }
+.settled [data-state="failed"] svg { color: var(--danger); }
+.failed { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0 12px; font-size: var(--fs-14); color: var(--danger); }
+.failed svg { flex: none; margin-top: 2px; }
+
+/* A change waiting for the person's OK: the one boxed thing in a conversation. */
+.ask { margin: 6px 0 14px; overflow: hidden; border-radius: 16px; background: var(--raised); box-shadow: 0 0 0 1px var(--border), 0 8px 24px -16px rgb(15 42 53 / 0.3); }
+.askHead { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-bottom: 1px solid var(--divider); font-size: var(--fs-13); font-weight: 600; }
+.askHead svg { color: var(--warning); }
+.askCount { margin-left: auto; font-weight: 500; color: var(--text-3); }
+.change { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 12px; align-items: start; padding: 12px 16px; border-bottom: 1px solid var(--row-divider); }
+.changeIcon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--fill-2); color: var(--text-2); }
+.changeCheck { width: 16px; height: 16px; margin: 3px 8px 0; accent-color: var(--green-solid); }
+.changeTitle { font-size: var(--fs-14); font-weight: 600; line-height: 1.35; }
+.changeSummary { margin-top: 1px; font-size: var(--fs-13); line-height: 1.45; color: var(--text-3); }
+.lines { display: grid; gap: 5px; margin: 10px 0 2px; font-size: var(--fs-13); color: var(--text-2); }
+.line { display: flex; gap: 12px; }
+.line dt { flex: none; }
+.line dd { margin: 0 0 0 auto; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; white-space: pre-line; overflow-wrap: anywhere; }
+.askFoot { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; padding: 10px 12px; background: var(--fill); }
+
+/* Under each answer: copy, ask again, its tries (2 / 2), and which model wrote it. */
+.acts { display: flex; align-items: center; gap: 1px; margin: 2px 0 0 -7px; color: var(--text-3); }
+.acts .iconButton { width: 30px; height: 30px; border-radius: 7px; }
+.versions { display: inline-flex; align-items: center; margin-left: 2px; font-size: var(--fs-12); font-weight: 500; font-variant-numeric: tabular-nums; }
+.versions .iconButton { width: 24px; height: 28px; }
+.by { margin-left: auto; font-size: var(--fs-12); color: var(--text-3); }
+
+/* The composer: a floating, rounded field (Gemini), its controls in one quiet row. */
+.composer { box-sizing: border-box; position: relative; width: 100%; max-width: 752px; margin: 0 auto; padding: 8px; border-radius: 26px; background: var(--raised); box-shadow: 0 0 0 1px var(--border), 0 10px 30px -14px rgb(15 42 53 / 0.24); }
+.composer:focus-within { box-shadow: 0 0 0 1px var(--border-strong), 0 10px 30px -14px rgb(15 42 53 / 0.24); }
+.composerContext { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 6px 2px; }
+.contextChip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 28px; padding: 0 3px 0 9px; border-radius: var(--radius-pill); background: var(--fill-2); font-size: var(--fs-12); font-weight: 600; color: var(--text-2); }
+.contextChip > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.contextChip svg { flex: none; color: var(--text-3); }
+.contextChip button { display: grid; flex: none; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-pill); background: none; color: var(--text-3); cursor: pointer; }
+.contextChip button:hover { background: var(--fill-3); color: var(--ink); }
+.composer textarea { display: block; box-sizing: border-box; width: 100%; min-height: 46px; padding: 10px 12px 6px; border: 0; outline: 0; resize: none; background: none; font: inherit; font-size: var(--fs-15, 15px); line-height: 1.45; color: var(--ink); }
+.composer textarea::placeholder { color: var(--quiet); }
+.composerBar { display: flex; align-items: center; gap: 2px; }
+.pill { display: inline-flex; align-items: center; height: 34px; padding: 0 10px; border: 0; border-radius: var(--radius-pill); background: none; color: var(--text-2); font: inherit; font-size: var(--fs-13); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.pill:hover, .pill[aria-expanded="true"] { background: var(--fill-2); color: var(--ink); }
+.pillInner { display: inline-flex; align-items: center; gap: 6px; }
+.pillInner > svg:last-child { color: var(--quiet); }
+.pillInner[data-level="read"] > svg:first-child { color: var(--info); }
+.pillInner[data-level="full"] { color: var(--warning); }
+.send { display: grid; place-items: center; flex: none; width: 36px; height: 36px; margin-left: 4px; padding: 0; border: 0; border-radius: var(--radius-pill); background: var(--fill-3); color: var(--quiet); cursor: default; }
+.send[data-ready] { background: var(--solid); color: var(--on-solid); cursor: pointer; }
+
+/* New chat: a greeting and the composer in the middle (Gemini); things to try as plain rows. */
+.hello { position: relative; display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; min-height: 0; padding: 24px 32px 48px; overflow-y: auto; }
+.glow { position: absolute; left: 50%; top: 44%; width: min(980px, 100%); height: 560px; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none;
+  background:
+    radial-gradient(closest-side at 38% 52%, color-mix(in srgb, var(--green) 13%, transparent), transparent 72%),
+    radial-gradient(closest-side at 64% 46%, rgb(47 111 106 / 0.11), transparent 70%),
+    radial-gradient(closest-side at 52% 66%, rgb(244 177 67 / 0.09), transparent 70%); }
+.helloTitle { position: relative; margin: 0; font-size: 34px; font-weight: 600; letter-spacing: -0.025em; line-height: 1.15; text-align: center; }
+.lede { position: relative; margin: 8px 0 28px; font-size: var(--fs-16, 16px); color: var(--text-3); text-align: center; }
+.helloComposer { position: relative; width: 100%; max-width: 720px; }
+.starters { position: relative; box-sizing: border-box; width: 100%; max-width: 720px; margin-top: 22px; padding: 0 6px; }
+.startersLabel { padding: 0 10px 6px; font-size: var(--fs-12); font-weight: 600; color: var(--text-3); }
+.starter { box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 8px 10px; border: 0; border-radius: 10px; background: none; font: inherit; font-size: var(--fs-14); color: var(--text-2); text-align: left; cursor: pointer; }
+.starter:hover { background: var(--fill-2); color: var(--ink); }
+.starter svg { flex: none; color: var(--quiet); }
+.starterArea { margin-left: auto; padding-left: 12px; font-size: var(--fs-12); color: var(--text-3); white-space: nowrap; }
+.hello .fine { position: relative; margin-top: 28px; }
+
+/* Off, or no AI connected yet. */
+.off { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 32px; text-align: center; }
+.off h2 { margin: 6px 0 0; font-size: var(--fs-18, 18px); font-weight: 650; }
+.off p { max-width: 420px; margin: 0 0 6px; color: var(--text-3); }
+
+/* Docked beside a page (Gemini's side panel in Docs and Gmail). */
+.panel { position: sticky; top: 0; z-index: 16; display: flex; flex: none; flex-direction: column; box-sizing: border-box; width: 400px; height: 100dvh; border-left: 1px solid var(--divider); background: var(--page); }
+.panelHead { display: flex; align-items: center; gap: 4px; flex: none; height: 52px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--divider); }
+.panelHead h2 { flex: 1; margin: 0 0 0 6px; font-size: var(--fs-14); font-weight: 700; }
+/* Under the role list in the team dialog (TeamAiLimits). */
+.teamNote { margin: 0; color: var(--text-3); font-size: var(--fs-12); line-height: 1.5; }
+.panelHello { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.panelHelloBody { flex: 1; min-height: 0; padding: 18px 18px 8px; overflow-y: auto; }
+.seen { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: var(--fs-13); color: var(--text-3); }
+.seen svg { flex: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; min-height: 32px; padding: 6px 12px; border: 0; border-radius: var(--radius-pill); background: none; box-shadow: inset 0 0 0 1px var(--border); font: inherit; font-size: var(--fs-13); font-weight: 600; color: var(--ink); text-align: left; cursor: pointer; }
+.chip:hover { background: var(--fill-2); }
+.conversationBody[data-variant="panel"] .thread { padding: 16px 18px 8px; }
+.conversationBody[data-variant="panel"] .bubble { max-width: 88%; font-size: var(--fs-14); }
+.conversationBody[data-variant="panel"] .answer { grid-template-columns: 24px minmax(0, 1fr); column-gap: 12px; }
+.conversationBody[data-variant="panel"] .say { font-size: var(--fs-14); }
+.panel .dock { padding: 8px 12px 12px; }
+.panel .composer { border-radius: 22px; }
+.panel .composer textarea { min-height: 40px; font-size: var(--fs-14); }
+
+/* Not wide enough to sit beside a page without squeezing it: the panel floats over the page's right side. */
+@media (min-width: 901px) and (max-width: 1279px) {
+  .panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 30; height: auto; box-shadow: var(--shadow-lg, -10px 0 40px rgb(0 0 0 / 0.2)); }
+}
+
+/* Narrow screens: the history is a drawer, the side panel covers the screen. */
+@media (max-width: 900px) {
+  .layout { grid-template-columns: minmax(0, 1fr); height: calc(100dvh - var(--page-top) - var(--mobile-nav-height) - env(safe-area-inset-bottom)); }
+  /* The keyboard is up (useKeyboardFit): just the part of the screen still showing, so the box sits on the keyboard. */
+  .layout[data-keyboard] { position: fixed; top: var(--keyboard-top, 0px); right: 0; left: 0; z-index: 25; box-sizing: border-box; height: var(--keyboard-height, 100dvh); padding-top: env(safe-area-inset-top); }
+  .history { position: fixed; top: 0; bottom: 0; left: 0; z-index: 40; width: min(320px, 86vw); padding-top: max(12px, env(safe-area-inset-top)); transform: translateX(-100%); transition: transform var(--dur) var(--ease-out); }
+  .layout[data-history] .history { transform: none; box-shadow: var(--shadow-lg, 0 10px 40px rgb(0 0 0 / 0.25)); }
+  .layout[data-history] .historyScrim { position: fixed; inset: 0; z-index: 39; display: block; padding: 0; border: 0; background: var(--scrim); }
+  .iconButton.historyButton { display: grid; }
+  .historyRow { height: 40px; font-size: var(--fs-15, 15px); }
+  .historyMore { top: 8px; }
+  .top { padding: 0 8px; }
+  .thread { padding: 8px 16px 16px; }
+  .dock { padding: 0 10px 10px; }
+  .composer { border-radius: 24px; padding: 6px; }
+  .composer textarea { font-size: 16px; }
+  .question .bubble { max-width: 84%; }
+  .answer { grid-template-columns: 22px minmax(0, 1fr); column-gap: 10px; margin-bottom: 20px; }
+  .hello { justify-content: flex-start; padding: 32px 16px 24px; }
+  .helloTitle { font-size: 28px; }
+  .lede { margin-bottom: 20px; }
+  .starterArea { display: none; }
+  .panel { position: fixed; inset: 0; z-index: 60; width: auto; height: auto; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); border-left: 0; }
+  .panel[data-keyboard] { bottom: auto; top: var(--keyboard-top, 0px); height: var(--keyboard-height, 100dvh); padding-bottom: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .history { transition: none; } }

@@ -31,7 +31,7 @@ export function AiServiceChoice({ ai, onChanged }: { ai: AiState | undefined; on
   const using = save.isPending ? save.variables : ai.service;
   return (
     <Section className={kit.panel} title="Crewtavo's AI uses">
-      <p className={kit.note}>You've added a key for both. This one writes the drafts, answers from your guides and reads receipts; the other is kept and not used.</p>
+      <p className={kit.note}>You've added a key for both. This one writes the drafts, answers from your guides and reads receipts, and starts each new chat in Assistant, where people can pick either.</p>
       <fieldset className={kit.choices} disabled={save.isPending}>
         <legend className="sr-only">Crewtavo's AI uses</legend>
         {SERVICES.map((s) => (

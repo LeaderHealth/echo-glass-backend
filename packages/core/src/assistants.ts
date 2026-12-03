@@ -86,6 +86,43 @@ export function mayChange(access: AssistantAccess, area: AssistantArea, deleting
   return access.level === "areas" && !deleting && access.areas.includes(area);
 }
 
+/**
+ * How far AI may go for each role, set by an owner or admin (Settings → AI assistants, or from the
+ * permission menu in Crewtavo's own chat): companies.settings.assistants.roles. People choose up to
+ * it, in a chat or for an assistant they connect, and never past their own role.
+ *
+ *   off       no AI: not Crewtavo's chat, and no assistant connected from outside
+ *   read      look things up only
+ *   ask       in Crewtavo's chat every change waits for the person's OK; an assistant connected from
+ *             outside can't wait for one, so it only looks things up
+ *   changes   changes on its own, but money and deleting wait for an OK in the chat, and an
+ *             assistant connected from outside doesn't touch them
+ *   full      whatever the person allows (a role nobody set)
+ *
+ * The owner is never limited. The database holds a connected assistant to the same limit
+ * (private.assistant_switch, the assistant_role_limits migration).
+ */
+export type AiLimit = "off" | "read" | "ask" | "changes" | "full";
+export const AI_LIMITS: readonly AiLimit[] = ["off", "read", "ask", "changes", "full"];
+/** The roles an owner or admin can limit: the team but the owner (a sub never uses AI). */
+export const AI_LIMITED_ROLES = ["admin", "office", "estimator", "crew_lead", "field_crew"] as const satisfies readonly Role[];
+
+/** The limit for a role, from companies.settings.assistants. */
+export function aiLimitFor(assistants: { roles?: unknown } | null | undefined, role: Role): AiLimit {
+  if (role === "owner") return "full";
+  if (role === "subcontractor") return "off";
+  const set = (assistants?.roles as Record<string, unknown> | null | undefined)?.[role];
+  return AI_LIMITS.includes(set as AiLimit) ? (set as AiLimit) : "full";
+}
+
+/** What a connected assistant may change under its person's limit: Make changes leaves money and deleting alone. */
+export function underLimit(access: AssistantAccess, limit: AiLimit): AssistantAccess {
+  if (limit === "full" || access.level === "read") return access;
+  if (limit !== "changes") return READ_ONLY_ACCESS;
+  const allowed = access.level === "areas" ? access.areas : ASSISTANT_AREAS.map((a) => a.key);
+  return { level: "areas", areas: allowed.filter((a) => !isMoneyArea(a)) };
+}
+
 /** The areas this person's own role can change, so they're the only ones worth offering. */
 export function areasForRole(role: Role, permissions: readonly Permission[]): AssistantArea[] {
   return ASSISTANT_AREAS.filter((a) => (a.roles as readonly Role[]).includes(role) && (a.permission === null || permissions.includes(a.permission))).map((a) => a.key);

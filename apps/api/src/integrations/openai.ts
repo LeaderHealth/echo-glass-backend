@@ -172,11 +172,11 @@ export function answerOf(response: ResponseObject | null | undefined, route: "ke
 
 const headers = (bearer: string) => ({ Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" });
 
-/** Ask with a company's API key: one request, one answer. */
-export async function askWithKey(env: Pick<Env, "LOOKALYKE_URL">, apiKey: string, ask: OpenAiAsk): Promise<string> {
-  const response = await reach(`${keyApi(env)}/responses`, { method: "POST", headers: headers(apiKey), body: JSON.stringify(responsesBody(ask, "key")) }, ask.timeoutMs);
+/** A Responses request with a company's API key (responsesBody's, or the AI chat's with its tools): the response as OpenAI sent it, usage and all. */
+export async function respondWithKey(env: Pick<Env, "LOOKALYKE_URL">, apiKey: string, body: Record<string, unknown>, timeoutMs: number): Promise<unknown> {
+  const response = await reach(`${keyApi(env)}/responses`, { method: "POST", headers: headers(apiKey), body: JSON.stringify(body) }, timeoutMs);
   if (!response.ok) throw await httpProblem(response, "key");
-  return answerOf((await response.json().catch(() => null)) as ResponseObject | null, "key");
+  return response.json().catch(() => null);
 }
 
 /**

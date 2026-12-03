@@ -19,6 +19,7 @@ export default {
   "My paperwork": "Mis documentos",
   "Schedule": "Agenda",
   "Team chat": "Chat del equipo",
+  "Assistant": "Asistente",
   "Clients": "Clientes",
   "Requests": "Solicitudes",
   "Quotes": "Cotizaciones",

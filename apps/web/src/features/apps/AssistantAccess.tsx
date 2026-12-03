@@ -1,7 +1,8 @@
 /**
  * AI assistants (Claude, ChatGPT): the ones you've connected, each only reading until you choose what
  * it can change or give it full access; and owner and admin controls for the company: on or off,
- * read-only, and what they did.
+ * read-only, how far it goes for each role (TeamAiLimits.tsx), what each role and person may spend on
+ * it a month (AiBudgets.tsx), and what they did.
  */
 import { ASSISTANT_AREA_GROUPS, ASSISTANT_AREAS, ASSISTANT_TOOL_LABELS, areasForRole, describeAssistantAccess, type AssistantAccess as Access, type AssistantArea } from "@crewtavo/core/assistants";
 import { PERMISSIONS } from "@crewtavo/core/roles";
@@ -20,6 +21,8 @@ import { useSession } from "@/lib/session";
 import { Fold, kit, Row, RowsSkeleton, SwitchLine } from "./PanelKit";
 import { disconnect, endTeamConnection, loadConnections, loadTeamConnections, setAccess, type AssistantConnection, type TeamConnection } from "./assistantConnections";
 import { loadSettings } from "@/lib/companySettings";
+import { TEAM_LIMITS_NOTE, TeamAiLimits } from "./TeamAiLimits";
+import { AiBudgets } from "./AiBudgets";
 
 /** The assistants the signed-in person has connected; `poll` checks again every so many milliseconds. */
 export function useAssistantConnections(poll: number | false = false) {
@@ -35,6 +38,7 @@ export function AssistantAccess() {
   const readOnly = settings.assistants?.read_only === true;
   // The switches change in place, which says it worked.
   const save = useMutation({
+    scope: { id: `settings:${company.id}` },
     mutationFn: async (patch: { enabled?: boolean; read_only?: boolean }) => {
       const s = await loadSettings(company.id);
       unwrap(await supabase().from("companies").update({ settings: { ...s, assistants: { enabled, read_only: readOnly, ...(s.assistants as object), ...patch } } as never }).eq("id", company.id));
@@ -59,6 +63,11 @@ export function AssistantAccess() {
         <SwitchLine label="Look things up only, whatever each person allows" checked={readOnly} disabled={!enabled || save.isPending} onChange={(on) => save.mutate({ read_only: on })} />
       </div>
       <p className={kit.note}>Each person signs in with their own Crewtavo account, and an assistant can only see and do what that person's role allows.</p>
+      <p className={kit.label}>What each role can do with AI</p>
+      <TeamAiLimits />
+      <p className={kit.note}>{TEAM_LIMITS_NOTE}</p>
+      <p className={kit.label}>What each role can spend on AI a month</p>
+      <AiBudgets />
       <Fold summary="Recent assistant activity">
         {calls.isPending ? (
           <RowsSkeleton rows={2} />

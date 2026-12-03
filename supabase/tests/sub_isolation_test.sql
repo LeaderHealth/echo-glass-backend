@@ -260,6 +260,9 @@ select id as roof_invoice from public.invoices where company_id = :'co' limit 1 
 insert into public.app_secrets (name, ciphertext) values ('t1070', 'sealed');
 insert into public.assistant_calls (company_id, user_id, tool, ok) values (:'co', 'd1070000-0000-0000-0000-000000000001', 'list_jobs', true);
 insert into public.assistant_connections (user_id, client_id, level) values ('d1070000-0000-0000-0000-000000000001', 't1070-client', 'read');
+insert into public.assistant_chats (company_id, user_id, title) values (:'co', 'd1070000-0000-0000-0000-000000000001', 'Who is on tomorrow?') returning id as ai_chat \gset
+insert into public.assistant_messages (chat_id, role, text) values (:'ai_chat', 'user', 'Who is on tomorrow?');
+insert into public.ai_usage (company_id, user_id, model, cost_usd) values (:'co', 'd1070000-0000-0000-0000-000000000001', 'claude-sonnet-5-5', 0.01);
 insert into public.calendar_sources (company_id, kind, app, name) values (:'co', 'file', 'ics_calendar', 'Holidays') returning id as cal_source \gset
 insert into public.calendar_events (company_id, source_id, key, title, starts_on, ends_on, all_day) values (:'co', :'cal_source', 'k1', 'Closed', current_date, current_date, true);
 insert into public.calendar_feeds (company_id, user_id, token_hash, token_sealed) values (:'co', 'd1070000-0000-0000-0000-000000000002', repeat('a', 64), 'sealed');
@@ -610,6 +613,8 @@ select t1070.check(array(
   'acknowledge_worker_notices(uuid, text[], timestamp with time zone)',
   -- Adding work on site: the team on the visit only, never a sub (the job's prices are the client's).
   'add_field_line(uuid, uuid, numeric, uuid)',
+  -- What was spent on AI this month: runs as the caller over ai_usage, which a sub never reads (is_member leaves subs out).
+  'ai_spend_this_month(uuid, uuid)',
   'answer_sub_offer(uuid, boolean, text, integer, uuid)',
   -- Changing prices across repeating jobs (and price_change_history, price_change_preview and undo_price_change below): owners, admins and
   -- the office with Quotes and sales only (each checks), never a sub.

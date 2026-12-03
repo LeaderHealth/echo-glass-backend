@@ -26,6 +26,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"ai_usage": {
+                  Row: {
+                    "cache_write_tokens": number,"cached_tokens": number,"company_id": string,"cost_usd": number,"created_at": string,"id": number,"input_tokens": number,"model": string,"output_tokens": number,"user_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cache_write_tokens"?: number,"cached_tokens"?: number,"company_id": string,"cost_usd": number,"created_at"?: string,"id"?: never,"input_tokens"?: number,"model": string,"output_tokens"?: number,"user_id"?: string | null
+                  }
+                  Update: {
+                    "cache_write_tokens"?: number,"cached_tokens"?: number,"company_id"?: string,"cost_usd"?: number,"created_at"?: string,"id"?: never,"input_tokens"?: number,"model"?: string,"output_tokens"?: number,"user_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ai_usage_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"app_secrets": {
                   Row: {
                     "ciphertext": string,"created_at": string,"name": string
@@ -57,6 +77,52 @@ isOneToOne: false
       columns: ["company_id"]
 isOneToOne: false
       referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"assistant_chats": {
+                  Row: {
+                    "company_id": string,"created_at": string,"id": string,"pinned": boolean,"title": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"title"?: string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"title"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "assistant_chats_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"assistant_messages": {
+                  Row: {
+                    "changes": Json,"chat_id": string,"context": Json | null,"created_at": string,"current": boolean,"id": string,"model": string | null,"note": string | null,"pending": Json | null,"reply_to": string | null,"role": string,"state": string,"steps": Json,"text": string,"transcript": Json
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "changes"?: Json,"chat_id": string,"context"?: Json | null,"created_at"?: string,"current"?: boolean,"id"?: string,"model"?: string | null,"note"?: string | null,"pending"?: Json | null,"reply_to"?: string | null,"role": string,"state"?: string,"steps"?: Json,"text"?: string,"transcript"?: Json
+                  }
+                  Update: {
+                    "changes"?: Json,"chat_id"?: string,"context"?: Json | null,"created_at"?: string,"current"?: boolean,"id"?: string,"model"?: string | null,"note"?: string | null,"pending"?: Json | null,"reply_to"?: string | null,"role"?: string,"state"?: string,"steps"?: Json,"text"?: string,"transcript"?: Json
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "assistant_messages_chat_id_fkey"
+      columns: ["chat_id"]
+isOneToOne: false
+      referencedRelation: "assistant_chats"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_messages_reply_to_fkey"
+      columns: ["reply_to"]
+isOneToOne: false
+      referencedRelation: "assistant_messages"
       referencedColumns: ["id"]
     }
                   ]
@@ -4528,6 +4594,11 @@ isOneToOne: false
                            },
 "admin_grant_allow":
 { Args: { "p_company": string,"p_target": string,"p_user": string }; Returns: undefined
+                           },
+"ai_spend_this_month":
+{ Args: { "p_company": string,"p_user"?: string }; Returns: {
+              "spent": number,"user_id": string | null
+            }[]
                            },
 "answer_sub_offer":
 { Args: { "p_accept": boolean,"p_company"?: string,"p_pay": string,"p_reason"?: string,"p_round"?: number }; Returns: boolean

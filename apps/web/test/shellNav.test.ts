@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { iconsOnly } from "../src/components/shell/sidebar";
 import { ShellSkeleton } from "../src/components/ui/Skeleton";
-import { CHAT_OFF_TAB, createItems, foldedGroups, MOBILE_TABS, mobileTabs, NAV_GROUPS, saveFoldedGroups, shortcutTarget } from "../src/components/shell/nav";
+import { CHAT_OFF_TAB, createItems, foldedGroups, MOBILE_TABS, mobileTabs, NAV_GROUPS, navVisible, saveFoldedGroups, shortcutTarget } from "../src/components/shell/nav";
 import { noticeTone, shortWhen } from "../src/components/shell/Notifications";
 
 const chatOn = { team_chat: { enabled: true } };
@@ -24,6 +24,17 @@ describe("the phone's tab bar", () => {
   it("puts Clients in Chat's place while the business has team chat off, so it still has five", () => {
     expect(mobileTabs(person("office", [], {})).map((t) => t.to)).toEqual(["/", "/field", "/schedule", "/clients"]);
     expect(mobileTabs(person("office", [], {}))[3]).toBe(CHAT_OFF_TAB);
+  });
+});
+
+describe("the Assistant link", () => {
+  const assistant = NAV_GROUPS.flat().find((i) => i.to === "/assistant")!;
+  const roles = { assistants: { roles: { field_crew: "off", office: "ask" } } };
+
+  it("isn't there for a role an owner or admin turned AI off for, and is for the rest", () => {
+    expect(navVisible(person("field_crew", [], roles), assistant)).toBe(false);
+    expect(navVisible(person("office", [], roles), assistant)).toBe(true);
+    expect(navVisible(person("owner", [], { assistants: { roles: { owner: "off" } } }), assistant)).toBe(true);
   });
 });
 

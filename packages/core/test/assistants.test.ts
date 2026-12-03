@@ -197,6 +197,16 @@ describe("guides from Markdown", () => {
     expect(note.text).toBe("Gate code 4411\nPile snow west of the lot\nKeep the fire lane clear\nhttps://youtu.be/dQw4w9WgXcQ");
   });
 
+  it("shows an AI chat answer's links to Crewtavo's screens and its tables, and only there", () => {
+    const answer = markdownToGuide("Free tomorrow:\n\n| Crew | After |\n|---|---|\n| [Marco](/jobs/1) | 1 pm |\n| Sam | **2 pm** |\n\nSee [the job](/jobs/1), not [this](//evil.test).", { chat: true });
+    expect(answer.html).toBe(
+      "<p>Free tomorrow:</p><table><thead><tr><th>Crew</th><th>After</th></tr></thead><tbody><tr><td><a href=\"/jobs/1\">Marco</a></td><td>1 pm</td></tr><tr><td>Sam</td><td><strong>2 pm</strong></td></tr></tbody></table>" +
+        '<p>See <a href="/jobs/1">the job</a>, not this.</p>',
+    );
+    expect(answer.text).toBe("Free tomorrow:\nCrew  After\nMarco  1 pm\nSam  2 pm\nSee the job, not this.");
+    expect(markdownToGuide("See [the job](/jobs/1).\n\n| a |").html).toBe("<p>See the job.</p><p>| a |</p>");
+  });
+
   it("makes checklists and callouts like the editor's", () => {
     const { html, text } = markdownToGuide("- [ ] Cones out\n- [x] Blower fueled\n\n> [!WARNING]\n> Sealer is slippery when wet.\n\n> [!TIP] Start at the far end.");
     expect(html).toBe(

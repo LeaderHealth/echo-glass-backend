@@ -67,6 +67,9 @@ export const ERRORS: PatternTable = [
   ["Only photos (JPEG, PNG, GIF, WebP) and PDFs can be read. Fill it in by hand.", "Solo se pueden leer fotos (JPEG, PNG, GIF, WebP) y PDF. Llénalo a mano."],
   ["That file is too large to read. Fill it in by hand.", "Ese archivo es demasiado grande para leerlo. Llénalo a mano."],
   ["The AI's answer couldn't be read. Fill it in by hand.", "No se pudo leer la respuesta de la IA. Llénalo a mano."],
+  // A person's monthly AI budget (apps/api/src/services/aiSpend.ts)
+  ["You've used your {amount} of AI for this month. An owner or admin can raise it under Settings → AI assistants.", "Ya usaste tus {amount} de IA de este mes. El dueño o un administrador puede subirlo en Configuración → Asistentes de IA."],
+  ["There's no AI budget for you this month. An owner or admin can give you one under Settings → AI assistants.", "No tienes presupuesto de IA este mes. El dueño o un administrador te puede dar uno en Configuración → Asistentes de IA."],
   ["The file couldn't be opened. Fill it in by hand.", "No se pudo abrir el archivo. Llénalo a mano."],
   ["This draft is gone: someone may have saved or discarded it already.", "Este borrador ya no está: puede que alguien ya lo haya guardado o descartado."],
 

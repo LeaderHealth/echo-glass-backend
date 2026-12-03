@@ -1,0 +1,124 @@
+/**
+ * Crewtavo's own AI chat (the Assistant page, and its panel beside a record): what the person lets
+ * it do in a chat, the models it can answer with, and what a message carries. The API
+ * (routes/assistant.ts, services/assistantChat.ts) and the page share these.
+ *
+ * Whatever is chosen, it never does more than the person's own role allows (it runs as them), nor
+ * past the limit an owner or admin set for their role (AiLimit), and an owner or admin can keep it
+ * to looking things up, or turn it off, for everyone under Settings → AI assistants.
+ */
+import { isMoneyArea, type AiLimit, type AssistantArea } from "./assistants";
+
+/**
+ * How far it goes on its own. Look only offers it nothing that changes; Ask first puts every change
+ * in front of the person to OK; Make changes asks only before deleting or anything with money;
+ * chosen areas change there and ask about the rest; Full access asks about nothing else. At every
+ * level it asks before what reaches people outside the business (chatAlwaysAsks).
+ */
+export type ChatLevel = "read" | "ask" | "changes" | "areas" | "full";
+export const CHAT_LEVELS: readonly ChatLevel[] = ["read", "ask", "changes", "areas", "full"];
+export interface ChatAccess {
+  level: ChatLevel;
+  /** What it changes without asking when the level is "areas". */
+  areas: AssistantArea[];
+}
+export const DEFAULT_CHAT_ACCESS: ChatAccess = { level: "ask", areas: [] };
+
+/** The levels a role's limit (assistants.ts AiLimit) leaves in the chat, the highest last. Under Make changes, chosen areas leave money out. */
+export const CHAT_LEVELS_UNDER: Record<AiLimit, readonly ChatLevel[]> = {
+  off: [],
+  read: ["read"],
+  ask: ["read", "ask"],
+  changes: ["read", "ask", "areas", "changes"],
+  full: ["read", "ask", "areas", "changes", "full"],
+};
+
+/** Whether a change it makes runs straight away; otherwise it waits in "Needs your OK". */
+export function runsWithoutAsking(access: ChatAccess, area: AssistantArea, deleting = false): boolean {
+  if (access.level === "full") return true;
+  if (access.level === "changes") return !deleting && !isMoneyArea(area);
+  if (access.level === "areas") return !deleting && access.areas.includes(area);
+  return false;
+}
+
+/**
+ * Changes that reach someone outside the business, or the public: sending to a client, posting,
+ * inviting someone. They wait for an OK at every level, Full access too, so text it read (a client's
+ * note, a web form) can't have it send or post on its own. Turning a rule on is the same: from then
+ * on the rule acts by itself.
+ */
+export const CHAT_ALWAYS_ASKS: readonly string[] = ["send_quote", "send_invoice", "send_reminders", "send_campaign", "request_review", "request_referral", "reply_to_review", "create_social_post", "invite_person"];
+export const chatAlwaysAsks = (tool: string, input: unknown): boolean =>
+  CHAT_ALWAYS_ASKS.includes(tool) || (tool === "save_automation" && (input as { enabled?: unknown } | null)?.enabled === true);
+
+/** How long it thinks before answering. */
+export type ChatThinking = "off" | "standard" | "extended";
+export const CHAT_THINKING: readonly ChatThinking[] = ["off", "standard", "extended"];
+
+export type ChatService = "claude" | "chatgpt";
+export interface ChatModel {
+  id: string;
+  service: ChatService;
+  name: string;
+  about: string;
+}
+
+/** The Claude models it offers, best first. ChatGPT's come from the company's key (Apps → ChatGPT). */
+export const CLAUDE_CHAT_MODELS: readonly ChatModel[] = [
+  { id: "claude-opus-5-5", service: "claude", name: "Opus 5.5", about: "Best for big jobs: quotes, reports, setting things up" },
+  { id: "claude-sonnet-5-5", service: "claude", name: "Sonnet 5.5", about: "Quick and capable, for most asks" },
+  { id: "claude-haiku-5-5", service: "claude", name: "Haiku 5.5", about: "Fastest, for quick look-ups" },
+];
+export const DEFAULT_CLAUDE_CHAT_MODEL = "claude-sonnet-5-5";
+
+/** What the person had open when they asked ("Job #1042 · Smith roof repair"). */
+export type ChatContextKind = "job" | "client" | "quote" | "invoice" | "request";
+export interface ChatContext {
+  kind: ChatContextKind;
+  id: string;
+  label: string;
+}
+
+/** A tool it used while answering, as the page lists them ("Looked at the schedule"). */
+export interface ChatStep {
+  tool: string;
+  label: string;
+  ok: boolean;
+}
+
+/** A change it wants to make, shown in "Needs your OK" until the person decides. */
+export interface ChatChange {
+  id: string;
+  tool: string;
+  /** What kind of change it is ("Scheduled a visit" as "Schedule a visit"). */
+  label: string;
+  /** Its own words for exactly what it will do. */
+  summary: string;
+  /** The details it would be made with, as label and value. */
+  details: Array<[string, string]>;
+  state: "waiting" | "done" | "skipped" | "failed";
+  /** Why it failed, when it did. */
+  note?: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  reply_to: string | null;
+  current: boolean;
+  text: string;
+  context: ChatContext | null;
+  steps: ChatStep[];
+  changes: ChatChange[];
+  state: "working" | "waiting" | "done" | "failed";
+  model: string | null;
+  created_at: string;
+}
+
+/** What the page hears while an answer is written (server-sent events). */
+export type ChatEvent =
+  | { type: "start"; chat: { id: string; title: string }; question: ChatMessage | null; answer: ChatMessage }
+  | { type: "text"; text: string }
+  | { type: "step"; step: ChatStep }
+  | { type: "done"; answer: ChatMessage }
+  | { type: "error"; message: string };

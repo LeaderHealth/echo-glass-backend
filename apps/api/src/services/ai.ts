@@ -20,11 +20,12 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { serviceUrl, type Env } from "../env";
 import { ELIGIBLE, loadPlan, notePlanProblem, notePlanUnsupported, planAccess, PlanTrouble, refreshPlanModels, USAGE_URL, type Person, type PlanRow } from "../integrations/chatgptPlan";
-import { askWithKey, askWithPlan, checkOpenAiKey, listKeyModels, OpenAiProblem, pickModel, type OpenAiAsk, type OpenAiModel } from "../integrations/openai";
+import { answerOf, askWithPlan, checkOpenAiKey, listKeyModels, OpenAiProblem, pickModel, respondWithKey, responsesBody, type OpenAiAsk, type OpenAiModel } from "../integrations/openai";
 import { loadSecret } from "../integrations/tokens";
 import { asJson, HttpError } from "../lib/http";
 import { allow } from "../lib/limit";
 import { adminClient, type Db } from "../lib/supabase";
+import { claudeTokens, holdToBudget, openAiTokens, recordAiUse, type OpenAiUsage } from "./aiSpend";
 
 /**
  * Who an ask is for: the company, and the person who asked for it themselves while signed in.
@@ -136,7 +137,7 @@ export async function allowReceiptRead(env: Env, companyId: string, userId: stri
 /** The Claude model in-app AI uses. */
 export const aiModel = (env: Env) => env.AI_MODEL || "claude-opus-5-5";
 
-const claudeApi = (env: Env) => serviceUrl(env, "anthropic", "https://api.anthropic.com");
+export const claudeApi = (env: Env) => serviceUrl(env, "anthropic", "https://api.anthropic.com");
 
 /** Anthropic has no such model for the key (404), or won't let the key use it (403): said when a key is checked and when someone asks. */
 const cantUseModel = (env: Env) => `The Claude key can't use ${aiModel(env)}. Check the key's workspace in the Claude Console${env.AI_MODEL ? ", or the model this server is set to (AI_MODEL)" : ""}.`;
@@ -223,14 +224,16 @@ async function answer(env: Env, asker: Asker, ask: Ask): Promise<string> {
   }
   const ai = await companyAi(env, admin, asker.companyId);
   if (!ai) throw instead ?? new HttpError(501, NO_AI);
-  return ai.service === "chatgpt" ? askOpenAiKey(env, admin, asker.companyId, ai, ask) : ask.file ? readWithClaude(env, ai.apiKey, ask) : completeWithClaude(env, ai.apiKey, ask);
+  // The company's key is where a person's monthly AI budget holds.
+  if (asker.userId) await holdToBudget(admin, asker.companyId, asker.userId);
+  return ai.service === "chatgpt" ? askOpenAiKey(env, admin, asker, ai, ask) : ask.file ? readWithClaude(env, admin, asker, ai.apiKey, ask) : completeWithClaude(env, admin, asker, ai.apiKey, ask);
 }
 
 // ---------------------------------------------------------------------------------------------
 // Claude
 // ---------------------------------------------------------------------------------------------
 
-async function readWithClaude(env: Env, apiKey: string, ask: Ask): Promise<string> {
+async function readWithClaude(env: Env, admin: Db, asker: Asker, apiKey: string, ask: Ask): Promise<string> {
   const client = new Anthropic({ apiKey, baseURL: claudeApi(env), timeout: ask.timeoutMs, maxRetries: 0 });
   const file: Anthropic.Beta.BetaContentBlockParam =
     ask.file!.mediaType === "application/pdf"
@@ -246,6 +249,7 @@ async function readWithClaude(env: Env, apiKey: string, ask: Ask): Promise<strin
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
     });
+    await recordAiUse(admin, asker, response.model, claudeTokens(response.usage));
     if (response.stop_reason === "refusal") throw new HttpError(422, DECLINED_FILE);
     if (response.stop_reason === "max_tokens") throw new HttpError(502, "The AI's answer was cut off before it finished.");
     const text = response.content
@@ -266,7 +270,7 @@ async function readWithClaude(env: Env, apiKey: string, ask: Ask): Promise<strin
   }
 }
 
-async function completeWithClaude(env: Env, apiKey: string, ask: Ask): Promise<string> {
+async function completeWithClaude(env: Env, admin: Db, asker: Asker, apiKey: string, ask: Ask): Promise<string> {
   const client = new Anthropic({ apiKey, baseURL: claudeApi(env) });
 
   try {
@@ -280,6 +284,7 @@ async function completeWithClaude(env: Env, apiKey: string, ask: Ask): Promise<s
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
     });
+    await recordAiUse(admin, asker, response.model, claudeTokens(response.usage));
     if (response.stop_reason === "refusal") {
       throw new HttpError(422, DECLINED);
     }
@@ -305,12 +310,12 @@ async function completeWithClaude(env: Env, apiKey: string, ask: Ask): Promise<s
 }
 
 // What people are told, the same whichever service answered.
-const DECLINED = "The AI declined that request. Try rephrasing it.";
+export const DECLINED = "The AI declined that request. Try rephrasing it.";
 const DECLINED_FILE = "The AI declined to read that file.";
-const CUT_OFF = "The AI's answer was cut off before it finished. Try again, or ask for something shorter.";
+export const CUT_OFF = "The AI's answer was cut off before it finished. Try again, or ask for something shorter.";
 const EMPTY = "The AI returned an empty answer. Try again.";
-const BUSY = "The AI is busy right now. Try again in a minute.";
-const HAD_A_PROBLEM = "The AI service had a problem. Try again.";
+export const BUSY = "The AI is busy right now. Try again in a minute.";
+export const HAD_A_PROBLEM = "The AI service had a problem. Try again.";
 
 // ---------------------------------------------------------------------------------------------
 // OpenAI, with the company's key
@@ -350,7 +355,8 @@ async function saveOpenAiSettings(admin: Db, companyId: string, settings: OpenAi
  * on, a schema strict mode refuses is sent without strict mode, and a picked model that's gone is
  * replaced by one OpenAI lists now (unless OPENAI_MODEL names it).
  */
-async function askOpenAiKey(env: Env, admin: Db, companyId: string, ai: Extract<CompanyAi, { service: "chatgpt" }>, ask: Ask): Promise<string> {
+async function askOpenAiKey(env: Env, admin: Db, asker: Asker, ai: Extract<CompanyAi, { service: "chatgpt" }>, ask: Ask): Promise<string> {
+  const companyId = asker.companyId;
   let settings = ai.settings;
   const picked = pickModel(env, settings.models ?? [], settings.model) ?? settings.model;
   if (!picked) throw new HttpError(502, "Pick a model for your OpenAI key under Apps → ChatGPT.");
@@ -359,7 +365,10 @@ async function askOpenAiKey(env: Env, admin: Db, companyId: string, ai: Extract<
   let strict = true;
   for (let tries = 0; ; tries++) {
     try {
-      return await askWithKey(env, ai.apiKey, { ...ask, model, effort, strict });
+      const response = (await respondWithKey(env, ai.apiKey, responsesBody({ ...ask, model, effort, strict }, "key"), ask.timeoutMs)) as (Parameters<typeof answerOf>[0] & { model?: string; usage?: OpenAiUsage }) | null;
+      // Billed even when it isn't a whole answer.
+      await recordAiUse(admin, asker, response?.model ?? model, openAiTokens(response?.usage));
+      return answerOf(response, "key");
     } catch (error) {
       if (!(error instanceof OpenAiProblem)) throw error;
       if (tries < 3 && error.kind === "unsupported" && error.param?.startsWith("reasoning") && effort) {

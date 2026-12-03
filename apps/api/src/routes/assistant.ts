@@ -1,0 +1,315 @@
+/**
+ * Crewtavo's own AI chat (services/assistantChat.ts). People read their chats straight from the
+ * database (each sees only their own); asking, asking again, OKing changes and choosing which try
+ * of an answer to carry on from come here, and an answer streams back as server-sent events while
+ * it's written (core assistantChat.ts ChatEvent).
+ */
+import { aiLimitFor, ASSISTANT_AREAS, type AiLimit, type Role } from "@crewtavo/core";
+import { CHAT_LEVELS, CHAT_THINKING, type ChatAccess, type ChatEvent, type ChatModel } from "@crewtavo/core/assistantChat";
+import { Hono, type Context } from "hono";
+import { streamSSE } from "hono/streaming";
+import { z } from "zod";
+import type { AppEnv } from "../env";
+import { ownOrigin } from "../lib/address";
+import { requireCompany, requireUser } from "../lib/auth";
+import { dbError, HttpError, readJson, uuid } from "../lib/http";
+import { reportError } from "../lib/monitoring";
+import { adminClient, type Db } from "../lib/supabase";
+import { countAiAsk, NO_AI } from "../services/ai";
+import { holdToBudget } from "../services/aiSpend";
+import { carryOn, chatAccessFor, chatAreasFor, chatModels, chatServices, decide, messageView, questionNote, serviceOf, type MessageRow, type Turn } from "../services/assistantChat";
+
+export const assistant = new Hono<AppEnv>();
+
+const OFF = "AI assistants are turned off for this company. An owner or admin can turn them on under Settings → AI assistants.";
+const ROLE_OFF = "Crewtavo's AI isn't turned on for your role. An owner or admin can turn it on under Settings → AI assistants.";
+const BUSY_HERE = "It's still answering in this chat. Wait for it to finish, or start a new chat.";
+const NOT_FOUND = "That chat isn't there anymore.";
+
+/** Chats being answered on this server: one answer at a time in each. */
+const answering = new Set<string>();
+
+const accessInput = z.object({ level: z.enum(CHAT_LEVELS), areas: z.array(z.string()).max(30).default([]) });
+const settingsInput = { model: z.string().min(1).max(100), thinking: z.enum(CHAT_THINKING).default("standard"), access: accessInput };
+
+interface Company {
+  name: string;
+  timezone: string;
+  country: string | null;
+  enabled: boolean;
+  readOnly: boolean;
+  /** How far it may go for each role (core assistants.ts AiLimit). */
+  limitFor: (role: Role) => AiLimit;
+}
+
+async function companyOf(admin: Db, companyId: string): Promise<Company> {
+  const { data, error } = await admin.from("companies").select("name, timezone, country, settings").eq("id", companyId).maybeSingle();
+  if (error) throw dbError(error);
+  if (!data) throw new HttpError(404, "That company isn't there anymore.");
+  const switches = (data.settings as { assistants?: { enabled?: boolean; read_only?: boolean; roles?: unknown } } | null)?.assistants ?? {};
+  return {
+    name: data.name,
+    timezone: data.timezone ?? "UTC",
+    country: data.country ?? null,
+    enabled: switches.enabled !== false,
+    readOnly: switches.read_only === true,
+    limitFor: (role) => aiLimitFor(switches, role),
+  };
+}
+
+assistant.get("/assistant/options", requireUser, requireCompany(), async (c) => {
+  const admin = adminClient(c.env);
+  const [company, services, profile] = await Promise.all([
+    companyOf(admin, c.var.companyId),
+    chatServices(c.env, admin, c.var.companyId),
+    admin.from("profiles").select("full_name").eq("user_id", c.var.userId).maybeSingle(),
+  ]);
+  const { models, model } = chatModels(c.env, services);
+  const limit = company.limitFor(c.var.role);
+  const theirs = chatAreasFor(c.var.role, c.var.permissions, limit);
+  return c.json({
+    on: company.enabled && limit !== "off",
+    off_reason: !company.enabled ? OFF : limit === "off" ? ROLE_OFF : models.length ? null : NO_AI,
+    read_only: company.readOnly,
+    limit,
+    models,
+    model,
+    areas: ASSISTANT_AREAS.filter((a) => theirs.includes(a.key)).map((a) => ({ key: a.key, label: a.label, group: a.group, money: a.money })),
+    name: profile.data?.full_name ?? null,
+  });
+});
+
+/** Everything an answer needs, checked before it starts streaming (so a problem is an ordinary error). */
+async function prepare(c: Context<AppEnv>, asked: { model: string; thinking: Turn["thinking"]; access: { level: ChatAccess["level"]; areas: string[] } }) {
+  const admin = adminClient(c.env);
+  const company = await companyOf(admin, c.var.companyId);
+  if (!company.enabled) throw new HttpError(403, OFF);
+  const limit = company.limitFor(c.var.role);
+  if (limit === "off") throw new HttpError(403, ROLE_OFF);
+  const services = await chatServices(c.env, admin, c.var.companyId);
+  const { models } = chatModels(c.env, services);
+  if (!models.length) throw new HttpError(501, NO_AI);
+  const model = models.find((m) => m.id === asked.model);
+  if (!model) throw new HttpError(400, "That model isn't available here anymore. Pick another.");
+  const access = chatAccessFor(asked.access as ChatAccess, c.var.role, c.var.permissions, company.readOnly, limit);
+  await countAiAsk(c.env, c.var.companyId, c.var.userId);
+  await holdToBudget(admin, c.var.companyId, c.var.userId);
+  const profile = await admin.from("profiles").select("full_name").eq("user_id", c.var.userId).maybeSingle();
+  // Look only for this role works as the company's own: the tools that change things aren't offered.
+  const readOnly = company.readOnly || limit === "read";
+  return { admin, company, readOnly, services, model, access, thinking: asked.thinking, name: profile.data?.full_name ?? null, origin: await ownOrigin(c) };
+}
+type Prepared = Awaited<ReturnType<typeof prepare>>;
+
+function turnFor(c: Context<AppEnv>, p: Prepared, model: ChatModel, history: MessageRow[], answer: MessageRow, emit: Turn["emit"]): Turn {
+  return {
+    env: c.env,
+    admin: p.admin,
+    ctx: {
+      db: c.var.db,
+      env: c.env,
+      userId: c.var.userId,
+      companyId: c.var.companyId,
+      timezone: p.company.timezone,
+      country: p.company.country,
+      role: c.var.role,
+      permissions: c.var.permissions,
+      access: null,
+      origin: p.origin,
+      assistants: { enabled: p.company.enabled, read_only: p.readOnly },
+    },
+    access: p.access,
+    readOnly: p.readOnly,
+    model,
+    thinking: p.thinking,
+    services: p.services,
+    history,
+    answer,
+    emit,
+  };
+}
+
+/** One of the person's own chats in this company, and its messages oldest first. */
+async function loadChat(c: Context<AppEnv>, admin: Db, chatId: string) {
+  const { data: chat, error } = await admin.from("assistant_chats").select("id, title, user_id, company_id").eq("id", chatId).maybeSingle();
+  if (error) throw dbError(error);
+  if (!chat || chat.user_id !== c.var.userId || chat.company_id !== c.var.companyId) throw new HttpError(404, NOT_FOUND);
+  const rows = await admin.from("assistant_messages").select("*").eq("chat_id", chatId).order("created_at").order("id");
+  if (rows.error) throw dbError(rows.error);
+  return { chat, rows: rows.data as unknown as MessageRow[] };
+}
+
+/** The question an answer is for, and everything before it: what the answer goes on from. */
+function upTo(rows: MessageRow[], questionId: string): MessageRow[] {
+  const at = rows.findIndex((r) => r.id === questionId);
+  return rows.slice(0, at + 1).filter((r) => r.role === "user" || r.reply_to !== questionId);
+}
+
+const lastQuestion = (rows: MessageRow[]) => rows.filter((r) => r.role === "user").at(-1) ?? null;
+
+/** The model an answer was written with, as offered now (or as it was, if no longer offered). */
+function modelOf(offered: ChatModel[], id: string | null, fallback: ChatModel): ChatModel {
+  if (!id) return fallback;
+  return offered.find((m) => m.id === id) ?? { id, service: serviceOf(id), name: id, about: "" };
+}
+
+/** Streams the answer while `work` writes it, and lets the chat be asked again once it's done. */
+function stream(c: Context<AppEnv>, chatId: string, work: (emit: Turn["emit"]) => Promise<void>) {
+  c.header("X-Accel-Buffering", "no");
+  return streamSSE(c, async (sse) => {
+    // A browser that goes away doesn't stop the answer: it's saved, and there when they're back.
+    // Each event is written after the one before it, and the stream stays open until the last is
+    // out: it closes when this returns, and the page should hear how the answer ended first.
+    let sent: Promise<unknown> = Promise.resolve();
+    const emit = (event: ChatEvent) => void (sent = sent.then(() => sse.writeSSE({ event: event.type, data: JSON.stringify(event) })).catch(() => undefined));
+    try {
+      await work(emit);
+    } catch (error) {
+      reportError(error, { feature: "assistant_chat" });
+      emit({ type: "error", message: error instanceof HttpError ? error.message : "Something went wrong. Try again." });
+    } finally {
+      answering.delete(chatId);
+      await sent;
+    }
+  });
+}
+
+function hold(chatId: string) {
+  if (answering.has(chatId)) throw new HttpError(409, BUSY_HERE);
+  answering.add(chatId);
+}
+
+/**
+ * Before a new question: an answer still waiting for an OK is closed (nothing it asked about is made)
+ * and one left half-written by a server that stopped is marked as stopped.
+ */
+async function tidy(c: Context<AppEnv>, p: Prepared, rows: MessageRow[]) {
+  for (const row of rows) {
+    if (row.role !== "assistant") continue;
+    if (row.state === "working") {
+      const { error } = await p.admin.from("assistant_messages").update({ state: "failed" }).eq("id", row.id);
+      if (error) throw dbError(error);
+      row.state = "failed";
+    } else if (row.state === "waiting" && row.current) {
+      const turn = turnFor(c, p, modelOf([], row.model, p.model), [], row, () => undefined);
+      await decide(turn, new Set(), false);
+    }
+  }
+}
+
+const contextInput = z.object({ kind: z.enum(["job", "client", "quote", "invoice", "request"]), id: uuid, label: z.string().trim().min(1).max(120) });
+
+assistant.post("/assistant/ask", requireUser, requireCompany(), async (c) => {
+  const body = await readJson(c, z.object({ chat_id: uuid.optional(), text: z.string().trim().min(1).max(20_000), context: contextInput.nullable().optional(), ...settingsInput }));
+  const p = await prepare(c, body);
+  let chatId = body.chat_id;
+  let rows: MessageRow[] = [];
+  let title: string;
+  if (chatId) {
+    const loaded = await loadChat(c, p.admin, chatId);
+    rows = loaded.rows;
+    title = loaded.chat.title;
+  } else {
+    title = body.text.replace(/\s+/g, " ").slice(0, 80);
+    const { data, error } = await p.admin.from("assistant_chats").insert({ company_id: c.var.companyId, user_id: c.var.userId, title }).select("id").single();
+    if (error) throw dbError(error);
+    chatId = data.id;
+  }
+  hold(chatId);
+  try {
+    await tidy(c, p, rows);
+    const context = body.context ?? null;
+    const note = questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, company: p.company.name, access: p.access, context });
+    const question = await p.admin.from("assistant_messages").insert({ chat_id: chatId, role: "user", text: body.text, context, note }).select("*").single();
+    if (question.error) throw dbError(question.error);
+    const answer = await p.admin.from("assistant_messages").insert({ chat_id: chatId, role: "assistant", reply_to: question.data.id, state: "working", model: p.model.id }).select("*").single();
+    if (answer.error) throw dbError(answer.error);
+    await p.admin.from("assistant_chats").update({ updated_at: new Date().toISOString() }).eq("id", chatId);
+    const q = question.data as unknown as MessageRow;
+    const a = answer.data as unknown as MessageRow;
+    const id = chatId;
+    return stream(c, id, async (emit) => {
+      emit({ type: "start", chat: { id, title }, question: messageView(q), answer: messageView(a) });
+      await carryOn(turnFor(c, p, p.model, [...rows, q], a, emit));
+    });
+  } catch (error) {
+    answering.delete(chatId);
+    throw error;
+  }
+});
+
+/** An answer, the chat it's in, and that it's an answer to the chat's last question. */
+async function lastAnswer(c: Context<AppEnv>, admin: Db, answerId: string) {
+  const { data, error } = await admin.from("assistant_messages").select("chat_id").eq("id", answerId).maybeSingle();
+  if (error) throw dbError(error);
+  if (!data) throw new HttpError(404, NOT_FOUND);
+  const { chat, rows } = await loadChat(c, admin, data.chat_id);
+  const answer = rows.find((r) => r.id === answerId)!;
+  const question = lastQuestion(rows);
+  if (answer.role !== "assistant" || !question || answer.reply_to !== question.id) throw new HttpError(409, "Only the last answer can be asked again.");
+  return { chat, rows, answer, question };
+}
+
+assistant.post("/assistant/answers/:id/retry", requireUser, requireCompany(), async (c) => {
+  const answerId = uuid.parse(c.req.param("id"));
+  const body = await readJson(c, z.object(settingsInput));
+  const p = await prepare(c, body);
+  const { chat, rows, question } = await lastAnswer(c, p.admin, answerId);
+  hold(chat.id);
+  try {
+    // Asked again with what's chosen now: the question's note says so.
+    const note = questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, company: p.company.name, access: p.access, context: question.context });
+    const updated = await p.admin.from("assistant_messages").update({ note }).eq("id", question.id);
+    if (updated.error) throw dbError(updated.error);
+    question.note = note;
+    const hidden = await p.admin.from("assistant_messages").update({ current: false }).eq("reply_to", question.id);
+    if (hidden.error) throw dbError(hidden.error);
+    const answer = await p.admin.from("assistant_messages").insert({ chat_id: chat.id, role: "assistant", reply_to: question.id, state: "working", model: p.model.id }).select("*").single();
+    if (answer.error) throw dbError(answer.error);
+    const a = answer.data as unknown as MessageRow;
+    return stream(c, chat.id, async (emit) => {
+      emit({ type: "start", chat: { id: chat.id, title: chat.title }, question: null, answer: messageView(a) });
+      await carryOn(turnFor(c, p, p.model, upTo(rows, question.id), a, emit));
+    });
+  } catch (error) {
+    answering.delete(chat.id);
+    throw error;
+  }
+});
+
+assistant.post("/assistant/answers/:id/decide", requireUser, requireCompany(), async (c) => {
+  const answerId = uuid.parse(c.req.param("id"));
+  const body = await readJson(c, z.object({ approve: z.array(z.string().max(200)).max(50), ...settingsInput }));
+  const p = await prepare(c, body);
+  const { chat, rows, answer, question } = await lastAnswer(c, p.admin, answerId);
+  if (answer.state !== "waiting" || !answer.current) throw new HttpError(409, "Nothing here is waiting for your OK anymore.");
+  hold(chat.id);
+  try {
+    // It carries on with the service that asked: its record of the conversation is in that service's shape.
+    const { models } = chatModels(c.env, p.services);
+    const model = modelOf(models, answer.model, p.model);
+    if ((model.service === "claude" && !p.services.claude) || (model.service === "chatgpt" && !p.services.chatgpt)) throw new HttpError(409, "The AI that asked for this isn't connected anymore. Ask again with another model.");
+    const working = await p.admin.from("assistant_messages").update({ state: "working" }).eq("id", answer.id);
+    if (working.error) throw dbError(working.error);
+    return stream(c, chat.id, async (emit) => {
+      emit({ type: "start", chat: { id: chat.id, title: chat.title }, question: null, answer: messageView(answer) });
+      await decide(turnFor(c, p, model, upTo(rows, question.id), answer, emit), new Set(body.approve));
+    });
+  } catch (error) {
+    answering.delete(chat.id);
+    throw error;
+  }
+});
+
+/** Carry on from another try of the last answer (the arrows under it). */
+assistant.post("/assistant/answers/:id/show", requireUser, requireCompany(), async (c) => {
+  const answerId = uuid.parse(c.req.param("id"));
+  const admin = adminClient(c.env);
+  const { chat, question } = await lastAnswer(c, admin, answerId);
+  if (answering.has(chat.id)) throw new HttpError(409, BUSY_HERE);
+  const hidden = await admin.from("assistant_messages").update({ current: false }).eq("reply_to", question.id);
+  if (hidden.error) throw dbError(hidden.error);
+  const shown = await admin.from("assistant_messages").update({ current: true }).eq("id", answerId);
+  if (shown.error) throw dbError(shown.error);
+  return c.json({ ok: true });
+});

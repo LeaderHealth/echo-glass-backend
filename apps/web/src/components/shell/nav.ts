@@ -1,5 +1,6 @@
+import { aiLimitFor } from "@crewtavo/core/assistants";
 import { businessCountry } from "@crewtavo/core/countries";
-import { isStaff, type Permission } from "@crewtavo/core/roles";
+import { isRole, isStaff, type Permission } from "@crewtavo/core/roles";
 import { can, hasRole, type Session } from "@/lib/session";
 import type { IconName } from "../ui/Icon";
 import { msg, t } from "@/lib/i18n";
@@ -18,6 +19,7 @@ export interface NavItem {
   countries?: string[]; // only for a business in one of these countries (companies.country, core countries.ts businessCountry)
   foot?: boolean; // kept with Settings at the sidebar's foot, in view however long the list is
   go?: string; // G then this key opens it from anywhere (shown in search beside it)
+  ai?: boolean; // not for a role an owner or admin turned AI off for (Settings → AI assistants)
 }
 
 /**
@@ -33,6 +35,7 @@ export const NAV_GROUPS: NavItem[][] = [
     { to: "/field/paperwork", label: msg("My paperwork"), icon: "file", only: ["subcontractor"], keywords: "w-9 w9 insurance certificate liability workers comp upload send" },
     { to: "/schedule", label: msg("Schedule"), icon: "calendar", go: "S", keywords: "calendar visits appointments dispatch route crews tasks" },
     { to: "/chat", label: msg("Team chat"), icon: "chat", feature: "team_chat", go: "T", keywords: "chat channels messages talk team crew announcements" },
+    { to: "/assistant", label: msg("Assistant"), icon: "sparkle", keywords: "ai chat claude chatgpt ask assistant help me", ai: true },
   ],
   [
     { to: "/clients", label: msg("Clients"), icon: "clients", go: "C", keywords: "customers contacts properties addresses client hub portal" },
@@ -193,6 +196,7 @@ export function navVisible(
   if (session.role === "subcontractor") return Boolean(item.only?.includes("subcontractor"));
   if (item.feature && !featureOn(session.company?.settings, item.feature)) return false;
   if (item.countries && !item.countries.includes(businessCountry(session.company))) return false;
+  if (item.ai && isRole(session.role) && aiLimitFor(session.company?.settings?.assistants as { roles?: unknown } | undefined, session.role) === "off") return false;
   if (item.only) return item.only.includes(session.role);
   if (session.role === "owner") return true;
   if (item.roles && !item.roles.includes(session.role)) return false;

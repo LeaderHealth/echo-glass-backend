@@ -25,7 +25,8 @@ export interface ToolContext {
   access: AssistantAccess | null;
   /** Where this Crewtavo is, for links people share (booking forms). */
   origin: string;
-  assistants: { enabled: boolean; read_only: boolean };
+  /** How the company has assistants set up for this person: off, only looking, or (no_money) changing nothing with money and deleting nothing. */
+  assistants: { enabled: boolean; read_only: boolean; no_money?: boolean };
 }
 
 /**
