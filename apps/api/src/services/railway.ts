@@ -15,7 +15,7 @@ import type { Env } from "../env";
 import { railwayLinks } from "../lib/address";
 import { asJson, HttpError } from "../lib/http";
 import type { Db } from "../lib/supabase";
-import { deleteClient, projectAccess, railwayIds, RailwayError, refreshAccess, registerClient, SCOPE, type RailwayAccess, type RailwayClient } from "../integrations/railway";
+import { deleteClient, projectAccess, railwayIds, RailwayError, redeploy, refreshAccess, registerClient, SCOPE, serviceIdByName, serviceVariables, setServiceVariable, type RailwayAccess, type RailwayClient } from "../integrations/railway";
 import { platformOf } from "../lib/address";
 import { loadSecret, saveSecret, type StoredSecret } from "../integrations/tokens";
 
@@ -248,6 +248,32 @@ export async function keepRailwayAlive(env: Env, admin: Db): Promise<{ refreshed
     }
   }
   return { refreshed, lapsed: failed };
+}
+
+/**
+ * Also the daily "railway" task: gives PostgREST (the `rest` service) two worker threads, as the
+ * template does now (GHCRTS=-N2). Without it PostgREST starts one for every CPU the host has: about
+ * 400 MB of memory on Railway's hosts rather than about 45. Instances made before December 2026
+ * don't have it, so this sets it once with the instance's own Railway connection and restarts
+ * `rest`, which takes a few seconds at the task's hour of the night. A GHCRTS already there (the
+ * template's, or the owner's own) is left as it is.
+ */
+export async function twoRestThreads(env: Env, admin: Db): Promise<"set" | "already" | "no rest" | "not connected" | "not on Railway"> {
+  if (!railwayIds(env)) return "not on Railway";
+  const { data: rows, error } = await admin.from("integrations").select("company_id").match({ provider: "railway", status: "connected" });
+  if (error) throw new Error(error.message);
+  for (const { company_id } of rows ?? []) {
+    // Every connection reaches this same project: the first that works will do.
+    const access = await railwayAccess(env, admin, company_id).catch(() => null);
+    if (!access) continue;
+    const rest = await serviceIdByName(env, access, "rest");
+    if (!rest) return "no rest";
+    if ("GHCRTS" in (await serviceVariables(env, access, rest))) return "already";
+    await setServiceVariable(env, access, rest, "GHCRTS", "-N2");
+    await redeploy(env, access, rest);
+    return "set";
+  }
+  return "not connected";
 }
 
 /**

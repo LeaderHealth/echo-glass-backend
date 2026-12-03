@@ -16,7 +16,7 @@ import { runBackups } from "./services/backups";
 import { runAutopayJob } from "./services/autopay";
 import { checkHosting } from "./services/hosting";
 import { purgeTrash, tidyApplicantFiles, tidyExpiredUploads, tidyPlanFiles, tidySubFiles, tidyUnrecordedFiles } from "./services/planFiles";
-import { keepRailwayAlive } from "./services/railway";
+import { keepRailwayAlive, twoRestThreads } from "./services/railway";
 import { checkJobProfits } from "./services/profitAlerts";
 import { checkStorage } from "./services/storageUsage";
 import { emitInactiveClients } from "./services/automatedCampaigns";
@@ -119,8 +119,13 @@ export async function runTask(name: TaskName, env: Env): Promise<Record<string, 
       return snowWatch(env);
     case "address":
       return runAddressTask(env, adminClient(env));
-    case "railway":
-      return keepRailwayAlive(env, adminClient(env));
+    case "railway": {
+      const admin = adminClient(env);
+      const kept = await keepRailwayAlive(env, admin);
+      // Its own line: a Railway that won't answer this doesn't lose what keeping the sign-ins alive did.
+      const rest = await twoRestThreads(env, admin).catch((err) => `failed: ${err instanceof Error ? err.message : String(err)}`);
+      return { ...kept, rest };
+    }
     case "hosting":
       return checkHosting(env, adminClient(env));
     case "plans": {
