@@ -12,8 +12,11 @@ import { isMoneyArea, type AiLimit, type AssistantArea } from "./assistants";
 /**
  * How far it goes on its own. Look only offers it nothing that changes; Ask first puts every change
  * in front of the person to OK; Make changes asks only before deleting or anything with money;
- * chosen areas change there and ask about the rest; Full access asks about nothing else. At every
- * level it asks before what reaches people outside the business (chatAlwaysAsks).
+ * chosen areas change there and ask about the rest; Full access asks only before sending a
+ * campaign (chatAlwaysAsks). Below Full access, what reaches people outside the business waits too.
+ * Whatever the level, the database holds the chat to the guards it holds every AI to: it sends
+ * nothing to an address an AI put on file, and a rule that emails or texts clients is turned on by
+ * a person (20261203100300_ai_chat_guards.sql).
  */
 export type ChatLevel = "read" | "ask" | "changes" | "areas" | "full";
 export const CHAT_LEVELS: readonly ChatLevel[] = ["read", "ask", "changes", "areas", "full"];
@@ -43,13 +46,16 @@ export function runsWithoutAsking(access: ChatAccess, area: AssistantArea, delet
 
 /**
  * Changes that reach someone outside the business, or the public: sending to a client, posting,
- * inviting someone. They wait for an OK at every level, Full access too, so text it read (a client's
- * note, a web form) can't have it send or post on its own. Turning a rule on is the same: from then
- * on the rule acts by itself.
+ * inviting someone, and turning a rule on (from then on it acts by itself). Below Full access they
+ * wait for an OK whatever the level lets it change on its own.
  */
-export const CHAT_ALWAYS_ASKS: readonly string[] = ["send_quote", "send_invoice", "send_reminders", "send_campaign", "request_review", "request_referral", "reply_to_review", "create_social_post", "invite_person"];
-export const chatAlwaysAsks = (tool: string, input: unknown): boolean =>
-  CHAT_ALWAYS_ASKS.includes(tool) || (tool === "save_automation" && (input as { enabled?: unknown } | null)?.enabled === true);
+export const CHAT_REACHES_OUT: readonly string[] = ["send_quote", "send_invoice", "send_reminders", "send_campaign", "request_review", "request_referral", "reply_to_review", "create_social_post", "invite_person"];
+/** What waits for an OK even at Full access: a campaign goes to many clients at once, and can't be taken back. */
+export const FULL_ACCESS_ASKS: readonly string[] = ["send_campaign"];
+export function chatAlwaysAsks(level: ChatLevel, tool: string, input: unknown): boolean {
+  if (level === "full") return FULL_ACCESS_ASKS.includes(tool);
+  return CHAT_REACHES_OUT.includes(tool) || (tool === "save_automation" && (input as { enabled?: unknown } | null)?.enabled === true);
+}
 
 /** How long it thinks before answering. */
 export type ChatThinking = "off" | "standard" | "extended";

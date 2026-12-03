@@ -249,15 +249,16 @@ const SYSTEM = [
   "When a change needs the person's OK, Crewtavo shows it to them in a card with an OK button and waits: make the tool call, and don't ask them to type yes first. Give every change a change_summary. After making changes, say in a sentence or two what changed.",
 ].join("\n");
 
-/** Told with every level that changes things on its own (core chatAlwaysAsks). */
+/** Told with the levels that change things on its own (core chatAlwaysAsks). */
 const ALWAYS_ASKS = " Sending anything to a client, posting publicly, inviting someone and turning an automation on always wait for their OK.";
+const NEVER_TO_AI_ADDRESSES = " Nothing you send goes to an address you or another assistant put on file, and a rule that emails or texts clients is turned on by the person in Crewtavo.";
 
 const LEVEL_NOTE: Record<ChatAccess["level"], string> = {
   read: "Look only: don't change anything. If they want a change, say they can choose Ask first or more in the menu beside the message box.",
   ask: "Ask first: every change you make waits for their OK.",
   changes: "Make changes: changes run straight away, except deleting and anything with money (prices, quotes, invoices, payments, pay, promo codes), which waits for their OK." + ALWAYS_ASKS,
   areas: "Chosen areas: changes there run straight away; anything else waits for their OK." + ALWAYS_ASKS,
-  full: "Full access: your changes run straight away, deleting and money included." + ALWAYS_ASKS,
+  full: "Full access: your changes run straight away, deleting, money and sending included; only sending a campaign waits for their OK." + NEVER_TO_AI_ADDRESSES,
 };
 
 /** The note told with each question: when, who, what they have open, and what it may change. */
@@ -380,7 +381,7 @@ export async function carryOn(turn: Turn): Promise<void> {
         const t = Object.hasOwn(TOOLS, call.name) ? TOOLS[call.name] : undefined;
         if (t?.area && turn.readOnly) results[call.id] = { ok: false, text: COMPANY_LOOK_ONLY };
         else if (t?.area && turn.access.level === "read") results[call.id] = { ok: false, text: LOOK_ONLY };
-        else if (t?.area && (chatAlwaysAsks(call.name, call.input) || !runsWithoutAsking(turn.access, t.area, t.destructive === true))) waiting.push(changeOf(call));
+        else if (t?.area && (chatAlwaysAsks(turn.access.level, call.name, call.input) || !runsWithoutAsking(turn.access, t.area, t.destructive === true))) waiting.push(changeOf(call));
         else results[call.id] = await step(turn, call, t?.area ? autoAccess(turn.access) : APPROVED);
       }
       if (waiting.length) {

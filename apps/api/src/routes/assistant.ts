@@ -14,7 +14,7 @@ import { ownOrigin } from "../lib/address";
 import { requireCompany, requireUser } from "../lib/auth";
 import { dbError, HttpError, readJson, uuid } from "../lib/http";
 import { reportError } from "../lib/monitoring";
-import { adminClient, type Db } from "../lib/supabase";
+import { adminClient, aiChatClient, type Db } from "../lib/supabase";
 import { countAiAsk, NO_AI } from "../services/ai";
 import { holdToBudget } from "../services/aiSpend";
 import { carryOn, chatAccessFor, chatAreasFor, chatModels, chatServices, decide, messageView, questionNote, serviceOf, type MessageRow, type Turn } from "../services/assistantChat";
@@ -106,7 +106,8 @@ function turnFor(c: Context<AppEnv>, p: Prepared, model: ChatModel, history: Mes
     env: c.env,
     admin: p.admin,
     ctx: {
-      db: c.var.db,
+      // Marked as the AI's, so the database holds it to the same guards as an assistant from outside.
+      db: aiChatClient(c.env, c.var.token),
       env: c.env,
       userId: c.var.userId,
       companyId: c.var.companyId,

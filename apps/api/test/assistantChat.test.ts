@@ -172,13 +172,21 @@ describe("the AI chat answering", () => {
     ]);
   });
 
-  it("asks before sending to a client even at Full access, where everything else runs", async () => {
-    state.replies = [{ content: [toolUse("t1", "create_invoice", { job_id: "j1", change_summary: "Invoice Smith" }), toolUse("t2", "send_quote", { quote_id: "q9", change_summary: "Send quote #9 to Smith" })], stop_reason: "tool_use" }];
+  it("sends at Full access without asking, but asks before sending a quote at Make changes", async () => {
+    state.replies = [
+      { content: [toolUse("t1", "create_invoice", { job_id: "j1", change_summary: "Invoice Smith" }), toolUse("t2", "send_quote", { quote_id: "q9", change_summary: "Send quote #9 to Smith" })], stop_reason: "tool_use" },
+      { content: [{ type: "text", text: "Invoiced and sent." }], stop_reason: "end_turn" },
+    ];
     const t = turn("full", []);
     await carryOn(t);
-    expect(state.ran.map((r) => r.tool)).toEqual(["create_invoice"]);
-    expect(t.answer.state).toBe("waiting");
-    expect(t.answer.changes.map((c) => [c.id, c.tool])).toEqual([["t2", "send_quote"]]);
+    expect(state.ran.map((r) => r.tool)).toEqual(["create_invoice", "send_quote"]);
+    expect(t.answer.state).toBe("done");
+
+    state.replies = [{ content: [toolUse("t3", "send_quote", { quote_id: "q9", change_summary: "Send quote #9 to Smith" })], stop_reason: "tool_use" }];
+    const changes = turn("changes", []);
+    await carryOn(changes);
+    expect(changes.answer.state).toBe("waiting");
+    expect(changes.answer.changes.map((c) => c.tool)).toEqual(["send_quote"]);
     // Thinking from an earlier answer that no longer fits is left out rather than the ask refused.
     expect(state.requests[0]!.thinking).toEqual({ type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } });
     expect(state.requests[0]!.betas).toContain("thinking-binding-controls-2026-08-01");

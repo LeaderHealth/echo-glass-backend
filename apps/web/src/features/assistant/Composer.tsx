@@ -17,7 +17,7 @@ export const LEVELS: Record<ChatLevel, { label: string; icon: IconName; about: s
   ask: { label: "Ask first", icon: "shieldCheck", about: "Drafts each change and waits for your OK." },
   changes: { label: "Make changes", icon: "edit", about: "Adds and edits on its own. Asks before deleting, sending or anything with money." },
   areas: { label: "Chosen areas", icon: "checklist", about: "Changes the areas you pick on its own and asks about the rest." },
-  full: { label: "Full access", icon: "bolt", about: "Anything you can do, including deleting, people and money. Still asks before sending or posting." },
+  full: { label: "Full access", icon: "bolt", about: "Anything you can do, including deleting, money and sending. Asks only before a campaign." },
 };
 
 const THINKING: Record<ChatThinking, { label: string; about: string }> = {

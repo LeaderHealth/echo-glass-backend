@@ -14,12 +14,19 @@ export function publishableKey(env: Env): string {
 /** Acts as the signed-in user; Postgres RLS decides what it can see and change. */
 export type Db = SupabaseClient<Database>;
 
-export function userClient(env: Env, accessToken: string): Db {
+export function userClient(env: Env, accessToken: string, headers: Record<string, string> = {}): Db {
   return createClient<Database>(env.SUPABASE_URL, publishableKey(env), {
     auth: AUTH_OPTIONS,
-    global: { headers: { Authorization: `Bearer ${accessToken}` } },
+    global: { headers: { ...headers, Authorization: `Bearer ${accessToken}` } },
   });
 }
+
+/**
+ * Acts as the signed-in user for Crewtavo's own AI chat: the database holds the request to its
+ * guards against what an AI reads, as it does an assistant connected from outside
+ * (private.ai_acting, 20261203100300_ai_chat_guards.sql).
+ */
+export const aiChatClient = (env: Env, accessToken: string): Db => userClient(env, accessToken, { "X-Crewtavo-AI": "chat" });
 
 /**
  * Bypasses RLS. Only for work with no signed-in user (webhooks, cron, signed client links, public

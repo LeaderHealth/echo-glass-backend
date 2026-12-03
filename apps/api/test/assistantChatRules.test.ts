@@ -1,5 +1,5 @@
 import { ASSISTANT_TOOL_LABELS } from "@crewtavo/core";
-import { CHAT_ALWAYS_ASKS, chatAlwaysAsks, runsWithoutAsking } from "@crewtavo/core/assistantChat";
+import { CHAT_REACHES_OUT, chatAlwaysAsks, FULL_ACCESS_ASKS, runsWithoutAsking } from "@crewtavo/core/assistantChat";
 import { describe, expect, it } from "vitest";
 import { TOOLS } from "../src/assistant-tools";
 import { CHANGE_SUMMARY, changeDetails, changeLabel, chatAccessFor, chatModels, chatToolDefs, questionNote } from "../src/services/assistantChat";
@@ -17,13 +17,21 @@ describe("what the AI chat may do without asking", () => {
     expect(runsWithoutAsking({ level: "read", areas: [] }, "clients")).toBe(false);
   });
 
-  it("always asks before what reaches people outside the business, and before turning a rule on", () => {
+  it("below Full access, asks before what reaches people outside the business, and before turning a rule on", () => {
     // Each is a tool that changes something, by the name it has now.
-    for (const name of [...CHAT_ALWAYS_ASKS, "save_automation"]) expect(TOOLS[name]?.area, name).toBeTruthy();
-    expect(chatAlwaysAsks("send_campaign", {})).toBe(true);
-    expect(chatAlwaysAsks("save_campaign", {})).toBe(false);
-    expect(chatAlwaysAsks("save_automation", { name: "Thanks", enabled: true })).toBe(true);
-    expect(chatAlwaysAsks("save_automation", { name: "Thanks" })).toBe(false);
+    for (const name of [...CHAT_REACHES_OUT, ...FULL_ACCESS_ASKS, "save_automation"]) expect(TOOLS[name]?.area, name).toBeTruthy();
+    for (const level of ["ask", "changes", "areas"] as const) {
+      expect(chatAlwaysAsks(level, "send_quote", {}), level).toBe(true);
+      expect(chatAlwaysAsks(level, "save_automation", { name: "Thanks", enabled: true }), level).toBe(true);
+    }
+    expect(chatAlwaysAsks("changes", "save_campaign", {})).toBe(false);
+    expect(chatAlwaysAsks("changes", "save_automation", { name: "Thanks" })).toBe(false);
+  });
+
+  it("at Full access, asks only before sending a campaign", () => {
+    expect(chatAlwaysAsks("full", "send_campaign", {})).toBe(true);
+    for (const tool of ["send_quote", "send_invoice", "create_social_post", "invite_person"]) expect(chatAlwaysAsks("full", tool, {}), tool).toBe(false);
+    expect(chatAlwaysAsks("full", "save_automation", { enabled: true })).toBe(false);
   });
 
   it("never gives more than the person's role, and only looks when the company says so", () => {
