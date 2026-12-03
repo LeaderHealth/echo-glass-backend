@@ -62,7 +62,8 @@ instead of an error.
 > **Cost.** The business pays Railway directly. A new instance at rest uses about 0.36 GB of
 > memory across its five services, roughly $3.60 a month of Railway usage. That fits Railway's
 > free trial (30 days, $5 of credit) for trying Crewtavo out, and Railway's Hobby plan ($5 a month,
-> including $5 of usage) to keep it running. Busy instances use more; check
+> including $5 of usage) to keep it running. A business using it every day comes to about $5 a
+> month of usage. Busy instances use more; check
 > [Railway's pricing](https://railway.com/pricing) for current numbers.
 
 **Your own domain:** setting up takes a few short steps: your owner account, a key file that gets

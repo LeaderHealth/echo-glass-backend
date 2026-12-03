@@ -38,7 +38,10 @@ Crewtavo** page that says what to do, instead of an error.
 memory across the five services (Postgres 136 MB, Storage 124 MB, crewtavo 47 MB, rest 37 MB,
 auth 12 MB), roughly $3.60 a month at Railway's $10 per GB-month. Railway's free trial (30 days, $5
 of credit) is enough to try Crewtavo; to keep running, an instance needs Railway's Hobby plan ($5 a
-month, including $5 of usage). Use grows with data and traffic; check
+month, including $5 of usage). Use grows with data and traffic: businesses using Crewtavo every day
+come to about $5 a month. Before 0.5.72, `rest` could take about 400 MB by itself (PostgREST
+started a worker for every CPU of the Railway host, about $8 a month in all); `GHCRTS=-N2` keeps it
+to two, and an earlier instance gets that setting the night after it updates (deploy/README.md). Check
 [Railway's pricing](https://railway.com/pricing), or **Settings → Hosting** in the instance.
 
 **Connect Railway (required):** right after setting up the business, the owner is asked to **Log in

@@ -48,13 +48,25 @@ async function start(hooked: boolean) {
   return (server.address() as AddressInfo).port;
 }
 
+/**
+ * Every connection a request has gone out on. Node's req.reusedSocket says false for a request that
+ * waited in the agent's queue for the connection before it to come free, though it then goes out on
+ * that same connection: on a slow machine, the request after a 3 MB upload can.
+ */
+const used = new WeakSet<object>();
+
 function send(agent: http.Agent, port: number, method: string, path: string, body?: string) {
   return new Promise<{ status?: number; connection?: string; reused: boolean; error?: string }>((resolve) => {
+    let reused = false;
     const req = http.request({ host: "127.0.0.1", port, method, path, agent, headers: body ? { "content-length": Buffer.byteLength(body) } : {} }, (res) => {
       res.resume();
-      res.on("end", () => resolve({ status: res.statusCode, connection: res.headers.connection, reused: req.reusedSocket }));
+      res.on("end", () => resolve({ status: res.statusCode, connection: res.headers.connection, reused }));
     });
-    req.on("error", (e: NodeJS.ErrnoException) => resolve({ error: e.code, reused: req.reusedSocket }));
+    req.on("socket", (socket) => {
+      reused = used.has(socket);
+      used.add(socket);
+    });
+    req.on("error", (e: NodeJS.ErrnoException) => resolve({ error: e.code, reused }));
     if (body) req.write(body);
     req.end();
   });
