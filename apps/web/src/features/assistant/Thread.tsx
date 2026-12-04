@@ -88,9 +88,10 @@ function Answer({ answer, tries, last, busy, models, actions }: { answer: ChatMe
     <div className={styles.answer} aria-busy={working || undefined}>
       <span className={styles.who}><BrandMark size={19} /></span>
       <div className={styles.say}>
+        <Thought answer={answer} working={working} />
         <Steps answer={answer} working={working} />
         {html && <div className={`prose ${styles.prose}`} onClick={onLink} dangerouslySetInnerHTML={{ __html: html }} />}
-        {working && !answer.text && <Working label={answer.steps.length ? "Working" : "Thinking"} />}
+        {working && !answer.text && !(answer.thought?.text && !answer.steps.length) && <Working label={answer.steps.length ? "Working" : "Thinking"} />}
         {settled.length > 0 && (
           <ul className={styles.settled}>
             {settled.map((change) => (
@@ -129,6 +130,31 @@ function Answer({ answer, tries, last, busy, models, actions }: { answer: ChatMe
         )}
       </div>
     </div>
+  );
+}
+
+/** "Thought for 12s": 0.4s is "a moment", a minute and more "1m 5s". */
+export function thoughtFor(ms: number): string {
+  const s = Math.round(ms / 1000);
+  if (s < 1) return "Thought for a moment";
+  return s < 60 ? `Thought for ${s}s` : `Thought for ${Math.floor(s / 60)}m${s % 60 ? ` ${s % 60}s` : ""}`;
+}
+
+/** What it thought before answering (the service's summary of it), folded to one line as ChatGPT does. */
+function Thought({ answer, working }: { answer: ChatMessage; working: boolean }) {
+  const [open, setOpen] = useState(false);
+  const thought = answer.thought;
+  const html = useMemo(() => (open && thought?.text ? sanitizeHtml(markdownToGuide(thought.text, { chat: true }).html) : ""), [open, thought?.text]);
+  if (!thought?.text && !thought?.ms) return null;
+  const thinking = working && !answer.text && !answer.steps.length;
+  return (
+    <>
+      <button type="button" className={styles.did} aria-expanded={open} onClick={() => setOpen(!open)} disabled={!thought.text} data-working={thinking || undefined}>
+        <span>{thinking ? "Thinking…" : thoughtFor(thought.ms)}</span>
+        {thought.text && <Icon name="chevronRight" size={14} className={styles.chevron} />}
+      </button>
+      {open && <div className={`prose ${styles.prose} ${styles.thought}`} dangerouslySetInnerHTML={{ __html: html }} />}
+    </>
   );
 }
 

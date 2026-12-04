@@ -10,10 +10,27 @@
 .iconButton { display: grid; place-items: center; flex: none; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--text-3); text-decoration: none; cursor: pointer; }
 .iconButton:hover:not(:disabled) { background: var(--fill-2); color: var(--ink); }
 .iconButton:disabled { opacity: 0.4; cursor: default; }
-.iconButton.historyButton { display: none; }
+.iconButton.historyButton, .iconButton.historyOpen { display: none; }
+/*
+ * Earlier chats put away (desktop), the way the app's sidebar closes (base.css): only its edge moves,
+ * the words fading out fast as it slides shut and back in behind it as it opens. A button in the top
+ * bar brings them back.
+ */
+@media (min-width: 901px) {
+  .layout { transition: grid-template-columns var(--dur-enter) var(--ease-enter); }
+  .layout[data-shut] { grid-template-columns: 0px minmax(0, 1fr); transition: grid-template-columns 260ms var(--ease-exit) 60ms; }
+  .history { overflow: hidden; transition: visibility 0s; }
+  .history > * { min-width: 238px; transition: opacity 220ms var(--ease-out) 120ms; }
+  .layout[data-shut] .history { visibility: hidden; padding-inline: 0; border-right-color: transparent; transition: visibility 0s 320ms, padding 260ms var(--ease-exit) 60ms; }
+  .layout[data-shut] .history > * { opacity: 0; transition: opacity 80ms linear; }
+  .layout[data-shut] .iconButton.historyOpen { display: grid; }
+}
+@media (min-width: 901px) and (prefers-reduced-motion: reduce) {
+  .layout, .history, .history > * { transition: none !important; }
+}
 
-/* Earlier chats. */
-.history { display: flex; flex-direction: column; min-height: 0; padding: 12px 10px; background: var(--ground); border-right: 1px solid var(--ground-border); }
+/* Earlier chats: on the page's own color, set off only by a hairline (ChatGPT). */
+.history { display: flex; flex-direction: column; min-height: 0; padding: 12px 10px; background: var(--page); border-right: 1px solid var(--row-divider); }
 .historyTop { display: flex; align-items: center; gap: 4px; height: 36px; margin-bottom: 6px; padding: 0 2px 0 8px; }
 .historyTop h2 { flex: 1; margin: 0; font-size: var(--fs-15, 15px); font-weight: 700; letter-spacing: -0.01em; }
 .historySearch { display: flex; align-items: center; gap: 8px; height: 32px; margin: 0 2px 6px; padding: 0 6px 0 10px; border-radius: 8px; background: var(--fill-3); color: var(--text-3); }
@@ -24,7 +41,7 @@
 .historyItem { position: relative; }
 .historyRow { box-sizing: border-box; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 30px 0 10px; border-radius: 7px; font-size: var(--fs-13); font-weight: 500; color: var(--text-2); text-decoration: none; white-space: nowrap; }
 .historyRow span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.historyRow:hover, .historyItem[data-current] .historyRow { background: var(--ground-hover); color: var(--ink); }
+.historyRow:hover, .historyItem[data-current] .historyRow { background: var(--fill-2); color: var(--ink); }
 .historyItem[data-current] .historyRow { font-weight: 600; }
 .historyMore { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-3); opacity: 0; cursor: pointer; }
 .historyMore:hover { background: var(--fill-3); color: var(--ink); }
@@ -32,7 +49,7 @@
 @media (hover: none) { .historyMore { opacity: 1; } }
 .historyRename { box-sizing: border-box; width: 100%; height: 32px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--page); font: inherit; font-size: var(--fs-13); color: var(--ink); }
 .historyNone { padding: 8px 10px; font-size: var(--fs-13); color: var(--text-3); }
-.historyFoot { flex: none; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--ground-border); }
+.historyFoot { flex: none; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--row-divider); }
 .historyFoot .historyRow { padding-right: 10px; }
 .historyFoot .historyRow svg { color: var(--quiet); }
 .historyScrim { display: none; }
@@ -77,6 +94,13 @@
 .did:hover { background: var(--fill-2); color: var(--ink); }
 .chevron { flex: none; transition: transform var(--dur-fast) var(--ease-out); }
 .did[aria-expanded="true"] .chevron { transform: rotate(90deg); }
+.did:disabled { cursor: default; }
+.did:disabled:hover { background: none; color: var(--text-3); }
+.did[data-working] span { animation: pulse 1.4s ease-in-out infinite; }
+/* What it thought, opened: quieter than the answer, set in by a hairline (ChatGPT, Open WebUI). */
+.prose.thought { margin: 0 0 14px; padding: 2px 0 2px 14px; border-left: 2px solid var(--divider); font-size: var(--fs-14); line-height: 1.55; color: var(--text-3); }
+.prose.thought strong, .prose.thought b { color: var(--text-2); }
+@media (prefers-reduced-motion: reduce) { .did[data-working] span { animation: none; } }
 .steps { display: grid; gap: 7px; margin: 0 0 14px; padding: 2px 0 4px; list-style: none; font-size: var(--fs-13); color: var(--text-3); }
 .steps li { display: flex; align-items: center; gap: 9px; }
 .steps svg { flex: none; color: var(--green); }
@@ -193,6 +217,7 @@
   .layout[data-history] .history { transform: none; box-shadow: var(--shadow-lg, 0 10px 40px rgb(0 0 0 / 0.25)); }
   .layout[data-history] .historyScrim { position: fixed; inset: 0; z-index: 39; display: block; padding: 0; border: 0; background: var(--scrim); }
   .iconButton.historyButton { display: grid; }
+  .iconButton.historyClose { display: none; }
   .historyRow { height: 40px; font-size: var(--fs-15, 15px); }
   .historyMore { top: 8px; }
   .top { padding: 0 8px; }
@@ -202,7 +227,11 @@
   .composer textarea { font-size: 16px; }
   .question .bubble { max-width: 84%; }
   .answer { grid-template-columns: 22px minmax(0, 1fr); column-gap: 10px; margin-bottom: 20px; }
-  .hello { justify-content: flex-start; padding: 32px 16px 24px; }
+  /* The box in the middle of the screen, the greeting over it and things to try under it; it slides down to the bottom with the first question (Conversation). */
+  .hello { display: grid; grid-template-rows: minmax(min-content, 1fr) auto minmax(min-content, 1fr); justify-items: center; padding: 16px 16px 12px; }
+  .helloHead { align-self: end; }
+  .starters { align-self: start; }
+  .hello .fine { display: none; }
   .helloTitle { font-size: 28px; }
   .lede { margin-bottom: 20px; }
   .starterArea { display: none; }

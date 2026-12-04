@@ -21,7 +21,7 @@ export const LEVELS: Record<ChatLevel, { label: string; icon: IconName; about: s
 };
 
 const THINKING: Record<ChatThinking, { label: string; about: string }> = {
-  off: { label: "Off", about: "Answers right away" },
+  off: { label: "Quick", about: "Answers fast, with little thinking" },
   standard: { label: "Standard", about: "Thinks before it plans changes" },
   extended: { label: "Extended", about: "Takes longer; for quotes, reports and setup" },
 };

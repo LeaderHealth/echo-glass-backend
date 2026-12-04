@@ -118,6 +118,8 @@ const ICONS = {
   chevronUp: "caret-up",
   /** The sidebar's open and close button (AppShell): two thin carets, turned to point the way it goes. */
   chevronsLeft: "caret-double-left",
+  /** Showing or hiding the Assistant's earlier chats (ChatGPT's panel button). */
+  sidebar: "sidebar-simple",
   more: "dots-three",
   grip: "dots-six-vertical",
   filter: "funnel-simple",

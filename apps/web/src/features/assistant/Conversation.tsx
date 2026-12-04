@@ -53,7 +53,10 @@ export function Conversation({
   /** Resolves false when it was turned away before an answer started, so the composer gives the words back. */
   const send = async (text: string) => {
     if (!model || busy) return false;
-    if (!chatId) setAsking(text);
+    if (!chatId) {
+      slideFrom.current = box.current?.getBoundingClientRect().top ?? null;
+      setAsking(text);
+    }
     let turnedAway = false;
     await ask(queryClient, company.id, "/assistant/ask", { chat_id: chatId ?? undefined, text, context: context ?? null, ...settings() }, {
       chatId,
@@ -85,28 +88,43 @@ export function Conversation({
     const el = scroller.current;
     if (el && stuck.current) el.scrollTop = el.scrollHeight;
   }, [messages, asking]);
+  // The first question: the box glides from the greeting down to its place under the thread.
+  const box = useRef<HTMLDivElement>(null);
+  const slideFrom = useRef<number | null>(null);
+  const greeting = !chatId && asking === null;
+  useLayoutEffect(() => {
+    const from = slideFrom.current;
+    slideFrom.current = null;
+    const el = box.current;
+    if (greeting || from === null || !el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const by = from - el.getBoundingClientRect().top;
+    if (Math.abs(by) > 4) el.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: 380, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+    scroller.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, delay: 120, easing: "ease-out", fill: "backwards" });
+  }, [greeting]);
   const onScroll = () => {
     const el = scroller.current!;
     stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
   };
 
   const composer = (
-    <Composer
-      options={options}
-      prefs={prefs}
-      setPrefs={setPrefs}
-      model={model}
-      busy={busy}
-      onSend={send}
-      draft={givenBack}
-      context={context}
-      onDropContext={onDropContext}
-      placeholder={chatId ? "Reply to Crewtavo" : "Ask Crewtavo"}
-      autoFocus={variant === "page" && window.matchMedia("(pointer: fine)").matches}
-    />
+    <div ref={box}>
+      <Composer
+        options={options}
+        prefs={prefs}
+        setPrefs={setPrefs}
+        model={model}
+        busy={busy}
+        onSend={send}
+        draft={givenBack}
+        context={context}
+        onDropContext={onDropContext}
+        placeholder={chatId ? "Reply to Crewtavo" : "Ask Crewtavo"}
+        autoFocus={variant === "page" && window.matchMedia("(pointer: fine)").matches}
+      />
+    </div>
   );
 
-  if (!chatId && asking === null) return <>{hello(composer, send)}</>;
+  if (greeting) return <>{hello(composer, send)}</>;
   return (
     <div className={styles.conversationBody} data-variant={variant}>
       <div className={styles.scroller} ref={scroller} onScroll={onScroll}>

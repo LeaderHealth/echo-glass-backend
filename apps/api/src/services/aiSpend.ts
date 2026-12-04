@@ -43,6 +43,7 @@ export interface OpenAiUsage {
   input_tokens?: number;
   output_tokens?: number;
   input_tokens_details?: { cached_tokens?: number } | null;
+  output_tokens_details?: { reasoning_tokens?: number } | null;
 }
 
 /** The tokens in an OpenAI response's usage, whose input_tokens count the cached ones too. */

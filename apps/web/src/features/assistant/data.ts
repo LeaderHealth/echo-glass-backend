@@ -82,7 +82,7 @@ export function useMessages(chatId: string | null) {
       unwrap(
         await supabase()
           .from("assistant_messages")
-          .select("id, role, reply_to, current, text, context, steps, changes, state, model, created_at")
+          .select("id, role, reply_to, current, text, context, steps, changes, thought, state, model, created_at")
           .eq("chat_id", chatId!)
           .order("created_at")
           .order("id"),
@@ -227,6 +227,9 @@ export async function ask(
           return;
         case "step":
           patchAnswer((a) => ({ ...a, steps: [...a.steps, event.step] }));
+          return;
+        case "thinking":
+          patchAnswer((a) => ({ ...a, thought: { text: (a.thought?.text ?? "") + event.text, ms: (a.thought?.ms ?? 0) + event.ms } }));
           return;
         case "done":
           patchAnswer(() => event.answer);

@@ -107,6 +107,12 @@ export interface ChatChange {
   note?: string;
 }
 
+/** What it thought before answering, folded under "Thought for 12s": the service's summary of it, and how long. */
+export interface ChatThought {
+  text: string;
+  ms: number;
+}
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
@@ -116,6 +122,7 @@ export interface ChatMessage {
   context: ChatContext | null;
   steps: ChatStep[];
   changes: ChatChange[];
+  thought: ChatThought | null;
   state: "working" | "waiting" | "done" | "failed";
   model: string | null;
   created_at: string;
@@ -125,6 +132,8 @@ export interface ChatMessage {
 export type ChatEvent =
   | { type: "start"; chat: { id: string; title: string }; question: ChatMessage | null; answer: ChatMessage }
   | { type: "text"; text: string }
+  /** More of what it's thinking (text), or how much longer it thought (ms), as it goes. */
+  | { type: "thinking"; text: string; ms: number }
   | { type: "step"; step: ChatStep }
   | { type: "done"; answer: ChatMessage }
   | { type: "error"; message: string };

@@ -34,6 +34,7 @@ import { timeAgo } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { assistantKeys } from "../assistant/data";
 import { useDriveSwitch } from "../drive/useDriveSwitch";
 import { useMarketingSwitch } from "../marketing/useMarketingSwitch";
 import { CalendarFeedCard } from "../settings/CalendarFeedCard";
@@ -154,6 +155,8 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
     // Find paving on the measuring map, its Twilio account or Quo number texting (lib/session.tsx), and the
     // website's editor puts Website in the menu.
     if (app.id === "anthropic" || app.id === "chatgpt" || app.id === "fal" || app.id === "twilio" || app.id === "quo" || app.auth === "site") session.refresh();
+    // The chat's model menu lists the models of the keys there are now.
+    if (app.id === "anthropic" || app.id === "chatgpt") queryClient.invalidateQueries({ queryKey: assistantKeys.options(session.company.id) });
   };
   const connect = useMutation({
     mutationFn: () => api.post<{ authorization_url: string }>(`/apps/${app.id}/connect`),

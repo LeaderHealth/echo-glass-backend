@@ -28,7 +28,13 @@ vi.mock("@anthropic-ai/sdk", async (original) => {
                     { type: "content_block_start", index, content_block: { type: "text", text: "" } },
                     { type: "content_block_delta", index, delta: { type: "text_delta", text: block.text } },
                   ]
-                : [{ type: "content_block_start", index, content_block: block }],
+                : block.type === "thinking"
+                  ? [
+                      { type: "content_block_start", index, content_block: { type: "thinking", thinking: "", signature: "" } },
+                      { type: "content_block_delta", index, delta: { type: "thinking_delta", thinking: block.thinking } },
+                      { type: "content_block_stop", index },
+                    ]
+                  : [{ type: "content_block_start", index, content_block: block }],
             );
             return {
               async *[Symbol.asyncIterator]() {
@@ -76,6 +82,7 @@ const row = (fields: Partial<Row>): Row => ({
   note: null,
   steps: [],
   changes: [],
+  thought: null,
   state: "working",
   model: "claude-sonnet-5-5",
   transcript: [],
@@ -111,6 +118,23 @@ beforeEach(() => {
 });
 
 describe("the AI chat answering", () => {
+  it("keeps what it thought, summed up, and for how long, to show folded", async () => {
+    state.replies = [
+      { content: [{ type: "thinking", thinking: "Smith is the roof job." }, toolUse("t1", "list_jobs", {})], stop_reason: "tool_use" },
+      { content: [{ type: "thinking", thinking: "Found it." }, { type: "text", text: "Smith's job is the roof." }], stop_reason: "end_turn" },
+    ];
+    const events: ChatEvent[] = [];
+    const t = turn("ask", events);
+    await carryOn(t);
+    expect(state.requests[0]!.thinking).toMatchObject({ type: "adaptive", display: "summarized" });
+    expect(t.answer.thought?.text).toBe("Smith is the roof job.\n\nFound it.");
+    expect(t.answer.thought?.ms).toBeGreaterThanOrEqual(0);
+    expect(events.flatMap((e) => (e.type === "thinking" && e.text ? [e.text] : []))).toEqual(["Smith is the roof job.", "\n\nFound it."]);
+    expect(state.saved.at(-1)!.thought).toEqual(t.answer.thought);
+    const done = events.at(-1) as Extract<ChatEvent, { type: "done" }>;
+    expect(done.answer.thought).toEqual(t.answer.thought);
+  });
+
   it("looks things up straight away, waits for an OK on a change, then carries on from it", async () => {
     state.replies = [
       { content: [toolUse("t1", "list_jobs", {})], stop_reason: "tool_use" },
@@ -188,7 +212,7 @@ describe("the AI chat answering", () => {
     expect(changes.answer.state).toBe("waiting");
     expect(changes.answer.changes.map((c) => c.tool)).toEqual(["send_quote"]);
     // Thinking from an earlier answer that no longer fits is left out rather than the ask refused.
-    expect(state.requests[0]!.thinking).toEqual({ type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } });
+    expect(state.requests[0]!.thinking).toEqual({ type: "adaptive", display: "summarized", block_binding: { prefix_mismatch_behavior: "drop_block" } });
     expect(state.requests[0]!.betas).toContain("thinking-binding-controls-2026-08-01");
   });
 

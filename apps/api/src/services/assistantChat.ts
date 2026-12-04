@@ -27,6 +27,7 @@ import {
   type ChatMessage,
   type ChatModel,
   type ChatStep,
+  type ChatThought,
   type ChatThinking,
 } from "@crewtavo/core/assistantChat";
 import { z } from "zod";
@@ -247,6 +248,10 @@ const SYSTEM = [
   "You're the assistant inside Crewtavo itself: the person is signed in and talking with you on its Assistant page, or in its panel beside a record they have open. A note with each of their messages says who they are, the time, what they have open, and what you may change.",
   "Answer in short, plain sentences, as a capable office manager would. Use Markdown: a short list or a table for several records, bold for the name or number that matters. Link to a record you mention with a Markdown link to its page: /jobs/<id>, /clients/<id>, /quotes/<id>, /invoices/<id>, /requests/<id>.",
   "When a change needs the person's OK, Crewtavo shows it to them in a card with an OK button and waits: make the tool call, and don't ask them to type yes first. Give every change a change_summary. After making changes, say in a sentence or two what changed.",
+  "",
+  "About you, for when they ask what you are or what you can do: you're Crewtavo's assistant, with no other name, and you act as the person you're talking with. You see and change only what their role in Crewtavo allows. You look things up across the business, make changes with your tools, draft quotes, reports and setup, and read the company's own guides (search_sops) and Crewtavo's help (read_crewtavo_docs). You can't browse the web, and anything that reaches a client goes through what Crewtavo itself sends.",
+  "Which of your changes wait for their OK is the permission they pick in the menu beside the message box: Look only, Ask first (where everyone starts), Make changes, Chosen areas or Full access. An owner or admin sets the most each role may pick, and can give each person a monthly AI budget, under Settings → AI assistants. Each answer is paid for on the company's Claude or OpenAI key; once someone's budget is spent, you can't answer them until next month or until it's raised.",
+  "For how a Crewtavo screen, setting or feature works, read Crewtavo's help with read_crewtavo_docs rather than guessing, and link the page you used.",
 ].join("\n");
 
 /** Told with the levels that change things on its own (core chatAlwaysAsks). */
@@ -293,6 +298,7 @@ export interface MessageRow {
   note: string | null;
   steps: ChatStep[];
   changes: ChatChange[];
+  thought: ChatThought | null;
   state: ChatMessage["state"];
   model: string | null;
   transcript: unknown[];
@@ -342,6 +348,7 @@ export function messageView(row: MessageRow): ChatMessage {
     context: row.context,
     steps: row.steps,
     changes: row.changes,
+    thought: row.thought ?? null,
     state: row.state,
     model: row.model,
     created_at: row.created_at,
@@ -350,9 +357,10 @@ export function messageView(row: MessageRow): ChatMessage {
 
 async function save(turn: Turn, fields: Partial<MessageRow> = {}) {
   Object.assign(turn.answer, fields);
-  const { text, steps, changes, state, transcript, pending, model } = turn.answer;
+  const { text, steps, changes, thought, state, transcript, pending, model } = turn.answer;
   // assistant_messages.text holds 100,000 characters: a longer answer is saved cut short rather than not at all.
-  const { error } = await turn.admin.from("assistant_messages").update({ text: text.slice(0, 100_000), steps, changes, state, transcript, pending, model } as never).eq("id", turn.answer.id);
+  const kept = thought && { ms: thought.ms, text: thought.text.slice(0, 50_000) };
+  const { error } = await turn.admin.from("assistant_messages").update({ text: text.slice(0, 100_000), steps, changes, thought: kept, state, transcript, pending, model } as never).eq("id", turn.answer.id);
   if (error) throw new Error(error.message);
 }
 
@@ -362,11 +370,21 @@ export async function carryOn(turn: Turn): Promise<void> {
   const base = conversation(service, turn.history);
   try {
     for (let round = 0; round < MOST_ROUNDS; round++) {
-      const out = await service.step(turn, [...base, ...turn.answer.transcript], (text, block) => {
-        const piece = block && turn.answer.text.trim() ? `\n\n${text}` : text;
-        turn.answer.text += piece;
-        if (piece) turn.emit({ type: "text", text: piece });
-      });
+      const out = await service.step(
+        turn,
+        [...base, ...turn.answer.transcript],
+        (text, block) => {
+          const piece = block && turn.answer.text.trim() ? `\n\n${text}` : text;
+          turn.answer.text += piece;
+          if (piece) turn.emit({ type: "text", text: piece });
+        },
+        (text, block, ms) => {
+          const was = turn.answer.thought ?? { text: "", ms: 0 };
+          const piece = block && was.text.trim() ? `\n\n${text}` : text;
+          turn.answer.thought = { text: was.text + piece, ms: was.ms + ms };
+          if (piece || ms) turn.emit({ type: "thinking", text: piece, ms });
+        },
+      );
       turn.answer.transcript.push(...out.entries);
       if (out.stop === "refused") return await fail(turn, DECLINED);
       if (!out.calls.length) {
@@ -488,7 +506,8 @@ interface StepResult {
 }
 
 interface Provider {
-  step(turn: Turn, messages: unknown[], write: (text: string, newBlock: boolean) => void): Promise<StepResult>;
+  /** `think` takes what it thought (a new block of it, or more of the last) and how many more milliseconds it thought for. */
+  step(turn: Turn, messages: unknown[], write: (text: string, newBlock: boolean) => void, think: (text: string, newBlock: boolean, ms: number) => void): Promise<StepResult>;
   results(results: Array<{ id: string } & ToolRun>): unknown[];
   user(text: string): unknown;
   note(text: string): unknown;
@@ -522,7 +541,7 @@ const EFFORT: Record<ChatThinking, "low" | "medium" | "high"> = { off: "low", st
 let claudeTools: Anthropic.Beta.BetaTool[] | null = null;
 
 const CLAUDE: Provider = {
-  async step(turn, messages, write) {
+  async step(turn, messages, write, think) {
     const client = new Anthropic({ apiKey: turn.services.claude!.apiKey, baseURL: claudeApi(turn.env), maxRetries: 2 });
     claudeTools ??= chatToolDefs().map((d) => ({ name: d.name, description: d.description, input_schema: d.schema as Anthropic.Beta.BetaTool.InputSchema }));
     const stream = client.beta.messages.stream({
@@ -535,8 +554,8 @@ const CLAUDE: Provider = {
       // A saved chat goes back with the thinking of its earlier answers, which Claude ties to the
       // instructions, tools and messages it was written under. A release that rewords a tool, or an
       // answer that was asked again, changes those: that thinking is then left out rather than the
-      // whole ask refused.
-      thinking: { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } } as Anthropic.Beta.BetaThinkingConfigParam,
+      // whole ask refused. Its thinking comes summarized, for the page to show folded.
+      thinking: { type: "adaptive", display: "summarized", block_binding: { prefix_mismatch_behavior: "drop_block" } } as Anthropic.Beta.BetaThinkingConfigParam,
       // The tools, the instructions and the conversation so far are read from the cache on the next ask.
       cache_control: { type: "ephemeral" },
       // If a request is declined, the API retries it on Anthropic's recommended fallback model.
@@ -544,11 +563,20 @@ const CLAUDE: Provider = {
       fallbacks: "default",
     });
     let fresh = false;
+    // The thinking block under way: when it began, and whether any of it has been told yet.
+    let thinking: { at: number; told: boolean } | null = null;
     for await (const event of stream) {
       if (event.type === "content_block_start" && event.content_block.type === "text") fresh = true;
+      else if (event.type === "content_block_start" && event.content_block.type === "thinking") thinking = { at: Date.now(), told: false };
       else if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
         write(event.delta.text, fresh);
         fresh = false;
+      } else if (event.type === "content_block_delta" && event.delta.type === "thinking_delta" && thinking) {
+        think(event.delta.thinking, !thinking.told, 0);
+        thinking.told = true;
+      } else if (event.type === "content_block_stop" && thinking) {
+        think("", false, Date.now() - thinking.at);
+        thinking = null;
       }
     }
     const message = await stream.finalMessage();
@@ -577,13 +605,15 @@ interface OpenAiItem {
   name?: string;
   arguments?: string;
   content?: Array<{ type?: string; text?: string }>;
+  /** A reasoning item's summary. */
+  summary?: Array<{ type?: string; text?: string }>;
 }
 
 const OPENAI: Provider = {
-  async step(turn, input, write) {
+  async step(turn, input, write, think) {
     const { apiKey, settings } = turn.services.chatgpt!;
     openaiTools ??= chatToolDefs().map((d) => ({ type: "function", name: d.name, description: d.description, parameters: d.schema, strict: false }));
-    const body = (effort: string | null) => ({
+    const body = (effort: string | null, summary = true) => ({
       model: turn.model.id,
       instructions: SYSTEM,
       input,
@@ -591,18 +621,34 @@ const OPENAI: Provider = {
       store: false,
       max_output_tokens: 32_000,
       // A reasoning model's reasoning goes back with the conversation, sealed, since OpenAI keeps none of it.
-      ...(effort ? { reasoning: { effort }, include: ["reasoning.encrypted_content"] } : {}),
+      // Its reasoning summed up too, for the page to show folded.
+      ...(effort ? { reasoning: { effort, ...(summary ? { summary: "auto" } : {}) }, include: ["reasoning.encrypted_content"] } : {}),
     });
     const effort = settings.no_effort?.includes(turn.model.id) ? null : EFFORT[turn.thinking];
+    const unsupported = (error: unknown, param: RegExp) => error instanceof OpenAiProblem && error.kind === "unsupported" && param.test(error.param ?? "");
+    const began = Date.now();
     let answer: unknown;
     try {
       answer = await respondWithKey(turn.env, apiKey, body(effort), 180_000);
     } catch (error) {
+      // No summary for this model or organization (OpenAI asks some to verify first): ask again without one.
+      if (effort && unsupported(error, /^reasoning\.summary/)) answer = await respondWithKey(turn.env, apiKey, body(effort, false), 180_000).catch((again: unknown) => {
+        if (!unsupported(again, /^(reasoning|include)/)) throw again;
+        return respondWithKey(turn.env, apiKey, body(null), 180_000);
+      });
       // A model that doesn't reason turns the reasoning fields down: ask it again without them.
-      if (!(error instanceof OpenAiProblem && error.kind === "unsupported" && effort && /^(reasoning|include)/.test(error.param ?? ""))) throw error;
-      answer = await respondWithKey(turn.env, apiKey, body(null), 180_000);
+      else if (effort && unsupported(error, /^(reasoning|include)/)) answer = await respondWithKey(turn.env, apiKey, body(null), 180_000);
+      else throw error;
     }
     const response = answer as { status?: string; model?: string; usage?: OpenAiUsage; incomplete_details?: { reason?: string } | null; output?: OpenAiItem[] } | null;
+    // Not streamed, so how long it thought is the wait, in the share of what it wrote that was reasoning.
+    const reasoned = response?.usage?.output_tokens_details?.reasoning_tokens ?? 0;
+    const wrote = response?.usage?.output_tokens ?? 0;
+    const summaries = (response?.output ?? []).filter((item) => item.type === "reasoning").map((item) => (item.summary ?? []).map((s) => s.text ?? "").filter(Boolean).join("\n\n")).filter(Boolean);
+    if (reasoned > 0 && wrote > 0) {
+      summaries.forEach((text) => think(text, true, 0));
+      think("", false, Math.round(((Date.now() - began) * Math.min(reasoned, wrote)) / wrote));
+    }
     await recordAiUse(turn.admin, turn.ctx, response?.model ?? turn.model.id, openAiTokens(response?.usage));
     if (response?.status === "failed") throw new OpenAiProblem("error", 200);
     const output = response?.output ?? [];
