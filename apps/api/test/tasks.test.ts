@@ -631,11 +631,17 @@ describe("clients who haven't had a visit in a while", () => {
 });
 
 describe("the nightly tidy-up", () => {
-  it("also removes guide covers and quote and visit photos nobody recorded", async () => {
-    const calls = serve((call) => (call.path === "companies" ? [] : call.path === "rpc/unrecorded_files" ? [{ company_id: "co-1", paths: ["co-1/kb/stray.jpg"] }] : []));
-    expect(await runTask("plans", env)).toEqual({ unrecorded: 0, subs: { unrecorded: 0 }, applicants: { unrecorded: 0 }, photos: { unrecorded: 1, kept: 0 }, social: 0, showcases: 0, meta: { checked: 0, signin: 0, expiring: 0 } });
+  it("also removes guide covers and quote and visit photos nobody recorded, and what was attached in the AI chat and never sent", async () => {
+    const calls = serve((call) =>
+      call.path === "companies" ? []
+      : call.path === "rpc/unrecorded_files" ? [{ company_id: "co-1", paths: ["co-1/kb/stray.jpg"] }]
+      // The second is another company's folder and the third isn't a chat file: neither is touched, whatever the database handed over.
+      : call.path === "rpc/unused_ai_chat_files" ? [{ company_id: "co-1", paths: ["co-1/ai-chat/u1/unsent.jpg", "co-2/ai-chat/u9/theirs.jpg", "co-1/photos/kept.jpg"] }]
+      : [],
+    );
+    expect(await runTask("plans", env)).toEqual({ unrecorded: 0, subs: { unrecorded: 0 }, applicants: { unrecorded: 0 }, photos: { unrecorded: 1, kept: 0 }, ai_chat: { unused: 1, kept: 0 }, social: 0, showcases: 0, meta: { checked: 0, signin: 0, expiring: 0 } });
     expect(calls.find((c) => c.path === "rpc/unrecorded_files")?.body).toEqual({ p_limit: 1000 });
-    expect(calls.filter((c) => c.method === "DELETE").map((c) => c.body)).toEqual([{ prefixes: ["co-1/kb/stray.jpg"] }]);
+    expect(calls.filter((c) => c.method === "DELETE").map((c) => c.body)).toEqual([{ prefixes: ["co-1/kb/stray.jpg"] }, { prefixes: ["co-1/ai-chat/u1/unsent.jpg"] }]);
   });
 });
 

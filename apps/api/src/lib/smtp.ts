@@ -72,7 +72,7 @@ const TIMEOUTS: SmtpTimeouts = {
 export type SmtpReach = "public" | "any" | { privateHosts: readonly string[] };
 
 /** A mail server's name or address as typed or listed, so the two compare: lowercase, no final dot or IPv6 brackets. */
-const hostKey = (host: string) => host.trim().toLowerCase().replace(/^\[(.*)\]$/, "$1").replace(/\.$/, "");
+export const hostKey = (host: string) => host.trim().toLowerCase().replace(/^\[(.*)\]$/, "$1").replace(/\.$/, "");
 
 /**
  * Where this server's mailboxes may connect. CREWTAVO_SMTP_PRIVATE_HOSTS names the mail servers on a

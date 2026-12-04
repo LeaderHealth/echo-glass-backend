@@ -15,7 +15,7 @@ import { rollUpVisits } from "./services/analytics";
 import { runBackups } from "./services/backups";
 import { runAutopayJob } from "./services/autopay";
 import { checkHosting } from "./services/hosting";
-import { purgeTrash, tidyApplicantFiles, tidyExpiredUploads, tidyPlanFiles, tidySubFiles, tidyUnrecordedFiles } from "./services/planFiles";
+import { purgeTrash, tidyAiChatFiles, tidyApplicantFiles, tidyExpiredUploads, tidyPlanFiles, tidySubFiles, tidyUnrecordedFiles } from "./services/planFiles";
 import { keepRailwayAlive, twoRestThreads } from "./services/railway";
 import { checkJobProfits } from "./services/profitAlerts";
 import { checkStorage } from "./services/storageUsage";
@@ -136,6 +136,8 @@ export async function runTask(name: TaskName, env: Env): Promise<Record<string, 
         applicants: await tidyApplicantFiles(admin),
         // Guide covers, and quote and visit photos, uploaded for a save that failed.
         photos: await tidyUnrecordedFiles(admin),
+        // Photos and files attached in the AI chat that no message names any more.
+        ai_chat: await tidyAiChatFiles(admin),
         // Social posts' pictures whose links ran out, and each Page's sign-in, read from Meta.
         social: await tidySocialImages(admin),
         // Showcase photos' public copies that are no longer shown (taken down, unpublished or deleted).

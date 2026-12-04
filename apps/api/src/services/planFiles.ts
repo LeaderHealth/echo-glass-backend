@@ -130,6 +130,36 @@ export async function tidyUnrecordedFiles(admin: Db): Promise<{ unrecorded: numb
   return counts;
 }
 
+/** A file unused_ai_chat_files may hand over for a company: one in a person's own AI chat folder there, <company>/ai-chat/<user>/<file>. */
+const aiChatFile = (companyId: string, path: string) => {
+  const parts = path.split("/");
+  return inCompany(companyId, path) && parts[1] === "ai-chat" && parts.length === 4 && !parts.some((part) => part === "." || part === "..");
+};
+
+/**
+ * Photos and files attached in Crewtavo's AI chat that no message names any more: picked for a
+ * question that was never sent, or sent in a chat since deleted. The database says which, once
+ * they're a day old (unused_ai_chat_files, 20261204100000_assistant_files.sql), PAGE at a time, and
+ * they're removed here, as tidyUnrecordedFiles does.
+ */
+export async function tidyAiChatFiles(admin: Db): Promise<{ unused: number; kept: number }> {
+  const storage = admin.storage.from("files");
+  const counts = { unused: 0, kept: 0 };
+  for (let round = 0; round < PURGE_ROUNDS; round++) {
+    // The generated database types learn the new function only when they're regenerated.
+    const { data, error } = await (admin as unknown as SupabaseClient).rpc("unused_ai_chat_files", { p_limit: PAGE });
+    if (error) throw new Error(error.message);
+    const rows = (Array.isArray(data) ? data : []) as Array<{ company_id: string; paths: string[] | null }>;
+    const paths = [...new Set(rows.flatMap((row) => (row.paths ?? []).filter((path) => aiChatFile(row.company_id, path))))];
+    if (!paths.length) break;
+    const gone = await removeStored(storage, paths);
+    counts.unused += gone.size;
+    counts.kept += paths.length - gone.size;
+    if (!gone.size || paths.length < PAGE) break;
+  }
+  return counts;
+}
+
 /** The folders upload links the server makes put files in: a booking form's (plans) and a sub's paperwork (subs). */
 const LINK_FOLDERS = new Set(["plans", "subs"]);
 /** A file expired_upload_links may hand over for a company: the company's own, in one of those folders, with no "." or ".." in its path. */

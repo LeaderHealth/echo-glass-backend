@@ -15,6 +15,16 @@ describe("the model picker's list", () => {
     expect(groups[0]!.models[0]!.name).toBe("Bravo");
   });
 
+  it("lists Ollama's models as a group of their own, and never among OpenRouter's most used", () => {
+    const local: ChatModel = { id: "ollama:qwen3:8b", service: "ollama", name: "qwen3:8b", about: "8B · On your own server", cant: ["pdfs"] };
+    const groups = modelGroups([local, ...all], [local], "");
+    expect(groups.map((g) => [g.title, g.models.length])).toEqual([["Recent", 1], ["Most used this week", 8], ["Ollama", 1], ["Acme", 2], ["Bolt", 1], ["Cord", 8]]);
+    expect(groups[1]!.models.some((m) => m.service === "ollama")).toBe(false);
+    expect(modelGroups([local, ...all], [], "ollama qwen").flatMap((g) => g.models.map((m) => m.id))).toEqual(["ollama:qwen3:8b"]);
+    // No price to show: asking a computer of your own costs nothing.
+    expect(modelPrice(local)).toBe("");
+  });
+
   it("narrows by every word typed, in the name, the maker or the id", () => {
     expect(modelGroups(all, [], "acme free").flatMap((g) => g.models.map((m) => m.id))).toEqual(["acme/c"]);
     expect(modelGroups(all, [], "CORD m3")[0]).toMatchObject({ title: "1 model", mixed: true });

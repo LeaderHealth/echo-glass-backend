@@ -1,7 +1,7 @@
 /**
  * AI assistants (Claude, ChatGPT): the ones you've connected, each only reading until you choose what
  * it can change or give it full access; and owner and admin controls for the company: on or off,
- * read-only, how far it goes for each role (TeamAiLimits.tsx), what each role and person may spend on
+ * read-only, how far it goes for each role (TeamAiLimits.tsx), which models they pick from (TeamAiModels.tsx), what each role and person may spend on
  * it a month (AiBudgets.tsx), and what they did.
  */
 import { ASSISTANT_AREA_GROUPS, ASSISTANT_AREAS, ASSISTANT_TOOL_LABELS, areasForRole, describeAssistantAccess, type AssistantAccess as Access, type AssistantArea } from "@crewtavo/core/assistants";
@@ -22,6 +22,7 @@ import { Fold, kit, Row, RowsSkeleton, SwitchLine } from "./PanelKit";
 import { disconnect, endTeamConnection, loadConnections, loadTeamConnections, setAccess, type AssistantConnection, type TeamConnection } from "./assistantConnections";
 import { loadSettings } from "@/lib/companySettings";
 import { TEAM_LIMITS_NOTE, TeamAiLimits } from "./TeamAiLimits";
+import { TeamAiModels } from "./TeamAiModels";
 import { AiBudgets } from "./AiBudgets";
 import { assistantKeys } from "../assistant/data";
 
@@ -72,6 +73,8 @@ export function AssistantAccess() {
       <p className={kit.label}>What each role can do with AI</p>
       <TeamAiLimits />
       <p className={kit.note}>{TEAM_LIMITS_NOTE}</p>
+      <p className={kit.label}>Which models your team can pick</p>
+      <TeamAiModels />
       <p className={kit.label}>What each role can spend on AI a month</p>
       <AiBudgets />
       <Fold summary="Recent assistant activity">

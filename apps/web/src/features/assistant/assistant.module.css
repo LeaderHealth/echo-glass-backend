@@ -63,7 +63,14 @@
 .fine { margin: 8px 0 0; font-size: var(--fs-12); color: var(--text-3); text-align: center; }
 
 /* The person's message: a soft bubble on the right. */
-.question { display: flex; justify-content: flex-end; margin: 0 0 26px; }
+.question { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; margin: 0 0 26px; }
+/* What went with a question, over its words: photos, then files as team chat's cards. */
+.sent { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: 78%; }
+.sentPhotos { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.sentPhotos button { display: block; overflow: hidden; padding: 0; border: 0; border-radius: 16px; background: var(--fill-2); cursor: zoom-in; }
+.sentPhotos img { display: block; max-width: min(320px, 60vw); max-height: 320px; min-width: 96px; min-height: 96px; object-fit: cover; }
+.sentPhotos[data-many] button { width: 132px; height: 132px; }
+.sentPhotos[data-many] img { width: 100%; height: 100%; }
 .bubble { max-width: 78%; padding: 10px 16px; border-radius: 20px 20px 6px 20px; background: var(--fill-2); font-size: var(--fs-15, 15px); line-height: 1.5; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Crewtavo's answer: no bubble, the mark on the left. */
@@ -152,6 +159,28 @@
 .contextChip svg { flex: none; color: var(--text-3); }
 .contextChip button { display: grid; flex: none; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-pill); background: none; color: var(--text-3); cursor: pointer; }
 .contextChip button:hover { background: var(--fill-3); color: var(--ink); }
+.composer[data-over] { box-shadow: 0 0 0 2px var(--ink), 0 10px 30px -14px rgb(15 42 53 / 0.24); }
+/* Going with the question: a photo as itself, a file as its icon and name, each with a way to take it off. */
+.attached { display: flex; gap: 8px; margin: 0; padding: 6px 6px 2px; overflow-x: auto; list-style: none; scrollbar-width: none; }
+.attachedItem { position: relative; display: flex; flex: none; align-items: center; gap: 8px; height: 56px; border-radius: 12px; background: var(--fill-2); }
+.attachedItem[data-kind="photo"] { width: 56px; }
+.attachedItem:not([data-kind="photo"]) { max-width: 220px; padding: 0 30px 0 8px; }
+.attachedItem img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+.attachedItem[data-storing] :is(img, .attachedIcon, .attachedText) { opacity: 0.45; }
+.attachedItem :global(.spinner) { position: absolute; top: 50%; left: 28px; width: 16px; height: 16px; margin: -10px 0 0 -10px; color: var(--ink); }
+.attachedIcon { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 9px; background: var(--raised); color: var(--text-2); }
+.attachedIcon[data-kind="pdf"] { color: var(--chat-ruby); }
+.attachedIcon[data-kind="csv"] { color: var(--chat-green); }
+.attachedText { display: grid; min-width: 0; gap: 1px; }
+.attachedText strong { overflow: hidden; font-size: var(--fs-13); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.attachedText span { font-size: var(--fs-12); color: var(--text-3); }
+.attachedItem button { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--radius-pill); background: var(--solid); color: var(--on-solid); cursor: pointer; }
+/* A finger needs more than 20px: the tap reaches past the dot. */
+.attachedItem button::after { position: absolute; inset: -8px; content: ""; }
+.attachedCant { margin: 6px 12px 0; font-size: var(--fs-12); font-weight: 550; color: var(--danger); }
+.attach { display: grid; flex: none; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: var(--radius-pill); background: none; color: var(--text-2); cursor: pointer; }
+.attach:hover:not(:disabled) { background: var(--fill-2); color: var(--ink); }
+.attach:disabled { opacity: 0.4; cursor: default; }
 .composer textarea { display: block; box-sizing: border-box; width: 100%; min-height: 46px; padding: 10px 12px 6px; border: 0; outline: 0; resize: none; background: none; font: inherit; font-size: var(--fs-15, 15px); line-height: 1.45; color: var(--ink); }
 .composer textarea::placeholder { color: var(--quiet); }
 .composerBar { display: flex; align-items: center; gap: 2px; }
@@ -205,6 +234,8 @@
 .chip:hover { background: var(--fill-2); }
 .conversationBody[data-variant="panel"] .thread { padding: 16px 18px 8px; }
 .conversationBody[data-variant="panel"] .bubble { max-width: 88%; font-size: var(--fs-14); }
+.conversationBody[data-variant="panel"] .sent { max-width: 88%; }
+.conversationBody[data-variant="panel"] .sentPhotos[data-many] button { width: 104px; height: 104px; }
 .conversationBody[data-variant="panel"] .answer { grid-template-columns: 24px minmax(0, 1fr); column-gap: 12px; }
 .conversationBody[data-variant="panel"] .say { font-size: var(--fs-14); }
 .panel .dock { padding: 8px 12px 12px; }
@@ -231,6 +262,11 @@
 .modelPicked { display: grid; flex: none; width: 18px; place-items: center; color: var(--ink); }
 .modelsNote { display: grid; justify-items: center; gap: 12px; margin: 0; padding: 48px 16px; font-size: var(--fs-13); color: var(--text-3); text-align: center; }
 .modelsNote p { margin: 0; }
+/* Choosing the team's models (features/apps/TeamAiModels): the same list, each row a checkbox. */
+.modelRow:has(> input[type="checkbox"]) { cursor: pointer; }
+.modelRow:has(> input[type="checkbox"]):hover { background: var(--menu-hi, var(--fill-2)); }
+.modelRow > input[type="checkbox"] { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--green-solid); }
+.modelsFoot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 4px; font-size: var(--fs-13); color: var(--text-3); }
 
 /* Not wide enough to sit beside a page without squeezing it: the panel floats over the page's right side. */
 @media (min-width: 901px) and (max-width: 1279px) {
@@ -262,7 +298,8 @@
   .modelRow { min-height: 52px; }
   /* The sheet's own color behind a heading that stays put (a dialog is a sheet here: components.css). */
   .modelGroup { background: var(--m-sheet); }
-  .question .bubble { max-width: 84%; }
+  .question .bubble, .sent { max-width: 84%; }
+  .attach { width: 40px; height: 40px; }
   .answer { grid-template-columns: 22px minmax(0, 1fr); column-gap: 10px; margin-bottom: 20px; }
   /* The box in the middle of the screen, the greeting over it and things to try under it; it slides down to the bottom with the first question (Conversation). */
   .hello { display: grid; grid-template-rows: minmax(min-content, 1fr) auto minmax(min-content, 1fr); justify-items: center; padding: 16px 16px 12px; }

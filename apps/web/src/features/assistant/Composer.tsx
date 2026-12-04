@@ -1,15 +1,21 @@
 /**
  * Where a question is typed: a rounded box (as in Gemini) with what the chat may change on the left
- * and which model answers on the right, both a tap away and seen before sending.
+ * and which model answers on the right, both a tap away and seen before sending. Photos and files
+ * go with a question from the + button, dropped on the box or pasted into it; each is stored as
+ * it's attached (data.ts attach), so sending doesn't wait on it.
  */
-import { CHAT_LEVELS_UNDER, CHAT_THINKING, type ChatContext, type ChatLevel, type ChatModel, type ChatThinking } from "@crewtavo/core/assistantChat";
+import { CHAT_FILES_MOST, CHAT_LEVELS_UNDER, CHAT_PHOTO_TYPES, CHAT_TEXT_ENDINGS, CHAT_THINKING, chatFileKind, modelTakes, type ChatContext, type ChatFile, type ChatFileKind, type ChatLevel, type ChatModel, type ChatThinking } from "@crewtavo/core/assistantChat";
+import { CHAT_DOCUMENT_LABELS, chatDocumentType, fileSize } from "@crewtavo/core/chatContent";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Dialog } from "@/components/ui/Dialog";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Menu, type MenuEntry } from "@/components/ui/Menu";
 import { TEAM_LIMITS_NOTE, TeamAiLimits } from "@/features/apps/TeamAiLimits";
+import { DOCUMENT_ICONS } from "@/features/chat/ChatFiles";
+import { t } from "@/lib/i18n";
 import { hasRole, useSession } from "@/lib/session";
-import { modelPrice, withRecent, type AssistantArea, type AssistantOptions, type ChatPrefs } from "./data";
+import { toast } from "@/lib/toast";
+import { attach, modelPrice, unattach, useFileLinks, withRecent, type AssistantArea, type AssistantOptions, type ChatPrefs } from "./data";
 import { ModelBrowser } from "./ModelBrowser";
 import styles from "./assistant.module.css";
 
@@ -27,6 +33,19 @@ const THINKING: Record<ChatThinking, { label: string; about: string }> = {
   extended: { label: "Extended", about: "Takes longer; for quotes, reports and setup" },
 };
 
+/** What the file picker offers: the photos, PDFs and text files the chat takes (core chatFileKind). */
+const ACCEPT = [...CHAT_PHOTO_TYPES, "application/pdf", ...CHAT_TEXT_ENDINGS.map((ending) => `.${ending}`)].join(",");
+
+/** A photo or file on its way with the question: `file` once it's stored. */
+interface Attached {
+  key: string;
+  name: string;
+  kind: ChatFileKind;
+  /** A photo as this device has it, to show while it's stored. */
+  preview?: string;
+  file?: ChatFile;
+}
+
 export const CONTEXT_ICONS: Record<ChatContext["kind"], IconName> = { job: "job", client: "clients", quote: "quote", invoice: "invoice", request: "requests" };
 
 export function Composer({
@@ -38,6 +57,7 @@ export function Composer({
   onSend,
   onStop,
   draft = "",
+  draftFiles = [],
   context,
   onDropContext,
   placeholder = "Ask Crewtavo",
@@ -48,20 +68,54 @@ export function Composer({
   setPrefs: (change: Partial<ChatPrefs>) => void;
   model: ChatModel | null;
   busy: boolean;
-  /** False (in time) when the question didn't go: the words come back to the box. */
-  onSend: (text: string) => Promise<boolean>;
+  /** False (in time) when the question didn't go: the words and what was attached come back to the box. */
+  onSend: (text: string, files: ChatFile[]) => Promise<boolean>;
   /** While an answer is being written here: stops it. */
   onStop?: () => void;
   /** What the box starts with. */
   draft?: string;
+  draftFiles?: ChatFile[];
   context?: ChatContext | null;
   onDropContext?: () => void;
   placeholder?: string;
   autoFocus?: boolean;
 }) {
+  const { company, userId } = useSession();
   const [text, setText] = useState(draft);
+  const [attached, setAttached] = useState<Attached[]>(() => draftFiles.flatMap((file) => { const kind = chatFileKind(file); return kind ? [{ key: file.path, name: file.name, kind, file }] : []; }));
+  const [over, setOver] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
-  const ready = Boolean(text.trim()) && !busy && Boolean(model);
+  const picker = useRef<HTMLInputElement>(null);
+  const links = useFileLinks(attached.flatMap((a) => (a.file ? [a.file] : [])));
+  // One the model picked can't be shown: said under them, and the question waits.
+  const cant = attached.find((a) => !modelTakes(model, a.kind));
+  const ready = Boolean(text.trim() || attached.length) && attached.every((a) => a.file) && !cant && !busy && Boolean(model);
+
+  const add = (files: File[]) => {
+    const room = Math.max(0, CHAT_FILES_MOST - attached.length);
+    if (files.length > room) toast.error(`Up to ${CHAT_FILES_MOST} photos and files go with a question.`);
+    for (const file of files.slice(0, room)) {
+      const kind = chatFileKind(file);
+      if (!kind) {
+        toast.error(`Crewtavo's AI can't read ${file.name}. It takes photos, PDFs and text files.`);
+        continue;
+      }
+      const key = crypto.randomUUID();
+      const preview = kind === "photo" ? URL.createObjectURL(file) : undefined;
+      setAttached((was) => [...was, { key, name: file.name, kind, preview }]);
+      attach(company.id, userId, file, preview).then(
+        (stored) => setAttached((was) => was.map((a) => (a.key === key ? { ...a, file: stored } : a))),
+        (error: Error) => {
+          setAttached((was) => was.filter((a) => a.key !== key));
+          toast.error(error.message);
+        },
+      );
+    }
+  };
+  const remove = (gone: Attached) => {
+    setAttached((was) => was.filter((a) => a.key !== gone.key));
+    if (gone.file) unattach(gone.file);
+  };
 
   // Grows with what's typed, up to a point, then scrolls.
   useLayoutEffect(() => {
@@ -74,9 +128,13 @@ export function Composer({
   const send = () => {
     if (!ready) return;
     const sent = text.trim();
+    const files = attached;
     setText("");
-    void onSend(sent).then((ok) => {
-      if (!ok) setText((now) => now || sent);
+    setAttached([]);
+    void onSend(sent, files.map((a) => a.file!)).then((ok) => {
+      if (ok) return;
+      setText((now) => now || sent);
+      setAttached((now) => (now.length ? now : files));
     });
   };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -88,7 +146,22 @@ export function Composer({
   };
 
   return (
-    <div className={styles.composer}>
+    <div
+      className={styles.composer}
+      data-over={over || undefined}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver(false)}
+      onDrop={(e) => {
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault();
+        setOver(false);
+        add([...e.dataTransfer.files]);
+      }}
+    >
       {context && (
         <div className={styles.composerContext}>
           <span className={styles.contextChip}>
@@ -102,18 +175,57 @@ export function Composer({
           </span>
         </div>
       )}
+      {attached.length > 0 && (
+        <ul className={styles.attached} aria-label="Going with your question">
+          {attached.map((a) => (
+            <li key={a.key} className={styles.attachedItem} data-kind={a.kind} data-storing={!a.file || undefined}>
+              {a.kind === "photo" ? (
+                <img src={a.preview ?? (a.file && links[a.file.path])} alt={a.name} />
+              ) : (
+                <>
+                  <span className={styles.attachedIcon} data-kind={chatDocumentType(a)} aria-hidden="true"><Icon name={DOCUMENT_ICONS[chatDocumentType(a)]} size={18} /></span>
+                  <span className={styles.attachedText}>
+                    <strong>{a.name}</strong>
+                    <span>{[t(CHAT_DOCUMENT_LABELS[chatDocumentType(a)]), fileSize(a.file?.size)].filter(Boolean).join(" · ")}</span>
+                  </span>
+                </>
+              )}
+              {!a.file && <span className="spinner" role="status" aria-label={`Adding ${a.name}`} />}
+              <button type="button" onClick={() => remove(a)} aria-label={`Take ${a.name} off`} title="Take off">
+                <Icon name="x" size={12} bold />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {cant && model && (
+        <p className={styles.attachedCant} role="status">
+          {model.name} can't {cant.kind === "photo" ? "see photos" : "read PDFs"}. Pick another model, or take {cant.name} off.
+        </p>
+      )}
       <textarea
         ref={box}
         rows={1}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={onKeyDown}
+        onPaste={(e) => {
+          // A screenshot or a copied file. Words copied from a document often bring a picture of themselves along: those paste as words.
+          if (!e.clipboardData.files.length || e.clipboardData.getData("text/plain")) return;
+          e.preventDefault();
+          add([...e.clipboardData.files]);
+        }}
         placeholder={placeholder}
         aria-label="Message to Crewtavo's AI"
         maxLength={20_000}
         autoFocus={autoFocus}
       />
       <div className={styles.composerBar}>
+        {/* A phone's own sheet offers its camera, photos and files. */}
+        <input ref={picker} type="file" hidden multiple accept={ACCEPT} onChange={(e) => { add([...(e.target.files ?? [])]); e.target.value = ""; }} />
+        <button type="button" className={styles.attach} onClick={() => picker.current?.click()} disabled={attached.length >= CHAT_FILES_MOST} aria-label="Attach photos or files" title="Attach photos or files">
+          <Icon name="plus" size={18} />
+        </button>
         <AccessPicker options={options} prefs={prefs} setPrefs={setPrefs} />
         <span className={styles.grow} />
         <ModelPicker options={options} prefs={prefs} setPrefs={setPrefs} model={model} />
@@ -199,8 +311,9 @@ function AccessPicker({ options, prefs, setPrefs }: { options: AssistantOptions;
   );
 }
 
-/** How many of OpenRouter's models the menu itself shows: the ones this person picked, then its most used. The rest are in All models. */
+/** How many of OpenRouter's and of Ollama's models the menu itself shows: the ones this person picked, then the server's few. The rest are in All models. */
 const ROUTED_IN_MENU = 4;
+const OLLAMA_IN_MENU = 6;
 
 function ModelPicker({ options, prefs, setPrefs, model }: { options: AssistantOptions; prefs: ChatPrefs; setPrefs: (change: Partial<ChatPrefs>) => void; model: ChatModel | null }) {
   const [browsing, setBrowsing] = useState(false);
@@ -213,14 +326,21 @@ function ModelPicker({ options, prefs, setPrefs, model }: { options: AssistantOp
     ];
   };
   const more = options.more_models ?? 0;
-  const routed = more ? [...prefs.recent, ...options.models.filter((m) => m.service === "openrouter")].filter((m, i, all) => all.findIndex((o) => o.id === m.id) === i).slice(0, ROUTED_IN_MENU) : [];
+  const few = (service: ChatModel["service"], most: number) =>
+    [...(more ? prefs.recent : []), ...options.models].filter((m) => m.service === service).filter((m, i, all) => all.findIndex((o) => o.id === m.id) === i).slice(0, most);
+  const routed = few("openrouter", ROUTED_IN_MENU);
+  const pick = (m: ChatModel, description: string) => ({ label: m.name, description: description || undefined, checked: m.id === model?.id, onSelect: () => setPrefs({ model: m.id }) });
   const items: MenuEntry[] = [
     ...group("claude", "Claude"),
     { separator: true },
     ...group("chatgpt", "ChatGPT"),
     { separator: true },
-    { heading: "OpenRouter", hidden: !more },
-    ...routed.map((m) => ({ label: m.name, description: [m.maker, modelPrice(m)].filter(Boolean).join(" · ") || undefined, checked: m.id === model?.id, onSelect: () => setPrefs({ model: m.id }) })),
+    { heading: "Ollama" },
+    ...few("ollama", OLLAMA_IN_MENU).map((m) => pick(m, m.about)),
+    { separator: true },
+    { heading: "OpenRouter" },
+    ...routed.map((m) => pick(m, [m.maker, modelPrice(m)].filter(Boolean).join(" · "))),
+    { separator: true, hidden: !more },
     { label: "All models", icon: "search" as const, end: String(more), onSelect: () => setBrowsing(true), hidden: !more },
     { separator: true },
     {

@@ -4,8 +4,8 @@
  * of an answer to carry on from come here, and an answer streams back as server-sent events while
  * it's written (core assistantChat.ts ChatEvent).
  */
-import { aiLimitFor, ASSISTANT_AREAS, type AiLimit, type Role } from "@crewtavo/core";
-import { CHAT_LEVELS, CHAT_THINKING, type ChatAccess, type ChatEvent, type ChatModel } from "@crewtavo/core/assistantChat";
+import { ADMINS, aiLimitFor, ASSISTANT_AREAS, type AiLimit, type Role } from "@crewtavo/core";
+import { CHAT_FILE_BYTES, CHAT_FILES_MOST, CHAT_LEVELS, CHAT_THINKING, chatFileKind, modelTakes, type ChatAccess, type ChatEvent, type ChatFile, type ChatModel } from "@crewtavo/core/assistantChat";
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
@@ -17,7 +17,7 @@ import { reportError } from "../lib/monitoring";
 import { adminClient, aiChatClient, type Db } from "../lib/supabase";
 import { countAiAsk } from "../services/ai";
 import { holdToBudget } from "../services/aiSpend";
-import { carryOn, chatAccessFor, chatAreasFor, chatModelFor, chatModels, chatServices, decide, messageView, questionNote, routerChatModel, serviceOf, type MessageRow, type Turn } from "../services/assistantChat";
+import { browsableModels, carryOn, chatAccessFor, chatAreasFor, chatFolder, chatModelFor, chatModels, chatServices, decide, messageView, questionNote, serviceOf, type MessageRow, type Turn } from "../services/assistantChat";
 
 export const assistant = new Hono<AppEnv>();
 
@@ -25,15 +25,17 @@ const OFF = "AI assistants are turned off for this company. An owner or admin ca
 const ROLE_OFF = "Crewtavo's AI isn't turned on for your role. An owner or admin can turn it on under Settings → AI assistants.";
 const BUSY_HERE = "It's still answering in this chat. Wait for it to finish, or start a new chat.";
 const NOT_FOUND = "That chat isn't there anymore.";
-const NO_CHAT_AI = "There's no AI to answer yet. An owner or admin can add Claude, ChatGPT or OpenRouter on the Apps page.";
+const NO_CHAT_AI = "There's no AI to answer yet. An owner or admin can add Claude, ChatGPT, OpenRouter or Ollama on the Apps page.";
 const ROUTER_DOWN = "Couldn't get OpenRouter's models just now. Try again in a moment.";
+const OLLAMA_DOWN = "Couldn't reach Ollama for its models just now. Try again in a moment.";
+const NONE_ALLOWED = "None of the models chosen for your team is available right now. An owner or admin can choose others under Settings → AI assistants.";
 const NOTHING_WAITING = "Nothing here is waiting for your OK anymore.";
 
 /** Chats being answered on this server: one answer at a time in each, and the way to stop it. */
 const answering = new Map<string, AbortController>();
 
 const accessInput = z.object({ level: z.enum(CHAT_LEVELS), areas: z.array(z.string()).max(30).default([]) });
-const settingsInput = { model: z.string().min(1).max(100), thinking: z.enum(CHAT_THINKING).default("standard"), access: accessInput };
+const settingsInput = { model: z.string().min(1).max(160), thinking: z.enum(CHAT_THINKING).default("standard"), access: accessInput };
 
 interface Company {
   name: string;
@@ -68,29 +70,40 @@ assistant.get("/assistant/options", requireUser, requireCompany(), async (c) => 
     admin.from("profiles").select("full_name").eq("user_id", c.var.userId).maybeSingle(),
   ]);
   const { models, model } = chatModels(c.env, services);
+  const browsable = browsableModels(services);
   const limit = company.limitFor(c.var.role);
   const theirs = chatAreasFor(c.var.role, c.var.permissions, limit);
   return c.json({
     on: company.enabled && limit !== "off",
-    off_reason: !company.enabled ? OFF : limit === "off" ? ROLE_OFF : models.length ? null : services.openrouter ? ROUTER_DOWN : NO_CHAT_AI,
+    off_reason: !company.enabled ? OFF : limit === "off" ? ROLE_OFF : models.length ? null : services.only ? NONE_ALLOWED : services.openrouter ? ROUTER_DOWN : services.ollama ? OLLAMA_DOWN : NO_CHAT_AI,
     read_only: company.readOnly,
     limit,
     models,
     model,
-    // OpenRouter is installed: its other models, hundreds of them, are a search away (GET /assistant/models).
-    more_models: services.openrouter ? services.openrouter.models.length : 0,
+    // OpenRouter's models, hundreds of them, and Ollama's past the menu's few are a search away (GET /assistant/models).
+    more_models: browsable.some((m) => !models.some((shown) => shown.id === m.id)) ? browsable.length : 0,
     areas: ASSISTANT_AREAS.filter((a) => theirs.includes(a.key)).map((a) => ({ key: a.key, label: a.label, group: a.group, money: a.money })),
     name: profile.data?.full_name ?? null,
   });
 });
 
-/** Every model the company's OpenRouter key reaches, the most used first: what the model picker searches. */
+/** Every model of Ollama's and OpenRouter's the person may pick, OpenRouter's most used first: what the model picker searches. */
 assistant.get("/assistant/models", requireUser, requireCompany(), async (c) => {
   const admin = adminClient(c.env);
   const company = await companyOf(admin, c.var.companyId);
   if (!company.enabled || company.limitFor(c.var.role) === "off") return c.json({ models: [] });
-  const services = await chatServices(c.env, admin, c.var.companyId);
-  return c.json({ models: (services.openrouter?.models ?? []).map(routerChatModel) });
+  return c.json({ models: browsableModels(await chatServices(c.env, admin, c.var.companyId)) });
+});
+
+/**
+ * Every model the company's AI apps offer, whatever is chosen for the team now: what an owner or
+ * admin picks from under Settings → AI assistants (the choice is settings.assistants.models, saved
+ * with the other AI settings).
+ */
+assistant.get("/assistant/models/all", requireUser, requireCompany(ADMINS), async (c) => {
+  const services = await chatServices(c.env, adminClient(c.env), c.var.companyId, true);
+  const all = [...chatModels(c.env, services).models, ...browsableModels(services)];
+  return c.json({ models: all.filter((m, i) => all.findIndex((o) => o.id === m.id) === i) });
 });
 
 /** Everything an answer needs, checked before it starts streaming (so a problem is an ordinary error). */
@@ -101,7 +114,7 @@ async function prepare(c: Context<AppEnv>, asked: { model: string; thinking: Tur
   const limit = company.limitFor(c.var.role);
   if (limit === "off") throw new HttpError(403, ROLE_OFF);
   const services = await chatServices(c.env, admin, c.var.companyId);
-  if (!services.claude && !services.chatgpt && !services.openrouter) throw new HttpError(501, NO_CHAT_AI);
+  if (!services.claude && !services.chatgpt && !services.openrouter && !services.ollama) throw new HttpError(501, NO_CHAT_AI);
   const model = chatModelFor(c.env, services, asked.model);
   if (!model) throw new HttpError(400, "That model isn't available here anymore. Pick another.");
   const access = chatAccessFor(asked.access as ChatAccess, c.var.role, c.var.permissions, company.readOnly, limit);
@@ -228,10 +241,42 @@ async function tidy(c: Context<AppEnv>, p: Prepared, rows: MessageRow[]) {
 }
 
 const contextInput = z.object({ kind: z.enum(["job", "client", "quote", "invoice", "request"]), id: uuid, label: z.string().trim().min(1).max(120) });
+const fileInput = z.object({ path: z.string().max(300), name: z.string().trim().min(1).max(200), type: z.string().max(100).regex(/^([\w.+-]+\/[\w.+-]+)?$/), size: z.number().int().min(0) });
+
+/**
+ * The photos and files sent with a question, as they're kept on it: each one in the person's own
+ * chat folder, really there, of a kind the chat takes and the model picked can be shown. Its size
+ * is what's stored, and its name is kept clear of what would read as markup to the AI.
+ */
+async function filesOf(c: Context<AppEnv>, admin: Db, model: ChatModel, sent: Array<z.infer<typeof fileInput>>): Promise<ChatFile[]> {
+  const folder = chatFolder(c.var.companyId, c.var.userId);
+  const files: ChatFile[] = [];
+  for (const file of sent) {
+    const stored = file.path.startsWith(folder) ? file.path.slice(folder.length) : "";
+    if (!/^[0-9a-f-]{36}\.[a-z0-9]{1,8}$/.test(stored) || files.some((f) => f.path === file.path)) throw new HttpError(400, "That attachment isn't one of yours. Attach it again.");
+    const name = file.name.replace(/[\u0000-\u001f"<>]/g, "").trim().slice(0, 120) || "file";
+    const kind = chatFileKind({ name, type: file.type });
+    if (!kind) throw new HttpError(400, `Crewtavo's AI can't read ${name}. It takes photos, PDFs and text files.`);
+    if (!modelTakes(model, kind)) throw new HttpError(400, `${model.name} can't ${kind === "photo" ? "see photos" : "read PDFs"}. Pick another model, or take ${name} off.`);
+    const { data, error } = await admin.storage.from("files").list(folder.slice(0, -1), { search: stored, limit: 1 });
+    const found = data?.find((o) => o.name === stored);
+    const size = Number((found?.metadata as { size?: unknown } | null)?.size);
+    if (error || !found || !Number.isFinite(size)) throw new HttpError(400, `${name} didn't finish uploading. Attach it again.`);
+    if (size > CHAT_FILE_BYTES) throw new HttpError(400, `${name} is larger than ${Math.round(CHAT_FILE_BYTES / 1024 / 1024)} MB.`);
+    files.push({ path: file.path, name, type: file.type, size });
+  }
+  return files;
+}
 
 assistant.post("/assistant/ask", requireUser, requireCompany(), async (c) => {
-  const body = await readJson(c, z.object({ chat_id: uuid.optional(), text: z.string().trim().min(1).max(20_000), context: contextInput.nullable().optional(), ...settingsInput }));
+  const body = await readJson(
+    c,
+    z
+      .object({ chat_id: uuid.optional(), text: z.string().trim().max(20_000), files: z.array(fileInput).max(CHAT_FILES_MOST).default([]), context: contextInput.nullable().optional(), ...settingsInput })
+      .refine((b) => b.text.length > 0 || b.files.length > 0, "Type a message, or attach something."),
+  );
   const p = await prepare(c, body);
+  const files = await filesOf(c, p.admin, p.model, body.files);
   let chatId = body.chat_id;
   let rows: MessageRow[] = [];
   let title: string;
@@ -240,7 +285,7 @@ assistant.post("/assistant/ask", requireUser, requireCompany(), async (c) => {
     rows = loaded.rows;
     title = loaded.chat.title;
   } else {
-    title = body.text.replace(/\s+/g, " ").slice(0, 80);
+    title = (body.text || files[0]!.name).replace(/\s+/g, " ").slice(0, 80);
     const { data, error } = await p.admin.from("assistant_chats").insert({ company_id: c.var.companyId, user_id: c.var.userId, title }).select("id").single();
     if (error) throw dbError(error);
     chatId = data.id;
@@ -250,7 +295,7 @@ assistant.post("/assistant/ask", requireUser, requireCompany(), async (c) => {
     await tidy(c, p, rows);
     const context = body.context ?? null;
     const note = questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, company: p.company.name, access: p.access, context });
-    const question = await p.admin.from("assistant_messages").insert({ chat_id: chatId, role: "user", text: body.text, context, note }).select("*").single();
+    const question = await p.admin.from("assistant_messages").insert({ chat_id: chatId, role: "user", text: body.text, context, note, files } as never).select("*").single();
     if (question.error) throw dbError(question.error);
     const answer = await p.admin.from("assistant_messages").insert({ chat_id: chatId, role: "assistant", reply_to: question.data.id, state: "working", model: p.model.id }).select("*").single();
     if (answer.error) throw dbError(answer.error);
@@ -319,7 +364,7 @@ assistant.post("/assistant/answers/:id/decide", requireUser, requireCompany(), a
     // It carries on with the service that asked: its record of the conversation is in that service's shape.
     const { models } = chatModels(c.env, p.services);
     const model = modelOf(models, answer.model, p.model);
-    if ((model.service === "claude" && !p.services.claude) || (model.service === "chatgpt" && !p.services.chatgpt)) throw new HttpError(409, "The AI that asked for this isn't connected anymore. Ask again with another model.");
+    if (!p.services[model.service]) throw new HttpError(409, "The AI that asked for this isn't connected anymore. Ask again with another model.");
     // Taken only while it's still waiting, so an OK sent twice (or to two servers) makes its changes once.
     const working = await p.admin.from("assistant_messages").update({ state: "working" }).eq("id", answer.id).eq("state", "waiting").select("id");
     if (working.error) throw dbError(working.error);

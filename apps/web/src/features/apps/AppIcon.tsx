@@ -11,6 +11,7 @@ import chatgptLogo from "@/assets/apps/chatgpt.svg";
 import claudeLogo from "@/assets/apps/claude.svg";
 import falLogo from "@/assets/apps/fal.svg";
 import openMeteoLogo from "@/assets/apps/open-meteo.png";
+import ollamaLogo from "@/assets/apps/ollama.svg";
 import openRouterLogo from "@/assets/apps/openrouter.svg";
 import googleBusinessLogo from "@/assets/apps/google-business.svg";
 import googleCalendarLogo from "@/assets/apps/google-calendar.svg";
@@ -57,6 +58,7 @@ const LOGOS: Record<string, string> = {
   open_meteo: openMeteoLogo,
   chatgpt: chatgptLogo,
   openrouter: openRouterLogo,
+  ollama: ollamaLogo,
   sveltia: sveltiaLogo,
 };
 /** Wordmark-shaped logos get more width. */

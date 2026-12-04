@@ -15,6 +15,11 @@ openrouter.svg is OpenRouter's mark, the one its own site's icon shows, from
 @lobehub/icons-static-svg 1.107.0 (MIT), in black, with the package's title and em sizing taken
 off, for the OpenRouter app (many AI models on one key).
 
+ollama.svg is Ollama's llama, the mark its own site shows (ollama.com/public/ollama.png), from
+@lobehub/icons-static-svg 1.107.0 (MIT; icons/ollama.svg, downloaded 2026-12-04), in black, with the
+package's title and em sizing taken off, for the Ollama app (open models, on its cloud or your own
+computer).
+
 lob.svg is Lob's logo as its own website shows it (lob.com, cdn.prod.website-files.com/
 5e1e5c62fa3d4447af417098/66987feae572745c9116caf3_lob-logo.svg, downloaded 2026-12-03), unchanged,
 in Lob's blue-violet, for the Lob app (postcards by mail). It's a wordmark, so AppIcon.tsx gives it

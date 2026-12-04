@@ -54,6 +54,12 @@ export interface Env {
    * Unset, Settings → Email only reaches mail servers on the internet.
    */
   CREWTAVO_SMTP_PRIVATE_HOSTS?: string;
+  /**
+   * Ollama servers on a private network that a company may point the Assistant at (integrations/ollama.ts):
+   * exact names or addresses, separated by commas, e.g. "localhost,192.168.1.20,host.docker.internal".
+   * Unset, Apps → Ollama only reaches Ollama's cloud and servers on the internet.
+   */
+  CREWTAVO_OLLAMA_PRIVATE_HOSTS?: string;
 
   /**
    * Where Graph API calls go instead of https://graph.facebook.com: a local stub, for checking the

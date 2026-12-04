@@ -4,11 +4,12 @@
  * written, into the same cache the thread reads, so a page or panel that opens mid-answer shows it.
  */
 import type { AiLimit } from "@crewtavo/core/assistants";
-import { CHAT_LEVELS, CHAT_THINKING, DEFAULT_CHAT_ACCESS, type ChatAccess, type ChatContext, type ChatEvent, type ChatMessage, type ChatModel, type ChatThinking } from "@crewtavo/core/assistantChat";
+import { CHAT_FILE_BYTES, CHAT_LEVELS, CHAT_THINKING, chatFileKind, DEFAULT_CHAT_ACCESS, type ChatAccess, type ChatContext, type ChatEvent, type ChatFile, type ChatMessage, type ChatModel, type ChatThinking } from "@crewtavo/core/assistantChat";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { activeCompany, api, ApiError, refreshSignIn, supabase, unwrap } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
+import { signedUrls, storedType, uploadFile } from "@/lib/files";
 import { useSession } from "@/lib/session";
 import { readEvents } from "../chat/data";
 
@@ -25,10 +26,10 @@ export interface AssistantOptions {
   read_only: boolean;
   /** How far the person's role may take it, set by an owner or admin. */
   limit: AiLimit;
-  /** The models in the menu itself. With OpenRouter installed that's its most used few. */
+  /** The models in the menu itself. With OpenRouter or Ollama installed that's a few of theirs. */
   models: ChatModel[];
   model: string | null;
-  /** How many models OpenRouter offers in all (useRouterModels), a search away; 0 without it. */
+  /** How many models OpenRouter and Ollama offer in all (useRouterModels), a search away; 0 when the menu has them all. */
   more_models?: number;
   areas: AssistantArea[];
   name: string | null;
@@ -53,14 +54,20 @@ export function useAssistantOptions(enabled = true) {
   return useQuery({ queryKey: assistantKeys.options(company.id), queryFn: () => api.get<AssistantOptions>("/assistant/options"), enabled, staleTime: 5 * 60_000 });
 }
 
-/** Every model the company's OpenRouter key reaches, the most used first: read when the picker opens, hundreds of them. */
+/** Every model of Ollama's and OpenRouter's this person may pick, OpenRouter's most used first: read when the picker opens, hundreds of them. */
 export function useRouterModels(enabled: boolean) {
   const { company } = useSession();
   return useQuery({ queryKey: [...assistantKeys.all(company.id), "models"], queryFn: async () => (await api.get<{ models: ChatModel[] }>("/assistant/models")).models, enabled, staleTime: 30 * 60_000 });
 }
 
+/** Every model the company's AI apps offer, whatever is chosen for the team: what an owner or admin picks from (TeamAiModels). */
+export function useAllModels(enabled: boolean) {
+  const { company } = useSession();
+  return useQuery({ queryKey: [...assistantKeys.all(company.id), "models", "all"], queryFn: async () => (await api.get<{ models: ChatModel[] }>("/assistant/models/all")).models, enabled, staleTime: 60_000 });
+}
+
 /**
- * Whether there's an Assistant for this person to use: the business added Claude, ChatGPT or OpenRouter in Apps
+ * Whether there's an Assistant for this person to use: the business added Claude, ChatGPT, OpenRouter or Ollama in Apps
  * (or the server has an AI of its own), and AI is on for them. The sidebar's link, search and the
  * top bar's button go by it. Remembered on this device, so the link is there with the rest of the
  * sidebar rather than a moment after it.
@@ -119,7 +126,7 @@ export function useMessages(chatId: string | null) {
       unwrap(
         await supabase()
           .from("assistant_messages")
-          .select("id, role, reply_to, current, text, context, steps, changes, thought, state, model, created_at")
+          .select("id, role, reply_to, current, text, context, files, steps, changes, thought, state, model, created_at")
           .eq("chat_id", chatId!)
           .order("created_at")
           .order("id"),
@@ -152,7 +159,7 @@ export interface ChatPrefs {
   model: string | null;
   thinking: ChatThinking;
   access: ChatAccess;
-  /** The OpenRouter models this person picked from the full list, newest first: they join the menu's few. */
+  /** The OpenRouter and Ollama models this person picked from the full list, newest first: they join the menu's few. */
   recent: ChatModel[];
 }
 const RECENT_MODELS = 5;
@@ -169,7 +176,7 @@ function storedPrefs(user: string): ChatPrefs {
       model: typeof saved.model === "string" ? saved.model : null,
       thinking: CHAT_THINKING.includes(saved.thinking!) ? saved.thinking! : "standard",
       access: saved.access && CHAT_LEVELS.includes(saved.access.level) ? { level: saved.access.level, areas: Array.isArray(saved.access.areas) ? saved.access.areas : [] } : DEFAULT_CHAT_ACCESS,
-      recent: (Array.isArray(saved.recent) ? saved.recent : []).filter((m) => m && typeof m.id === "string" && typeof m.name === "string" && m.service === "openrouter").slice(0, RECENT_MODELS),
+      recent: (Array.isArray(saved.recent) ? saved.recent : []).filter((m) => m && typeof m.id === "string" && typeof m.name === "string" && (m.service === "openrouter" || m.service === "ollama")).slice(0, RECENT_MODELS),
     };
   } catch {
     return { model: null, thinking: "standard", access: DEFAULT_CHAT_ACCESS, recent: [] };
@@ -200,6 +207,31 @@ export const modelFor = (prefs: ChatPrefs, options: AssistantOptions | undefined
   options?.models.find((m) => m.id === options.model) ??
   options?.models[0] ??
   null;
+
+// Photos attached in this tab, by where they're stored: shown from the device, with no wait for a link.
+const previews = new Map<string, string>();
+
+/**
+ * Stores a photo or file to send with a question, in the person's own chat folder (which only they
+ * read). A photo is shrunk first. One that's never sent is cleared away overnight (the API's tidyAiChatFiles).
+ */
+export async function attach(company: string, user: string, file: File, preview?: string): Promise<ChatFile> {
+  const kind = chatFileKind(file);
+  if (kind !== "photo" && file.size > CHAT_FILE_BYTES) throw new Error(`${file.name} is larger than ${CHAT_FILE_BYTES / 1024 / 1024} MB.`);
+  const path = await uploadFile(company, `ai-chat/${user}`, file);
+  if (preview) previews.set(path, preview);
+  return { path, name: file.name, type: kind === "photo" ? storedType(path, file) : file.type, size: file.size };
+}
+
+/** Takes back one that was attached and not sent. */
+export const unattach = (file: ChatFile) => void supabase().storage.from("files").remove([file.path]);
+
+/** Where to load each of a question's photos and files from: this device's own copy of a photo just attached, else a link good for an hour. */
+export function useFileLinks(files: ChatFile[]): Record<string, string> {
+  const wanted = files.map((f) => f.path).filter((path) => !previews.has(path));
+  const { data } = useQuery({ queryKey: ["assistant-files", ...wanted], queryFn: () => signedUrls(wanted), enabled: wanted.length > 0, staleTime: 50 * 60_000 });
+  return Object.fromEntries(files.flatMap((f) => { const url = previews.get(f.path) ?? data?.[f.path]; return url ? [[f.path, url]] : []; }));
+}
 
 /** "$3 in · $15 out", "Free", or that OpenRouter picks: a model's price per million tokens. */
 export function modelPrice(model: Pick<ChatModel, "price">): string {

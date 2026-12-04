@@ -61,6 +61,34 @@ select tachat.check((select title from public.assistant_chats) = 'Invoices past 
 select tachat.check((select count(*) from public.assistant_messages) = 0, 'and Ben sees none of Ada''s messages');
 reset role;
 
+-- Photos and files sent with a question (20261204100000_assistant_files.sql): each person's are in a
+-- folder of their own, which nobody else on the team reads or writes, the office and owners included.
+select tachat.expect_error(format('update public.assistant_messages set files = %L where id = %L', (select jsonb_agg(jsonb_build_object('path', n)) from generate_series(1, 7) n), 'ca7c2000-0000-0000-0000-000000000001'),
+  'a question carries six files at most');
+update public.assistant_messages set files = jsonb_build_array(jsonb_build_object('path', :'co' || '/ai-chat/ca7c0000-0000-0000-0000-000000000001/sent.jpg', 'name', 'roof.jpg', 'type', 'image/jpeg', 'size', 10))
+  where id = 'ca7c2000-0000-0000-0000-000000000001';
+set local role authenticated;
+select tachat.as_user('ca7c0000-0000-0000-0000-000000000001');
+insert into storage.objects (bucket_id, name, owner) values
+  ('files', :'co' || '/ai-chat/ca7c0000-0000-0000-0000-000000000001/sent.jpg', 'ca7c0000-0000-0000-0000-000000000001'),
+  ('files', :'co' || '/ai-chat/ca7c0000-0000-0000-0000-000000000001/never-sent.jpg', 'ca7c0000-0000-0000-0000-000000000001');
+select tachat.check((select count(*) from storage.objects where name like '%/ai-chat/%') = 2, 'Ada stores and reads photos in her own chat folder');
+select tachat.expect_error(format('insert into storage.objects (bucket_id, name) values (%L, %L)', 'files', :'co' || '/ai-chat/ca7c0000-0000-0000-0000-000000000002/planted.jpg'), 'but not in Ben''s');
+select tachat.as_user('ca7c0000-0000-0000-0000-000000000002');
+select tachat.check((select count(*) from storage.objects where name like '%/ai-chat/%') = 0, 'Ben, in the office, reads none of what Ada attached');
+delete from storage.objects where name like '%/ai-chat/%';
+update storage.objects set name = name || '.x' where name like '%/ai-chat/%';
+reset role;
+select tachat.check((select count(*) from storage.objects where name ~ '/ai-chat/[^/]+/(never-)?sent\.jpg$') = 2, 'nor removes or renames it');
+-- One never sent is cleared away once it's a day old; one a question names stays.
+select tachat.check((select count(*) from public.unused_ai_chat_files()) = 0, 'a file attached today is left alone');
+update storage.objects set created_at = now() - interval '2 days' where name like '%/ai-chat/%';
+select tachat.check((select paths from public.unused_ai_chat_files() where company_id = :'co') = array[:'co' || '/ai-chat/ca7c0000-0000-0000-0000-000000000001/never-sent.jpg'],
+  'a day on, the one no question names is listed to clear away, and the one sent is kept');
+set local role authenticated;
+select tachat.expect_error('select * from public.unused_ai_chat_files()', 'only the server asks which those are');
+reset role;
+
 -- Ben leaves the team: his chat is out of his reach until he's back.
 select tachat.as_user('ca7c0000-0000-0000-0000-000000000001');
 update public.memberships set active = false where user_id = 'ca7c0000-0000-0000-0000-000000000002';

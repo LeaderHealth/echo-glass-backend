@@ -26,6 +26,7 @@ import { AbcProblem, chooseAbcAccount, connectAbc, settingsOf as abcSettingsOf }
 import { describeAccount, retryAccounting } from "../integrations/accounting";
 import { deleteVisitsCalendar, describeGoogleAccount, pushUpcomingVisits } from "../integrations/calendars";
 import { loadPlan } from "../integrations/chatgptPlan";
+import { checkOllama, forgetOllamaModels, isOllamaCloud, ollamaAddress, OLLAMA_CLOUD, ollamaHost, OllamaProblem, ollamaWords, type OllamaServer } from "../integrations/ollama";
 import { checkOpenRouterKey } from "../integrations/openrouter";
 import { checkFalKey } from "../integrations/fal";
 import { checkOpenMeteoKey } from "../services/forecast";
@@ -130,6 +131,9 @@ apps.get("/apps", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
   // Lob: whether its key is a test key (cards made but never mailed) or a live one.
   const lobRow = integrations.find((r) => r.provider === "lob" && r.status !== "disconnected");
   const lob = lobRow ? { mode: (lobRow.settings as unknown as LobSettings | null)?.mode ?? null } : null;
+  // Ollama: its cloud, or the company's own server and its address (the key is never returned).
+  const ollamaUrl = (integrations.find((r) => r.provider === "ollama" && r.status !== "disconnected")?.settings as { url?: unknown } | null)?.url;
+  const ollama = typeof ollamaUrl === "string" ? { cloud: ollamaUrl === OLLAMA_CLOUD, address: ollamaUrl === OLLAMA_CLOUD ? null : ollamaUrl } : null;
   // Without the company's email or the server's, the owners hear about Stripe changes on the bell only.
   const ownersEmailed = await emailReady(c.env, c.var.companyId);
   // Crewtavo's own AI (services/ai.ts): which keys the company added, the one it chose when it has
@@ -171,6 +175,7 @@ apps.get("/apps", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
         ...(entry.id === "twilio" ? { twilio: twilio && { ...twilio, quo: Boolean(quoRow) } } : {}),
         ...(entry.id === "quo" ? { quo } : {}),
         ...(entry.id === "lob" ? { lob } : {}),
+        ...(entry.id === "ollama" && ollama ? { ollama } : {}),
         ...(entry.id === "google_business" ? { google_business: business } : {}),
         ...(entry.id === "meta" ? { meta } : {}),
         ...(entry.id === "chatgpt" ? { ...(openai ? { openai } : {}), my_plan: myPlan, team_plans: teamPlans(company.data?.settings) } : {}),
@@ -693,6 +698,51 @@ apps.put("/apps/twilio/account", requireUser, requireCompany(ADMINS, "apps"), as
 });
 
 /**
+ * Ollama: its cloud with a key from ollama.com/settings/keys, or a server of the company's own at
+ * the address given (with a key only if something in front of it asks for one). Checked before it's
+ * saved: the key with Ollama, a server by listing its models (integrations/ollama.ts, which also
+ * says which addresses this server may ask). The key is kept encrypted and never returned.
+ */
+apps.put("/apps/ollama/server", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
+  const key = z.string().trim().max(500).regex(/^\S*$/, "Paste the key without spaces.");
+  const body = await readJson(
+    c,
+    z.discriminatedUnion("where", [
+      z.object({ where: z.literal("cloud"), api_key: key.min(10, "That looks too short. Copy the whole key.") }),
+      z.object({ where: z.literal("own"), address: z.string().trim().min(1, "Enter your server's address.").max(300), api_key: key.optional() }),
+    ]),
+  );
+  let server: OllamaServer;
+  try {
+    server = { url: body.where === "cloud" ? OLLAMA_CLOUD : ollamaAddress(body.address), apiKey: body.api_key || null };
+  } catch (error) {
+    if (error instanceof OllamaProblem) throw new HttpError(400, ollamaWords(error, { url: OLLAMA_CLOUD }));
+    throw error;
+  }
+  // Typed as a server of their own, Ollama's cloud is still its cloud, and needs its key.
+  if (isOllamaCloud(server) && !server.apiKey) throw new HttpError(400, "Ollama's cloud needs a key. Choose Ollama Cloud and paste one from ollama.com/settings/keys.");
+  const problem = await checkOllama(c.env, server);
+  if (problem) throw new HttpError(400, problem);
+  const admin = adminClient(c.env);
+  const { error } = await admin.from("integrations").upsert({
+    company_id: c.var.companyId,
+    provider: "ollama",
+    status: "connected",
+    account_label: (isOllamaCloud(server) ? `Ollama Cloud · key ending ${server.apiKey!.slice(-4)}` : `Your server at ${ollamaHost(server)}`).slice(0, 200),
+    settings: asJson({ url: server.url }),
+    connected_by: c.var.userId,
+    connected_at: new Date().toISOString(),
+    last_error: null,
+  });
+  if (error) throw dbError(error);
+  // A server with no key keeps none: one saved for the server before it doesn't go to this one.
+  if (server.apiKey) await saveSecret(c.env, admin, c.var.companyId, "ollama", { api_key: server.apiKey });
+  else await admin.from("integration_secrets").delete().match({ company_id: c.var.companyId, provider: "ollama" });
+  forgetOllamaModels();
+  return c.json({ provider: "ollama", status: "connected" });
+});
+
+/**
  * Twilio: point the company's number's incoming texts at this Crewtavo (the number's "A message
  * comes in" webhook), so replies land in Messages without anyone pasting the address into Twilio.
  * Only when asked: it replaces wherever the number sent them before.
@@ -809,6 +859,7 @@ apps.put("/apps/:provider/key", requireUser, requireCompany(ADMINS, "apps"), asy
   if (provider === "abc_supply") throw new HttpError(400, "ABC Supply takes your app's Client ID and secret.");
   if (provider === "twilio") throw new HttpError(400, "Twilio takes your Account SID, Auth Token and number.");
   if (provider === "quo") throw new HttpError(400, "Quo takes your API key and the number to text from, on its page.");
+  if (provider === "ollama") throw new HttpError(400, "Ollama takes its cloud key or your own server's address, on its page.");
   const body = await readJson(c, z.object({ api_key: z.string().trim().min(10).max(500) }));
   const admin = adminClient(c.env);
   if (provider === "stripe") {

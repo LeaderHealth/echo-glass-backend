@@ -35,6 +35,7 @@ import { t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { assistantKeys } from "../assistant/data";
+import { OllamaPanel } from "./OllamaPanel";
 import { useDriveSwitch } from "../drive/useDriveSwitch";
 import { useMarketingSwitch } from "../marketing/useMarketingSwitch";
 import { CalendarFeedCard } from "../settings/CalendarFeedCard";
@@ -466,6 +467,8 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
               <QuoPanel app={app} onChanged={refresh} />
             ) : app.id === "lob" ? (
               <LobPanel app={app} onChanged={refresh} />
+            ) : app.id === "ollama" ? (
+              <OllamaPanel app={app} onSaved={refresh} />
             ) : app.id === "chatgpt" ? (
               <>
                 <KeyCard app={app} onSaved={refresh} />
@@ -492,7 +495,8 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
             {app.auth === "link" && <LinkCalendarsPanel app={app.id} appName={app.name} steps={info.steps} />}
             {(app.id === "anthropic" || app.id === "chatgpt") && <AiServiceChoice ai={ai} onChanged={refresh} />}
             {app.id === "stripe" && app.stripe && <StripePanel app={app} onChanged={refresh} />}
-            {app.auth === "api_key" && app.id !== "abc_supply" && app.id !== "twilio" && app.id !== "quo" && app.id !== "lob" && <KeyCard app={app} onSaved={refresh} />}
+            {app.id === "ollama" && <OllamaPanel app={app} onSaved={refresh} />}
+            {app.auth === "api_key" && app.id !== "abc_supply" && app.id !== "twilio" && app.id !== "quo" && app.id !== "lob" && app.id !== "ollama" && <KeyCard app={app} onSaved={refresh} />}
             {app.id === "chatgpt" && app.status !== "disconnected" && <OpenAiModelCard app={app} onChanged={refresh} />}
             {app.id === "chatgpt" && <ChatGptPlanCard where="app" />}
             {app.id === "chatgpt" && <TeamPlansSwitch />}
@@ -660,7 +664,7 @@ function uninstallBody(app: AppRow, counts: { calendars: number; teamPlans?: boo
   if (app.id === "fal") return `Find everything in view stops working, and your fal.ai key is removed from Crewtavo. Shapes it already found stay on your drawings. ${again}`;
   if (app.category === "AI") {
     const parts = [];
-    if (hasAccount(app)) parts.push(app.id === "openrouter" ? "Your OpenRouter key is removed, so the Assistant stops offering its models. Chats already had stay." : `Your ${app.id === "chatgpt" ? "OpenAI" : "Anthropic"} key is removed, so Crewtavo's AI stops using it.`);
+    if (hasAccount(app)) parts.push(app.id === "ollama" ? "The Assistant stops offering Ollama's models, and its key, if you gave one, is removed from Crewtavo. Chats already had stay." : app.id === "openrouter" ? "Your OpenRouter key is removed, so the Assistant stops offering its models. Chats already had stay." : `Your ${app.id === "chatgpt" ? "OpenAI" : "Anthropic"} key is removed, so Crewtavo's AI stops using it.`);
     if (app.my_plan) parts.push("Your own ChatGPT plan is signed out.");
     if (counts.teamPlans) parts.push("Everyone else's ChatGPT plan is disconnected too.");
     // The connector is a different thing, and stays.

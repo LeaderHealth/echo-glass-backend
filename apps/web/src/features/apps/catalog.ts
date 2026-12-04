@@ -57,6 +57,8 @@ export interface AppRow {
   quo?: QuoState | null;
   /** Lob, once connected: whether its key is a test key (nothing mailed) or a live one. */
   lob?: { mode: "test" | "live" | null } | null;
+  /** Ollama only, once it's set up: its cloud, or the business's own server and its address. */
+  ollama?: { cloud: boolean; address: string | null } | null;
   /** ChatGPT, once the company's OpenAI key is saved: the model it uses and the ones to pick from. */
   openai?: OpenAiState;
   /** ChatGPT: the person looking has connected their own ChatGPT plan (each person's own). */
@@ -759,6 +761,26 @@ export const APP_INFO: Record<string, AppInfo> = {
     ],
     connectsWith: "Key from OpenRouter",
     website: "https://openrouter.ai/",
+    open: "/assistant",
+  },
+  ollama: {
+    developer: "Ollama",
+    tagline: "Open AI models for the Assistant, on Ollama's cloud or your own computer",
+    about:
+      "Ollama runs open AI models: Qwen, Gemma, DeepSeek, gpt-oss and many more. Use it two ways. With Ollama Cloud, Ollama runs the models and you add a key from your Ollama account. With a computer or server of your own that runs Ollama, you give Crewtavo its address, and what the Assistant looks up never leaves your own machines. Either way, Crewtavo's Assistant offers the models that can use tools, in its model menu. It powers the Assistant chat only: writing help, answers from your guides and receipt reading still use Claude or ChatGPT. Ollama doesn't charge for each answer (its cloud is a plan with its own limits, and your own computer is yours), so its answers don't count toward the monthly AI budgets. Models that can see take photos; none of them read PDFs here. A model on your own computer needs room for a long conversation, since the Assistant works with about 150 tools: bigger models on a computer with plenty of memory answer better and faster.",
+    highlights: [
+      { icon: "lock", title: "Can stay on your own computer", text: "With your own server, what the Assistant reads to answer goes to it and nowhere else." },
+      { icon: "sparkle", title: "Open models", text: "Pick from the models your server has pulled, or Ollama's cloud models, right in the Assistant's menu." },
+      { icon: "dollar", title: "No charge for each answer", text: "Your own computer costs nothing to ask. Ollama's cloud is a plan, not a bill for each answer." },
+    ],
+    access: [
+      "Send Ollama's cloud, or the server whose address you give, what someone asks the Assistant and what it looks up to answer: the clients, jobs, quotes and other records that person's role can see",
+      "Nothing on its own: it works only when someone asks, as that person, within the limit set for their role",
+      "Ask your own server only at the address you give, and one on a private network only when whoever runs Crewtavo allows it",
+      "Uninstalling removes your key from Crewtavo",
+    ],
+    connectsWith: "Ollama Cloud key, or your server's address",
+    website: "https://ollama.com/",
     open: "/assistant",
   },
   quickbooks: {

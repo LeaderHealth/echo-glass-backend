@@ -52,6 +52,9 @@ export interface RouterModel {
   price: { in: number; out: number } | null;
   /** The reasoning efforts it takes; null for a model that doesn't reason. */
   efforts: string[] | null;
+  /** It can be shown a photo; and it reads a PDF itself (for one that doesn't, OpenRouter reads the PDF and gives it the words). */
+  photos: boolean;
+  files: boolean;
 }
 
 interface Listed {
@@ -61,6 +64,7 @@ interface Listed {
   expiration_date?: unknown;
   pricing?: { prompt?: unknown; completion?: unknown } | null;
   supported_parameters?: unknown;
+  architecture?: { input_modalities?: unknown } | null;
   reasoning?: { supported_efforts?: unknown } | null;
 }
 
@@ -77,6 +81,7 @@ export function routerModel(m: Listed, now = Date.now()): RouterModel | null {
   const per = (v: unknown) => (typeof v === "string" || typeof v === "number" ? Number(v) * 1_000_000 : NaN);
   const [paidIn, paidOut] = [per(m.pricing?.prompt), per(m.pricing?.completion)];
   const params = Array.isArray(m.supported_parameters) ? m.supported_parameters : [];
+  const takes = Array.isArray(m.architecture?.input_modalities) ? m.architecture.input_modalities : [];
   const efforts = Array.isArray(m.reasoning?.supported_efforts) ? m.reasoning.supported_efforts.filter((e): e is string => typeof e === "string") : null;
   return {
     id: m.id,
@@ -85,6 +90,8 @@ export function routerModel(m: Listed, now = Date.now()): RouterModel | null {
     context: typeof m.context_length === "number" && m.context_length > 0 ? m.context_length : 0,
     price: paidIn >= 0 && paidOut >= 0 ? { in: paidIn, out: paidOut } : null,
     efforts: efforts?.length ? efforts : params.includes("reasoning") ? ["low", "medium", "high"] : null,
+    photos: takes.includes("image"),
+    files: takes.includes("file"),
   };
 }
 

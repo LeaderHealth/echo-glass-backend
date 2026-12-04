@@ -1,7 +1,7 @@
 /**
- * Every model OpenRouter offers, hundreds of them, one search away from the model menu: the ones
- * this person picked before, the most used, then each maker's. Typing narrows them by name or
- * maker; each shows how much conversation it takes and what it costs.
+ * Every model OpenRouter and Ollama offer, hundreds of them, one search away from the model menu:
+ * the ones this person picked before, OpenRouter's most used, then each maker's. Typing narrows
+ * them by name or maker; each shows how much conversation it takes and what it costs.
  */
 import type { ChatModel } from "@crewtavo/core/assistantChat";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -22,24 +22,29 @@ interface Group {
   mixed: boolean;
 }
 
+/** Whose a model is, where its maker isn't named: Ollama's are its own group. */
+export const makerOf = (m: ChatModel) => m.maker ?? ({ claude: "Claude", chatgpt: "ChatGPT", ollama: "Ollama", openrouter: "Other" } as const)[m.service];
+
 /** The list as it shows: found ones when searching, else recent, most used, then by maker (the makers with the most used models first). */
 export function modelGroups(all: ChatModel[], recent: ChatModel[], query: string): Group[] {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (terms.length) {
     const found = all.filter((m) => {
-      const words = `${m.maker ?? ""} ${m.name} ${m.id}`.toLowerCase();
+      const words = `${makerOf(m)} ${m.name} ${m.id}`.toLowerCase();
       return terms.every((t) => words.includes(t));
     });
     return found.length ? [{ title: found.length === 1 ? "1 model" : `${found.length} models`, models: found, mixed: true }] : [];
   }
   const known = new Map(all.map((m) => [m.id, m]));
   const groups: Group[] = [];
-  // A recent one as it is now (its price may have changed); gone from OpenRouter, it's left out.
+  // A recent one as it is now (its price may have changed); one no longer offered is left out.
   const again = recent.flatMap((m) => known.get(m.id) ?? []);
   if (again.length) groups.push({ title: "Recent", models: again, mixed: true });
-  if (all.length > POPULAR) groups.push({ title: "Most used this week", models: all.slice(0, POPULAR), mixed: true });
+  // OpenRouter sends its own most used first.
+  const routed = all.filter((m) => m.service === "openrouter");
+  if (routed.length > POPULAR) groups.push({ title: "Most used this week", models: routed.slice(0, POPULAR), mixed: true });
   const makers = new Map<string, ChatModel[]>();
-  for (const m of all) makers.set(m.maker ?? "Other", [...(makers.get(m.maker ?? "Other") ?? []), m]);
+  for (const m of all) makers.set(makerOf(m), [...(makers.get(makerOf(m)) ?? []), m]);
   for (const [maker, models] of makers) groups.push({ title: maker, count: models.length, models, mixed: false });
   return groups;
 }
@@ -73,7 +78,7 @@ export function ModelBrowser({ open, onClose, current, recent, onPick }: { open:
 
   let at = 0;
   return (
-    <Dialog open={open} onClose={onClose} onExited={() => setQuery("")} title="All models" description="From OpenRouter, with what each costs per million tokens it reads and writes." className={styles.modelsDialog}>
+    <Dialog open={open} onClose={onClose} onExited={() => setQuery("")} title="All models" description="Every model your AI apps offer. A price is per million tokens read and written." className={styles.modelsDialog}>
       <div className={`dialog-body ${styles.models}`}>
         <label className={styles.modelSearch}>
           <Icon name="search" size={16} />
@@ -94,14 +99,14 @@ export function ModelBrowser({ open, onClose, current, recent, onPick }: { open:
         </label>
         <div className={styles.modelList} id="assistant-models" role="listbox" aria-label="Models" ref={list}>
           {models.isLoading ? (
-            <p className={styles.modelsNote} role="status">Getting OpenRouter's models…</p>
+            <p className={styles.modelsNote} role="status">Getting the models…</p>
           ) : models.error ? (
             <div className={styles.modelsNote}>
               <p>{models.error.message}</p>
               <Button size="sm" onClick={() => void models.refetch()}>Try again</Button>
             </div>
           ) : !rows.length ? (
-            <p className={styles.modelsNote}>{query.trim() ? `No model matches "${query.trim()}".` : "OpenRouter's models couldn't be listed just now. Try again in a moment."}</p>
+            <p className={styles.modelsNote}>{query.trim() ? `No model matches "${query.trim()}".` : "The models couldn't be listed just now. Try again in a moment."}</p>
           ) : (
             groups.map((group) => (
               <div key={group.title} role="group" aria-label={group.title}>
@@ -111,7 +116,8 @@ export function ModelBrowser({ open, onClose, current, recent, onPick }: { open:
                 </div>
                 {group.models.map((model) => {
                   const index = at++;
-                  const sub = [group.mixed ? model.maker : null, modelContext(model.context) && `${modelContext(model.context)} context`].filter(Boolean).join(" · ");
+                  // An Ollama model says its size and where it runs; OpenRouter's, who made it.
+                  const sub = [model.service === "ollama" ? model.about : group.mixed ? model.maker : null, modelContext(model.context) && `${modelContext(model.context)} context`].filter(Boolean).join(" · ");
                   return (
                     <button
                       key={`${group.title}-${model.id}`}

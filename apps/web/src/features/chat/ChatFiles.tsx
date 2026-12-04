@@ -40,7 +40,7 @@ export const attachmentLabel = (file: ChatAttachment) => {
 const nameOf = (file: ChatAttachment) => file.name?.trim() || file.path.split("/").pop() || t("File");
 
 /** A chat file as the file viewer opens it: read-only, known by the id in its stored name. */
-function viewerFile(file: ChatAttachment, companyId: string): ViewerFile {
+export function viewerFile(file: ChatAttachment, companyId: string): ViewerFile {
   const stored = file.path.split("/").pop() ?? file.path;
   const ending = /\.([a-z0-9]+)$/i.exec(stored)?.[1]?.toLowerCase() ?? "";
   return {

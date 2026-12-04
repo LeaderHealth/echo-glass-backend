@@ -3,7 +3,7 @@
  * the newest words while they come in, and the composer under it. Before the first question it
  * shows `hello` instead, which places the composer itself.
  */
-import type { ChatContext, ChatMessage } from "@crewtavo/core/assistantChat";
+import type { ChatContext, ChatFile, ChatMessage } from "@crewtavo/core/assistantChat";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { confirm } from "@/components/ui/Confirm";
@@ -42,9 +42,9 @@ export function Conversation({
   const answering = useAnswering(chatId);
   const actions = useChatActions();
   // The first question of a new chat, shown until the chat it starts exists.
-  const [asking, setAsking] = useState<string | null>(null);
+  const [asking, setAsking] = useState<{ text: string; files: ChatFile[] } | null>(null);
   // A first question turned away, for the composer that comes back with the empty chat: the one it was typed in is gone.
-  const [givenBack, setGivenBack] = useState("");
+  const [givenBack, setGivenBack] = useState<{ text: string; files: ChatFile[] }>({ text: "", files: [] });
   const busy = answering || asking !== null;
   // Still on screen: a chat that starts after the person left for another screen doesn't pull them back.
   const here = useRef(true);
@@ -63,14 +63,14 @@ export function Conversation({
   const named = useMemo(() => [...options.models, ...prefs.recent], [options.models, prefs.recent]);
   const settings = () => ({ model: model!.id, thinking: prefs.thinking, access: prefs.access });
   /** Resolves false when it was turned away before an answer started, so the composer gives the words back. */
-  const send = async (text: string) => {
+  const send = async (text: string, files: ChatFile[] = []) => {
     if (!model || busy) return false;
     if (!chatId) {
       slideFrom.current = box.current?.getBoundingClientRect().top ?? null;
-      setAsking(text);
+      setAsking({ text, files });
     }
     let turnedAway = false;
-    await ask(queryClient, company.id, "/assistant/ask", { chat_id: chatId ?? undefined, text, context: context ?? null, ...settings() }, {
+    await ask(queryClient, company.id, "/assistant/ask", { chat_id: chatId ?? undefined, text, files, context: context ?? null, ...settings() }, {
       chatId,
       onChat: (id) => {
         if (!here.current) return;
@@ -79,7 +79,7 @@ export function Conversation({
       },
       onError: (message) => {
         turnedAway = true;
-        if (!chatId) setGivenBack(text);
+        if (!chatId) setGivenBack({ text, files });
         toast.error(message);
       },
       onGone,
@@ -142,7 +142,8 @@ export function Conversation({
         busy={busy}
         onSend={send}
         onStop={answering && chatId ? () => void actions.stop(chatId).catch((e: Error) => toast.error(e.message)) : undefined}
-        draft={givenBack}
+        draft={givenBack.text}
+        draftFiles={givenBack.files}
         context={context}
         onDropContext={onDropContext}
         placeholder={chatId ? "Reply to Crewtavo" : "Ask Crewtavo"}
@@ -156,7 +157,7 @@ export function Conversation({
     <div className={styles.conversationBody} data-variant={variant}>
       <div className={styles.scroller} ref={scroller} onScroll={onScroll}>
         <div className={styles.thread}>
-          {asking !== null ? <Asking text={asking} /> : isLoading ? null : <Thread messages={messages} models={named} busy={busy} actions={threadActions} />}
+          {asking !== null ? <Asking text={asking.text} files={asking.files} /> : isLoading ? null : <Thread messages={messages} models={named} busy={busy} actions={threadActions} />}
         </div>
       </div>
       {/* For a screen reader: that it's answering, and when the answer is there or wants an OK. The words themselves are read from the thread. */}

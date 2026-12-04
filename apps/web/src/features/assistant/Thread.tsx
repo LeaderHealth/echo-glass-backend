@@ -4,13 +4,16 @@
  * wants an OK for, and, under the last one, asking again and the tries it has had (2 / 2).
  */
 import { markdownToGuide } from "@crewtavo/core/markdown";
-import type { ChatChange, ChatMessage, ChatModel } from "@crewtavo/core/assistantChat";
+import { chatFileKind, type ChatChange, type ChatFile, type ChatMessage, type ChatModel } from "@crewtavo/core/assistantChat";
 import { useMemo, useState, type MouseEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { BrandMark } from "@/components/shell/BrandMark";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { FileCard, viewerFile } from "@/features/chat/ChatFiles";
+import { FileViewer } from "@/features/files/FileViewer";
 import { isAppPath, sanitizeHtml } from "@/lib/html";
-import { useFailure } from "./data";
+import { useSession } from "@/lib/session";
+import { useFailure, useFileLinks } from "./data";
 import styles from "./assistant.module.css";
 
 export interface ThreadActions {
@@ -45,7 +48,8 @@ export function Thread({ messages, models, busy, actions }: { messages: ChatMess
         return (
           <div key={q.id}>
             <div className={styles.question}>
-              <div className={styles.bubble}>{q.text}</div>
+              <SentFiles files={q.files ?? []} />
+              {q.text && <div className={styles.bubble}>{q.text}</div>}
             </div>
             {shown && <Answer answer={shown} tries={last ? tries : [shown]} last={last} busy={busy} models={models} actions={actions} />}
           </div>
@@ -55,12 +59,37 @@ export function Thread({ messages, models, busy, actions }: { messages: ChatMess
   );
 }
 
+/** What went with a question: photos as thumbnails, files as cards. Each opens in the app's own file viewer. */
+function SentFiles({ files }: { files: ChatFile[] }) {
+  const { company } = useSession();
+  const links = useFileLinks(files);
+  const [open, setOpen] = useState<ChatFile | null>(null);
+  if (!files.length) return null;
+  const photos = files.filter((f) => chatFileKind(f) === "photo");
+  return (
+    <div className={styles.sent}>
+      {photos.length > 0 && (
+        <div className={styles.sentPhotos} data-many={photos.length > 1 || undefined}>
+          {photos.map((f) => (
+            <button key={f.path} type="button" onClick={() => setOpen(f)} aria-label={`Open ${f.name}`}>
+              {links[f.path] && <img src={links[f.path]} alt={f.name} loading="lazy" />}
+            </button>
+          ))}
+        </div>
+      )}
+      {files.filter((f) => !photos.includes(f)).map((f) => <FileCard key={f.path} file={f} />)}
+      {open && <FileViewer file={viewerFile(open, company.id)} canEdit={false} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
+
 /** The question asked before the chat exists, while its answer starts. */
-export function Asking({ text }: { text: string }) {
+export function Asking({ text, files = [] }: { text: string; files?: ChatFile[] }) {
   return (
     <>
       <div className={styles.question}>
-        <div className={styles.bubble}>{text}</div>
+        <SentFiles files={files} />
+        {text && <div className={styles.bubble}>{text}</div>}
       </div>
       <div className={styles.answer}>
         <span className={styles.who}><BrandMark size={19} /></span>

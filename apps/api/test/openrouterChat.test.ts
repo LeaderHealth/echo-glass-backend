@@ -29,9 +29,9 @@ const admin = {
     insert: async (row: Record<string, unknown>) => (table === "ai_usage" && state.used.push(row), { error: null }),
   }),
 };
-const row = (fields: Partial<Row>): Row => ({ id: "a1", chat_id: "c1", role: "assistant", reply_to: "q1", current: true, text: "", context: null, note: null, steps: [], changes: [], thought: null, state: "working", model: "acme/quick-1", transcript: [], pending: null, created_at: "2026-12-03T15:00:00Z", ...fields });
-const QUICK: RouterModel = { id: "acme/quick-1", name: "Quick 1", maker: "Acme", context: 200_000, price: { in: 1, out: 4 }, efforts: ["minimal", "high"] };
-const PLAIN: RouterModel = { id: "other/plain:free", name: "Plain (free)", maker: "Other", context: 32_000, price: { in: 0, out: 0 }, efforts: null };
+const row = (fields: Partial<Row>): Row => ({ id: "a1", chat_id: "c1", role: "assistant", reply_to: "q1", current: true, text: "", context: null, files: [], note: null, steps: [], changes: [], thought: null, state: "working", model: "acme/quick-1", transcript: [], pending: null, created_at: "2026-12-03T15:00:00Z", ...fields });
+const QUICK: RouterModel = { id: "acme/quick-1", name: "Quick 1", maker: "Acme", context: 200_000, price: { in: 1, out: 4 }, efforts: ["minimal", "high"], photos: true, files: false };
+const PLAIN: RouterModel = { id: "other/plain:free", name: "Plain (free)", maker: "Other", context: 32_000, price: { in: 0, out: 0 }, efforts: null, photos: false, files: false };
 
 function turn(events: ChatEvent[], fields: Partial<Turn> = {}): Turn {
   return {
@@ -42,7 +42,7 @@ function turn(events: ChatEvent[], fields: Partial<Turn> = {}): Turn {
     readOnly: false,
     model: { id: "acme/quick-1", service: "openrouter", name: "Quick 1", about: "" },
     thinking: "standard",
-    services: { claude: null, chatgpt: null, openrouter: { apiKey: "or-key", models: [QUICK, PLAIN] }, preferred: "chatgpt" },
+    services: { claude: null, chatgpt: null, openrouter: { apiKey: "or-key", models: [QUICK, PLAIN] }, preferred: "chatgpt", ollama: null, only: null },
     history: [row({ id: "q1", role: "user", reply_to: null, text: "What's open for Smith?", note: "It's Thursday." })],
     answer: row({}),
     emit: (event) => events.push(event),
@@ -139,7 +139,7 @@ describe("OpenRouter's models", () => {
   it("offers the most used in the menu, takes any other of its models by id, and none without the app", () => {
     const env = {} as Env;
     const many = Array.from({ length: 9 }, (_, i): RouterModel => ({ ...QUICK, id: `acme/m${i}`, name: `M${i}` }));
-    const services = { claude: { apiKey: "k" }, chatgpt: null, openrouter: { apiKey: "o", models: many }, preferred: "claude" as const };
+    const services = { claude: { apiKey: "k" }, chatgpt: null, openrouter: { apiKey: "o", models: many }, preferred: "claude" as const, ollama: null, only: null };
     const offered = chatModels(env, services);
     expect(offered.models.filter((m) => m.service === "openrouter").map((m) => m.id)).toEqual(["acme/m0", "acme/m1", "acme/m2", "acme/m3"]);
     expect(offered.model).toBe("claude-sonnet-5-5");
@@ -155,7 +155,9 @@ describe("OpenRouter's models", () => {
 
   it("reads a model from OpenRouter's list: maker and name, price per million, the efforts it takes", () => {
     const listed = { id: "acme/quick-1:free", name: "Acme: Quick 1 (free)", context_length: 200000, pricing: { prompt: "0.000001", completion: "0.000004" }, supported_parameters: ["tools", "reasoning"], reasoning: { supported_efforts: ["low", "high"] } };
-    expect(routerModel(listed)).toEqual({ id: "acme/quick-1:free", name: "Quick 1 (free)", maker: "Acme", context: 200000, price: { in: 1, out: 4 }, efforts: ["low", "high"] });
+    expect(routerModel(listed)).toEqual({ id: "acme/quick-1:free", name: "Quick 1 (free)", maker: "Acme", context: 200000, price: { in: 1, out: 4 }, efforts: ["low", "high"], photos: false, files: false });
+    // What it can be shown: a photo, and a PDF it reads itself.
+    expect(routerModel({ ...listed, architecture: { input_modalities: ["text", "image", "file"] } })).toMatchObject({ photos: true, files: true });
     expect(routerModel({ ...listed, name: "Quick", reasoning: null, supported_parameters: ["tools"], pricing: { prompt: "-1", completion: "-1" } })).toMatchObject({ name: "Quick", maker: "Acme", price: null, efforts: null });
     // Gone, or not shaped like one of its ids.
     expect(routerModel({ ...listed, expiration_date: "2020-01-01" })).toBeNull();

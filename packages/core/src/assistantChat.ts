@@ -61,7 +61,7 @@ export function chatAlwaysAsks(level: ChatLevel, tool: string, input: unknown): 
 export type ChatThinking = "off" | "standard" | "extended";
 export const CHAT_THINKING: readonly ChatThinking[] = ["off", "standard", "extended"];
 
-export type ChatService = "claude" | "chatgpt" | "openrouter";
+export type ChatService = "claude" | "chatgpt" | "openrouter" | "ollama";
 export interface ChatModel {
   id: string;
   service: ChatService;
@@ -71,10 +71,49 @@ export interface ChatModel {
   maker?: string;
   context?: number;
   price?: { in: number; out: number } | null;
+  /** What it can't be given with a question. Left out, it takes photos and PDFs both, as Claude's and OpenAI's models do. */
+  cant?: Array<"photos" | "pdfs">;
 }
 
+/** Ollama's models are kept as "ollama:" and the name Ollama gives them ("ollama:qwen3:8b"), since those names look like anyone's. */
+export const OLLAMA_MODEL = "ollama:";
+export const isOllamaModel = (id: string | null | undefined): boolean => typeof id === "string" && id.startsWith(OLLAMA_MODEL);
 /** OpenRouter's models are "maker/model"; Claude's and OpenAI's own ids never hold a slash. */
-export const isRouterModel = (id: string | null | undefined): boolean => typeof id === "string" && id.includes("/");
+export const isRouterModel = (id: string | null | undefined): boolean => typeof id === "string" && id.includes("/") && !isOllamaModel(id);
+
+/**
+ * A photo or file sent with a question (assistant_messages.files). It's stored in the person's own
+ * folder, <company>/ai-chat/<user>/, which only they read; the AI is shown it with the question.
+ */
+export interface ChatFile {
+  path: string;
+  name: string;
+  type: string;
+  size: number;
+}
+/** The most sent with one question, and the largest each may be (a photo is shrunk before it's stored). */
+export const CHAT_FILES_MOST = 6;
+export const CHAT_FILE_BYTES = 10 * 1024 * 1024;
+export const CHAT_PHOTO_TYPES: readonly string[] = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+/** Files read as words, by their ending: a browser's own guess at a type differs from one computer to the next. */
+export const CHAT_TEXT_ENDINGS: readonly string[] = ["txt", "md", "csv", "tsv", "json", "xml", "html", "log", "yaml", "yml"];
+export type ChatFileKind = "photo" | "pdf" | "text";
+const ending = (name: string) => (name.includes(".") ? name.split(".").pop()!.toLowerCase() : "");
+/** What a file is to the chat, by its type and name; null for one it can't take (a Word file, a spreadsheet, a video). */
+export function chatFileKind(file: { name: string; type: string }): ChatFileKind | null {
+  if (CHAT_PHOTO_TYPES.includes(file.type)) return "photo";
+  if (file.type === "application/pdf" || (!file.type && ending(file.name) === "pdf")) return "pdf";
+  if (CHAT_TEXT_ENDINGS.includes(ending(file.name)) && !file.type.startsWith("image/") && !file.type.startsWith("video/") && !file.type.startsWith("audio/")) return "text";
+  return null;
+}
+/** Whether a model can be given a file of this kind. Every model reads words. */
+export const modelTakes = (model: Pick<ChatModel, "cant"> | null | undefined, kind: ChatFileKind): boolean => kind === "text" || !model?.cant?.includes(kind === "photo" ? "photos" : "pdfs");
+
+/** The models an owner or admin keeps everyone's chats to (companies.settings.assistants.models, a list of model ids); null for every model. */
+export function chatModelsAllowed(assistants: { models?: unknown } | null | undefined): string[] | null {
+  const list = Array.isArray(assistants?.models) ? assistants.models.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 160).slice(0, 500) : [];
+  return list.length ? list : null;
+}
 
 /** The Claude models it offers, best first. ChatGPT's come from the company's key (Apps → ChatGPT). */
 export const CLAUDE_CHAT_MODELS: readonly ChatModel[] = [
@@ -129,6 +168,8 @@ export interface ChatMessage {
   current: boolean;
   text: string;
   context: ChatContext | null;
+  /** What was sent with a question. */
+  files: ChatFile[];
   steps: ChatStep[];
   changes: ChatChange[];
   thought: ChatThought | null;

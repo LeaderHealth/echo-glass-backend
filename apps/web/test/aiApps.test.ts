@@ -36,6 +36,18 @@ describe("the Claude and ChatGPT apps", () => {
     expect(info.open).toBe("/assistant");
   });
 
+  it("Ollama says where what the Assistant looks up goes, both ways it runs, and what it can't do", () => {
+    const info = APP_INFO.ollama!;
+    expect(info.access[0]).toMatch(/^Send Ollama's cloud, or the server whose address you give/);
+    expect(info.access.join(" ")).toContain("one on a private network only when whoever runs Crewtavo allows it");
+    expect(info.about).toContain("It powers the Assistant chat only");
+    expect(info.about).toContain("don't count toward the monthly AI budgets");
+    expect(info.about).toContain("none of them read PDFs here");
+    expect(info.open).toBe("/assistant");
+    // Its own setup (cloud or an address), not the one-key card the other AI apps use.
+    expect(source("features/apps/AppDetailPage.tsx")).toContain("<OllamaPanel");
+  });
+
   it("ChatGPT says both ways to pay, and whose asks a plan covers", () => {
     const info = APP_INFO.chatgpt!;
     expect(info.access).toContain("With an API key, OpenAI bills your API account directly for what's used");
