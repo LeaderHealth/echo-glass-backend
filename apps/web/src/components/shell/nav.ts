@@ -19,7 +19,7 @@ export interface NavItem {
   countries?: string[]; // only for a business in one of these countries (companies.country, core countries.ts businessCountry)
   foot?: boolean; // kept with Settings at the sidebar's foot, in view however long the list is
   go?: string; // G then this key opens it from anywhere (shown in search beside it)
-  ai?: boolean; // not for a role an owner or admin turned AI off for (Settings → AI assistants)
+  ai?: boolean; // the Assistant: listed once the business has an AI for it (features/assistant useAssistantOffered), and not for a role AI is off for (Settings → AI assistants)
 }
 
 /**

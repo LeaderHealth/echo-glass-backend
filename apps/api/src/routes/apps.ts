@@ -26,6 +26,7 @@ import { AbcProblem, chooseAbcAccount, connectAbc, settingsOf as abcSettingsOf }
 import { describeAccount, retryAccounting } from "../integrations/accounting";
 import { deleteVisitsCalendar, describeGoogleAccount, pushUpcomingVisits } from "../integrations/calendars";
 import { loadPlan } from "../integrations/chatgptPlan";
+import { checkOpenRouterKey } from "../integrations/openrouter";
 import { checkFalKey } from "../integrations/fal";
 import { checkOpenMeteoKey } from "../services/forecast";
 import { checkLobKey, LobProblem, type LobSettings } from "../integrations/lob";
@@ -834,6 +835,11 @@ apps.put("/apps/:provider/key", requireUser, requireCompany(ADMINS, "apps"), asy
   // reached or is busy the key isn't saved unchecked: it says to try again, as the checks above do.
   if (provider === "anthropic") {
     const problem = await checkAnthropicKey(c.env, body.api_key);
+    if (problem) throw new HttpError(400, problem);
+  }
+  // OpenRouter: checked by asking it about the key (free), for the same reason.
+  if (provider === "openrouter") {
+    const problem = await checkOpenRouterKey(c.env, body.api_key);
     if (problem) throw new HttpError(400, problem);
   }
   // OpenAI: checked by listing the models the key can use (free). The list is kept for the admin to

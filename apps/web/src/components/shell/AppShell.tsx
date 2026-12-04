@@ -17,7 +17,7 @@ import { TaskIsland } from "../ui/TaskIsland";
 import { topLayerProps, useSpace, useTopLayer } from "../ui/topLayer";
 import { CommandPalette, openPalette } from "./CommandPalette";
 import { useChatBadge, useChatLive } from "@/features/chat/data";
-import { useAssistantOptions } from "@/features/assistant/data";
+import { useAssistantOffered } from "@/features/assistant/data";
 import { useWaitingCount } from "@/features/messages/done";
 import { useMyJobs, waitingCount } from "@/features/field/myJobsData";
 import { signOutNote, subCodeWays } from "@/features/auth/textCode";
@@ -33,7 +33,9 @@ import { getLocale, showScreenLang, t } from "@/lib/i18n";
 /** The sidebar for this person: its groups, each under its name, and the links kept at its foot. */
 function useVisibleNav(): { groups: Array<{ label: string | null; items: NavItem[] }>; foot: NavItem[] } {
   const session = useSession();
-  const shown = NAV_GROUPS.map((group, i) => ({ label: NAV_GROUP_LABELS[i] ?? null, items: group.filter((item) => navVisible(session, item)) }));
+  // The Assistant is listed once the business has an AI for it to answer with (Apps → Claude or ChatGPT).
+  const assistant = useAssistantOffered(!isSub(session));
+  const shown = NAV_GROUPS.map((group, i) => ({ label: NAV_GROUP_LABELS[i] ?? null, items: group.filter((item) => navVisible(session, item) && (!item.ai || assistant)) }));
   return {
     groups: shown.map((g) => ({ ...g, items: g.items.filter((item) => !item.foot) })).filter((g) => g.items.length),
     foot: shown.flatMap((g) => g.items.filter((item) => item.foot)),
@@ -149,7 +151,7 @@ const PANEL_KEY = "crewtavo.assistant.open";
 const phone = () => window.matchMedia("(max-width: 900px)").matches;
 
 function useAssistantPanel(sub: boolean, pathname: string) {
-  const options = useAssistantOptions(!sub);
+  const available = useAssistantOffered(!sub);
   const [open, setOpen] = useState(() => {
     try {
       return !phone() && localStorage.getItem(PANEL_KEY) === "1";
@@ -174,7 +176,7 @@ function useAssistantPanel(sub: boolean, pathname: string) {
     if (phone()) setOpen(false);
   }, [pathname]);
   // Offered once the business has an AI connected and the assistant on; its own page has no need of it.
-  const offered = !sub && Boolean(options.data && !options.data.off_reason) && !/^\/assistant(\/|$)/.test(pathname);
+  const offered = available && !/^\/assistant(\/|$)/.test(pathname);
   return { offered, open: offered && open, set };
 }
 

@@ -670,7 +670,7 @@ export const APP_INFO: Record<string, AppInfo> = {
     developer: "Anthropic",
     tagline: "Crewtavo's AI on your own Anthropic key",
     about:
-      "Power Crewtavo's own AI with Claude: rewriting a message, drafting a quote, a campaign, a caption or a reply to a review, answering a crew's question from your guides, and reading receipts. Add your Anthropic API key and everyone's asks, and anything Crewtavo drafts by itself, use it; Anthropic bills your account for what's used. Only what an ask is about goes to Anthropic: the message to rewrite, the request and price list a quote is drafted from, the review a reply answers, the parts of your guides that match a question, the receipt to read. To use Crewtavo from inside Claude instead, add the connector in Settings → AI assistants.",
+      "Power Crewtavo's own AI with Claude: rewriting a message, drafting a quote, a campaign, a caption or a reply to a review, answering a crew's question from your guides, and reading receipts. It also answers in the Assistant, Crewtavo's own AI chat, which looks things up and makes changes as the person asking. Add your Anthropic API key and everyone's asks, and anything Crewtavo drafts by itself, use it; Anthropic bills your account for what's used. Only what an ask is about goes to Anthropic: the message to rewrite, the request and price list a quote is drafted from, the review a reply answers, the parts of your guides that match a question, the receipt to read. To use Crewtavo from inside Claude instead, add the connector in Settings → AI assistants.",
     highlights: [
       { icon: "sparkle", title: "Drafts and answers", text: "Rewrites, quote and campaign drafts, captions, review replies and answers from your guides." },
       { icon: "receipt", title: "Receipts read for you", text: "A photo or a supplier's invoice fills in the expense for you to check, once you turn reading on." },
@@ -679,7 +679,7 @@ export const APP_INFO: Record<string, AppInfo> = {
     access: [
       "Send Anthropic what an ask is about: the message to rewrite, the request and price list a quote is drafted from, the review a reply answers, the receipt to read",
       "Send the parts of your guides that match a question, to answer it",
-      "Nothing else: it can't look things up in Crewtavo or change anything",
+      "In the Assistant chat, send what someone asks and what it looks up to answer: the records that person's role can see. It changes things only as that person, within the limit set for their role",
       "Anthropic bills your account directly for what's used",
       "Uninstalling removes your key from Crewtavo",
     ],
@@ -724,7 +724,7 @@ export const APP_INFO: Record<string, AppInfo> = {
     developer: "OpenAI",
     tagline: "Crewtavo's AI on your OpenAI key or your ChatGPT plan",
     about:
-      "Power Crewtavo's own AI with OpenAI: rewriting a message, drafting a quote, a campaign, a caption or a reply to a review, answering a crew's question from your guides, and reading receipts. There are two ways, and you can use both. An OpenAI API key is for the whole company: everyone's asks, and anything Crewtavo drafts by itself, use it, and OpenAI bills your API account for what's used. Continue with ChatGPT is each person's own: sign in with your ChatGPT account and what you ask the AI yourself is answered on your ChatGPT Plus or Pro plan, never anyone else's asks. Only what an ask is about goes to OpenAI: the message to rewrite, the request and price list a quote is drafted from, the review a reply answers, the parts of your guides that match a question, the receipt to read. To use Crewtavo from inside ChatGPT instead, add the connector in Settings → AI assistants.",
+      "Power Crewtavo's own AI with OpenAI: rewriting a message, drafting a quote, a campaign, a caption or a reply to a review, answering a crew's question from your guides, and reading receipts. With an API key it also answers in the Assistant, Crewtavo's own AI chat, which looks things up and makes changes as the person asking. There are two ways, and you can use both. An OpenAI API key is for the whole company: everyone's asks, and anything Crewtavo drafts by itself, use it, and OpenAI bills your API account for what's used. Continue with ChatGPT is each person's own: sign in with your ChatGPT account and what you ask the AI yourself is answered on your ChatGPT Plus or Pro plan, never anyone else's asks. Only what an ask is about goes to OpenAI: the message to rewrite, the request and price list a quote is drafted from, the review a reply answers, the parts of your guides that match a question, the receipt to read. To use Crewtavo from inside ChatGPT instead, add the connector in Settings → AI assistants.",
     highlights: [
       { icon: "sparkle", title: "Drafts and answers", text: "Rewrites, quote and campaign drafts, captions, review replies and answers from your guides." },
       { icon: "receipt", title: "Receipts read for you", text: "A photo or a supplier's invoice fills in the expense for you to check, once you turn reading on." },
@@ -733,13 +733,33 @@ export const APP_INFO: Record<string, AppInfo> = {
     access: [
       "Send OpenAI what an ask is about: the message to rewrite, the request and price list a quote is drafted from, the review a reply answers, the receipt to read",
       "Send the parts of your guides that match a question, to answer it",
-      "Nothing else: it can't look things up in Crewtavo or change anything",
+      "In the Assistant chat (with an API key), send what someone asks and what it looks up to answer: the records that person's role can see. It changes things only as that person, within the limit set for their role",
       "With an API key, OpenAI bills your API account directly for what's used",
       "With Continue with ChatGPT, your own ChatGPT plan pays for what you ask yourself, and what you ask goes to OpenAI on your own account",
       "Uninstalling removes your key from Crewtavo and signs your ChatGPT plan out",
     ],
     connectsWith: "OpenAI key or ChatGPT sign-in",
     website: "https://chatgpt.com/",
+  },
+  openrouter: {
+    developer: "OpenRouter",
+    tagline: "Hundreds of AI models for the Assistant, on one key",
+    about:
+      "OpenRouter is one account for AI models from many makers: Anthropic, OpenAI, Google, Meta, Mistral, DeepSeek and dozens more, some of them free. Add your OpenRouter key and Crewtavo's Assistant offers them all: the most used sit in its model menu, and the rest are a search away, each with its price. OpenRouter bills your account for what's used, and what each answer cost counts toward the monthly AI budgets you set in Settings → AI assistants. It powers the Assistant chat only: writing help, answers from your guides and receipt reading still use Claude or ChatGPT. What the Assistant looks up to answer someone goes to OpenRouter and on to the maker of the model they picked, so pick models from makers you're comfortable sending your business's records to.",
+    highlights: [
+      { icon: "sparkle", title: "Any model you like", text: "Search hundreds of models by name or maker, with each one's price beside it." },
+      { icon: "dollar", title: "One bill, held to budget", text: "OpenRouter bills your account, and each answer's real cost counts toward your team's AI budgets." },
+      { icon: "lock", title: "Held to each person's role", text: "Whatever the model, the Assistant sees and changes only what the person asking can." },
+    ],
+    access: [
+      "Send OpenRouter, and through it the maker of the model picked, what someone asks the Assistant and what it looks up to answer: the clients, jobs, quotes and other records that person's role can see",
+      "Nothing on its own: it works only when someone asks, as that person, within the limit set for their role",
+      "OpenRouter bills your account directly for what's used",
+      "Uninstalling removes your key from Crewtavo",
+    ],
+    connectsWith: "Key from OpenRouter",
+    website: "https://openrouter.ai/",
+    open: "/assistant",
   },
   quickbooks: {
     developer: "Intuit",

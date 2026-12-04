@@ -28,7 +28,8 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
   const { pathname } = useLocation();
   const options = useAssistantOptions();
   const record = useRecordContext(pathname);
-  const CHAT_KEY = panelChatKey(useSession().company.id);
+  const session = useSession();
+  const CHAT_KEY = panelChatKey(session.company.id, session.userId);
   const [chatId, setChatId] = useState<string | null>(() => sessionStorage.getItem(CHAT_KEY));
   // Taken off a question with the chip's ×, until another record opens.
   const [dropped, setDropped] = useState<string | null>(null);
@@ -41,6 +42,17 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
     else sessionStorage.removeItem(CHAT_KEY);
   }, [chatId, CHAT_KEY]);
 
+  // Opened, it takes the keyboard: the box on a desktop, the panel itself on a phone (so its keyboard doesn't jump up unasked).
+  // Closed, the keyboard goes back to where it was, the sparkle in the top bar as a rule.
+  useEffect(() => {
+    const from = document.activeElement as HTMLElement | null;
+    const el = panel.current;
+    ((window.matchMedia("(pointer: fine)").matches && el?.querySelector("textarea")) || el)?.focus();
+    return () => {
+      if (from?.isConnected && (!document.activeElement || document.activeElement === document.body)) from.focus();
+    };
+  }, []);
+
   useEffect(() => {
     // Not while a dialog or a menu is open over it (a toast or banner, popover="manual", doesn't count): Escape is theirs.
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && !document.querySelector('dialog[open], [popover="auto"]:popover-open') && onClose();
@@ -49,7 +61,7 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
   }, [onClose]);
 
   return (
-    <aside ref={panel} className={styles.panel} aria-label="Assistant">
+    <aside ref={panel} className={styles.panel} aria-label="Assistant" tabIndex={-1}>
       <header className={styles.panelHead}>
         <BrandMark size={18} />
         <h2>Assistant</h2>
@@ -75,6 +87,7 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
             chatId={chatId}
             options={options.data}
             onChat={setChatId}
+            onGone={() => setChatId(null)}
             context={context}
             onDropContext={record ? () => setDropped(record.id) : undefined}
             hello={(composer, send) => <PanelHello context={context} composer={composer} send={send} />}

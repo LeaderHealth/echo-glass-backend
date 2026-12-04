@@ -9,7 +9,8 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { Menu, type MenuEntry } from "@/components/ui/Menu";
 import { TEAM_LIMITS_NOTE, TeamAiLimits } from "@/features/apps/TeamAiLimits";
 import { hasRole, useSession } from "@/lib/session";
-import type { AssistantArea, AssistantOptions, ChatPrefs } from "./data";
+import { modelPrice, withRecent, type AssistantArea, type AssistantOptions, type ChatPrefs } from "./data";
+import { ModelBrowser } from "./ModelBrowser";
 import styles from "./assistant.module.css";
 
 export const LEVELS: Record<ChatLevel, { label: string; icon: IconName; about: string }> = {
@@ -35,6 +36,7 @@ export function Composer({
   model,
   busy,
   onSend,
+  onStop,
   draft = "",
   context,
   onDropContext,
@@ -48,6 +50,8 @@ export function Composer({
   busy: boolean;
   /** False (in time) when the question didn't go: the words come back to the box. */
   onSend: (text: string) => Promise<boolean>;
+  /** While an answer is being written here: stops it. */
+  onStop?: () => void;
   /** What the box starts with. */
   draft?: string;
   context?: ChatContext | null;
@@ -76,7 +80,8 @@ export function Composer({
     });
   };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+    // On a phone Return is a new line, as in team chat: the button sends.
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !window.matchMedia("(pointer: coarse)").matches) {
       e.preventDefault();
       send();
     }
@@ -112,9 +117,15 @@ export function Composer({
         <AccessPicker options={options} prefs={prefs} setPrefs={setPrefs} />
         <span className={styles.grow} />
         <ModelPicker options={options} prefs={prefs} setPrefs={setPrefs} model={model} />
-        <button type="button" className={styles.send} data-ready={ready || undefined} onClick={send} disabled={!ready} aria-label={busy ? "Still answering" : "Send"}>
-          <Icon name="arrowUp" size={18} bold />
-        </button>
+        {busy && onStop ? (
+          <button type="button" className={styles.send} data-ready onClick={onStop} aria-label="Stop answering" title="Stop">
+            <Icon name="stop" size={16} filled />
+          </button>
+        ) : (
+          <button type="button" className={styles.send} data-ready={ready || undefined} onClick={send} disabled={!ready} aria-label={busy ? "Still answering" : "Send"}>
+            <Icon name="arrowUp" size={18} bold />
+          </button>
+        )}
       </div>
     </div>
   );
@@ -188,7 +199,11 @@ function AccessPicker({ options, prefs, setPrefs }: { options: AssistantOptions;
   );
 }
 
+/** How many of OpenRouter's models the menu itself shows: the ones this person picked, then its most used. The rest are in All models. */
+const ROUTED_IN_MENU = 4;
+
 function ModelPicker({ options, prefs, setPrefs, model }: { options: AssistantOptions; prefs: ChatPrefs; setPrefs: (change: Partial<ChatPrefs>) => void; model: ChatModel | null }) {
+  const [browsing, setBrowsing] = useState(false);
   const group = (service: ChatModel["service"], heading: string): MenuEntry[] => {
     const models = options.models.filter((m) => m.service === service);
     if (!models.length) return [];
@@ -197,10 +212,16 @@ function ModelPicker({ options, prefs, setPrefs, model }: { options: AssistantOp
       ...models.map((m) => ({ label: m.name, description: m.about || undefined, checked: m.id === model?.id, onSelect: () => setPrefs({ model: m.id }) })),
     ];
   };
+  const more = options.more_models ?? 0;
+  const routed = more ? [...prefs.recent, ...options.models.filter((m) => m.service === "openrouter")].filter((m, i, all) => all.findIndex((o) => o.id === m.id) === i).slice(0, ROUTED_IN_MENU) : [];
   const items: MenuEntry[] = [
     ...group("claude", "Claude"),
     { separator: true },
     ...group("chatgpt", "ChatGPT"),
+    { separator: true },
+    { heading: "OpenRouter", hidden: !more },
+    ...routed.map((m) => ({ label: m.name, description: [m.maker, modelPrice(m)].filter(Boolean).join(" · ") || undefined, checked: m.id === model?.id, onSelect: () => setPrefs({ model: m.id }) })),
+    { label: "All models", icon: "search" as const, end: String(more), onSelect: () => setBrowsing(true), hidden: !more },
     { separator: true },
     {
       label: "Thinking",
@@ -210,18 +231,21 @@ function ModelPicker({ options, prefs, setPrefs, model }: { options: AssistantOp
     },
   ];
   return (
-    <Menu
-      items={items}
-      label="Which AI answers"
-      title="Model"
-      triggerClassName={styles.pill}
-      trigger={
-        <span className={styles.pillInner}>
-          <span>{model?.name ?? "No model"}</span>
-          <Icon name="chevronDown" size={12} />
-        </span>
-      }
-      footer={{ text: "Each AI service bills your company." }}
-    />
+    <>
+      <Menu
+        items={items}
+        label="Which AI answers"
+        title="Model"
+        triggerClassName={styles.pill}
+        trigger={
+          <span className={styles.pillInner}>
+            <span className={styles.pillModel}>{model?.name ?? "No model"}</span>
+            <Icon name="chevronDown" size={12} />
+          </span>
+        }
+        footer={{ text: "Each AI service bills your company." }}
+      />
+      {more > 0 && <ModelBrowser open={browsing} onClose={() => setBrowsing(false)} current={model?.id ?? null} recent={prefs.recent} onPick={(m) => setPrefs({ model: m.id, recent: withRecent(prefs.recent, m) })} />}
+    </>
   );
 }

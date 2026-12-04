@@ -19,6 +19,7 @@ import {
   CLAUDE_CHAT_MODELS,
   DEFAULT_CLAUDE_CHAT_MODEL,
   chatAlwaysAsks,
+  isRouterModel,
   runsWithoutAsking,
   type ChatAccess,
   type ChatChange,
@@ -35,6 +36,7 @@ import { TOOLS } from "../assistant-tools";
 import type { ToolContext } from "../assistant-tools/tool";
 import type { Env } from "../env";
 import { OpenAiProblem, pickModel, respondWithKey } from "../integrations/openai";
+import { completeWithKey, openRouterModels, OpenRouterProblem, type RouterModel } from "../integrations/openrouter";
 import { loadSecret } from "../integrations/tokens";
 import { ASSISTANT_INSTRUCTIONS, summarizeCall } from "../lib/assistants";
 import { HttpError } from "../lib/http";
@@ -50,13 +52,17 @@ import { claudeTokens, openAiTokens, recordAiUse, type OpenAiUsage } from "./aiS
 export interface ChatServices {
   claude: { apiKey: string } | null;
   chatgpt: { apiKey: string; settings: OpenAiSettings } | null;
+  /** The company's OpenRouter key (Apps → OpenRouter), and the models it reaches, the most used first; empty when the list couldn't be read. */
+  openrouter: { apiKey: string; models: RouterModel[] } | null;
   /** The service the company's other AI features use (services/ai.ts companyAi): its model is picked first. */
   preferred: "claude" | "chatgpt";
 }
 
-/** The services a company's chat can use: its own Claude key or the deployment's, and its OpenAI key. */
+/** The services a company's chat can use: its own Claude key or the deployment's, its OpenAI key, and its OpenRouter key. */
 export async function chatServices(env: Env, admin: Db, companyId: string): Promise<ChatServices> {
-  const [own, openai] = await Promise.all([companyAnthropicKey(env, admin, companyId), loadSecret(env, admin, companyId, "chatgpt").then((s) => s?.api_key ?? null, () => null)]);
+  const key = (provider: "chatgpt" | "openrouter") => loadSecret(env, admin, companyId, provider).then((s) => s?.api_key ?? null, () => null);
+  const [own, openai, router] = await Promise.all([companyAnthropicKey(env, admin, companyId), key("chatgpt"), key("openrouter")]);
+  const openrouter = router ? { apiKey: router, models: await openRouterModels(env).catch(() => []) } : null;
   const claudeKey = own ?? env.ANTHROPIC_API_KEY ?? null;
   let chatgpt: ChatServices["chatgpt"] = null;
   if (openai) {
@@ -69,10 +75,25 @@ export async function chatServices(env: Env, admin: Db, companyId: string): Prom
     preferred = aiChoice(data?.settings) ?? "claude";
   }
   if (!claudeKey) preferred = "chatgpt";
-  return { claude: claudeKey ? { apiKey: claudeKey } : null, chatgpt, preferred };
+  return { claude: claudeKey ? { apiKey: claudeKey } : null, chatgpt, openrouter, preferred };
 }
 
-/** The models offered, Claude's then ChatGPT's, and the one picked to begin with. */
+/** How many of OpenRouter's models sit in the model menu itself: the most used. The rest are a search away (GET /assistant/models). */
+const ROUTER_SHORTLIST = 4;
+export const routerChatModel = (m: RouterModel): ChatModel => ({ id: m.id, service: "openrouter", name: m.name, about: "", maker: m.maker, context: m.context, price: m.price });
+
+/** The model asked for, if the company's services offer it: one of the menu's, or any of OpenRouter's. */
+export function chatModelFor(env: Env, services: ChatServices, id: string): ChatModel | null {
+  const listed = chatModels(env, services).models.find((m) => m.id === id);
+  if (listed) return listed;
+  if (!services.openrouter || !isRouterModel(id)) return null;
+  const known = services.openrouter.models.find((m) => m.id === id);
+  if (known) return routerChatModel(known);
+  // Its list couldn't be read just now: the ask goes on, and OpenRouter says so if the model isn't one of its own.
+  return services.openrouter.models.length ? null : { id, service: "openrouter", name: id.split("/").pop()!, about: "" };
+}
+
+/** The models offered, Claude's then ChatGPT's then the most used of OpenRouter's, and the one picked to begin with. */
 export function chatModels(env: Env, services: ChatServices): { models: ChatModel[]; model: string | null } {
   const models: ChatModel[] = [];
   let claudeDefault: string | null = null;
@@ -93,7 +114,9 @@ export function chatModels(env: Env, services: ChatServices): { models: ChatMode
     const ids = [...new Set([chatgptDefault, ...listed.map((m) => m.slug)].filter((id): id is string => Boolean(id)))].slice(0, 6);
     for (const id of ids) models.push({ id, service: "chatgpt", name: listed.find((m) => m.slug === id)?.display_name || id, about: "" });
   }
-  return { models, model: (services.preferred === "chatgpt" ? chatgptDefault : claudeDefault) ?? claudeDefault ?? chatgptDefault };
+  const routed = (services.openrouter?.models ?? []).slice(0, ROUTER_SHORTLIST).map(routerChatModel);
+  models.push(...routed);
+  return { models, model: (services.preferred === "chatgpt" ? chatgptDefault : claudeDefault) ?? claudeDefault ?? chatgptDefault ?? routed[0]?.id ?? null };
 }
 
 /** The areas a person may pick for the chat to change without asking: their role's, and no money under Make changes. */
@@ -160,20 +183,32 @@ export function changeLabel(tool: string): string {
   return TO_DO[first!] ? [TO_DO[first!], ...rest].join(" ") : done;
 }
 
-/** A change's details for the card: each field it was given, in words. Ids and long text stay out. */
+/**
+ * A change's details for the card: every field it would be made with, in words, so what the person
+ * OKs is what runs and not only the AI's own line for it. A record it names by id is looked up and
+ * shown by its name (`names`), since the id alone tells them nothing and the AI's line may have been
+ * steered by something it read. Long text is kept (the card folds it) and nothing is left out
+ * without saying so.
+ */
 const ADDRESS_PARTS = /^(line[12]|city|state|region|zip|postal_code|country)$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MOST_DETAIL_CHARS = 4000;
+const MOST_DETAIL_ITEMS = 50;
+const MOST_DETAILS = 40;
 
-export function changeDetails(args: Record<string, unknown>): Array<[string, string]> {
+export function changeDetails(args: Record<string, unknown>, names: ReadonlyMap<string, string> = new Map()): Array<[string, string]> {
   const out: Array<[string, string]> = [];
-  const words = (key: string) => key.replace(/_id$/, "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  const words = (key: string) => key.replace(/_ids?$/, "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
   const show = (v: unknown): string | null => {
     if (v === null || v === undefined || v === "") return null;
-    if (typeof v === "string") return /^[0-9a-f-]{36}$/i.test(v) ? null : v.length > 160 ? `${v.slice(0, 157)}…` : v;
+    // A record: its name, or that there's none by that id for this person.
+    if (typeof v === "string" && UUID.test(v)) return names.get(v.toLowerCase()) ?? `Not found (id ending ${v.slice(-4)})`;
+    if (typeof v === "string") return v.length > MOST_DETAIL_CHARS ? `${v.slice(0, MOST_DETAIL_CHARS)}… (and ${v.length - MOST_DETAIL_CHARS} more characters)` : v;
     if (typeof v === "number") return String(v);
     if (typeof v === "boolean") return v ? "Yes" : "No";
     if (Array.isArray(v)) {
-      const items = v.map((item) => (item && typeof item === "object" ? Object.values(item).map(show).filter(Boolean).join(" · ") : show(item))).filter(Boolean);
-      return items.length ? items.slice(0, 8).join("\n") + (items.length > 8 ? `\nand ${items.length - 8} more` : "") : null;
+      const items = v.map((item) => (item && typeof item === "object" && !Array.isArray(item) ? Object.entries(item).map(([k, x]) => (show(x) ? `${words(k)}: ${show(x)}` : null)).filter(Boolean).join(" · ") : show(item))).filter(Boolean);
+      return items.length ? items.slice(0, MOST_DETAIL_ITEMS).join("\n") + (items.length > MOST_DETAIL_ITEMS ? `\nand ${items.length - MOST_DETAIL_ITEMS} more` : "") : null;
     }
     // An address reads as one ("418 Birch Ln, Springfield"); anything else names its parts.
     if (typeof v === "object") return Object.entries(v as Record<string, unknown>).map(([k, x]) => (show(x) ? (ADDRESS_PARTS.test(k) ? show(x) : `${words(k)}: ${show(x)}`) : null)).filter(Boolean).join(", ") || null;
@@ -184,7 +219,60 @@ export function changeDetails(args: Record<string, unknown>): Array<[string, str
     const text = show(value);
     if (text) out.push([words(key), text]);
   }
-  return out.slice(0, 12);
+  return out.length > MOST_DETAILS ? [...out.slice(0, MOST_DETAILS), ["And", `${out.length - MOST_DETAILS} more fields`]] : out;
+}
+
+/** Where a record named by id is looked up for the card, by the field's name: the table, and how a row reads. */
+const NAMED: Array<{ field: RegExp; table: string; columns: string; key?: string; name: (row: Record<string, unknown>) => string }> = [
+  { field: /^(client|keep|merge|into|from_client|to_client)_ids?$/, table: "clients", columns: "id, display_name", name: (r) => String(r.display_name ?? "") },
+  { field: /^job_ids?$/, table: "jobs", columns: "id, number, title", name: (r) => `Job #${r.number}${r.title ? ` · ${r.title}` : ""}` },
+  { field: /^quote_ids?$/, table: "quotes", columns: "id, number, title", name: (r) => `Quote #${r.number}${r.title ? ` · ${r.title}` : ""}` },
+  { field: /^invoice_ids?$/, table: "invoices", columns: "id, number, subject", name: (r) => `Invoice #${r.number}${r.subject ? ` · ${r.subject}` : ""}` },
+  { field: /^request_ids?$/, table: "requests", columns: "id, number, title", name: (r) => `Request #${r.number}${r.title ? ` · ${r.title}` : ""}` },
+  { field: /^visit_ids?$/, table: "visits", columns: "id, title, scheduled_on", name: (r) => [r.title, r.scheduled_on].filter(Boolean).join(" · ") },
+  { field: /^property_ids?$/, table: "properties", columns: "id, label, line1", name: (r) => [r.label, r.line1].filter(Boolean).join(" · ") },
+  { field: /^crew_ids?$/, table: "crews", columns: "id, name", name: (r) => String(r.name ?? "") },
+  { field: /^(user|assignee|lead_user)_ids?$/, table: "profiles", columns: "user_id, full_name, email", key: "user_id", name: (r) => String(r.full_name || r.email || "") },
+  { field: /^(\w+_)?service_ids?$/, table: "services", columns: "id, name", name: (r) => String(r.name ?? "") },
+  { field: /^campaign_ids?$/, table: "campaigns", columns: "id, name", name: (r) => String(r.name ?? "") },
+  { field: /^role_ids?$/, table: "company_roles", columns: "id, name", name: (r) => String(r.name ?? "") },
+  { field: /^rule_ids?$/, table: "automation_rules", columns: "id, name", name: (r) => String(r.name ?? "") },
+  { field: /^promo_code_ids?$/, table: "promo_codes", columns: "id, code", name: (r) => String(r.code ?? "") },
+  { field: /^equipment_ids?$/, table: "equipment", columns: "id, name", name: (r) => String(r.name ?? "") },
+  { field: /^(guide|sop_page)_ids?$/, table: "sop_pages", columns: "id, title", name: (r) => String(r.title ?? "") },
+  { field: /^contact_ids?$/, table: "client_contacts", columns: "id, name, email", name: (r) => String(r.name || r.email || "") },
+];
+/** The most records one card looks up; past it the rest read as their ids' endings. */
+const MOST_NAMED = 200;
+
+/**
+ * The names of the records a change's fields point at, read as the person (so one they can't see
+ * reads as not found). A field this doesn't know, or a lookup that fails, leaves its id unnamed.
+ */
+export async function namesFor(db: Db, args: Record<string, unknown>): Promise<Map<string, string>> {
+  const wanted = new Map<(typeof NAMED)[number], Set<string>>();
+  let count = 0;
+  const walk = (key: string, value: unknown) => {
+    if (typeof value === "string" && UUID.test(value)) {
+      const where = NAMED.find((n) => n.field.test(key));
+      if (!where || count++ >= MOST_NAMED) return;
+      wanted.set(where, (wanted.get(where) ?? new Set()).add(value.toLowerCase()));
+    } else if (Array.isArray(value)) value.forEach((item) => walk(key, item));
+    else if (value && typeof value === "object") Object.entries(value).forEach(([k, v]) => walk(k, v));
+  };
+  Object.entries(args).forEach(([k, v]) => walk(k, v));
+  const names = new Map<string, string>();
+  await Promise.all(
+    [...wanted].map(async ([where, ids]) => {
+      const key = where.key ?? "id";
+      const { data } = await db.from(where.table as never).select(where.columns).in(key, [...ids]).then((r) => r, () => ({ data: null }));
+      for (const row of (data ?? []) as unknown as Array<Record<string, unknown>>) {
+        const name = where.name(row).trim();
+        if (name) names.set(String(row[key]).toLowerCase(), name);
+      }
+    }),
+  );
+  return names;
 }
 
 /** Tool results past this are cut short: a whole client list is more than an answer needs. */
@@ -236,6 +324,7 @@ const APPROVED: AssistantAccess = { level: "full", areas: [] };
 const LOOK_ONLY = "Look only is on in this chat, so nothing was changed. If the person wants it changed, they can choose Ask first or more in the menu beside the message box.";
 const COMPANY_LOOK_ONLY = "Here the AI can only look things up, not make changes: the company keeps it to that, for everyone or for the person's role. An owner or admin can change this in Crewtavo, under Settings → AI assistants.";
 const SKIPPED = "The person chose not to make this change, so it wasn't made.";
+const STOPPED = "The person stopped the answer before this ran, so it wasn't done.";
 const MOVED_ON = "The person asked something else instead of OKing this change, so it wasn't made.";
 
 // ---------------------------------------------------------------------------------------------
@@ -267,7 +356,7 @@ const LEVEL_NOTE: Record<ChatAccess["level"], string> = {
 };
 
 /** The note told with each question: when, who, what they have open, and what it may change. */
-export function questionNote(input: { now: Date; timezone: string; name: string | null; role: Role; company: string; access: ChatAccess; context: ChatContext | null }): string {
+export function questionNote(input: { now: Date; timezone: string; name: string | null; role: Role; company: string; access: ChatAccess; context: ChatContext | null; already?: string[] }): string {
   const when = new Intl.DateTimeFormat("en-US", { timeZone: input.timezone, weekday: "long", month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).format(input.now);
   const level =
     input.access.level === "areas"
@@ -276,8 +365,11 @@ export function questionNote(input: { now: Date; timezone: string; name: string 
   return [
     `It's ${when} (${input.timezone}).`,
     `You're talking with ${input.name || "someone on the team"}, ${ROLE_LABELS[input.role] ?? input.role} at ${input.company}.`,
-    input.context ? `They have ${input.context.label} open (${input.context.kind} ${input.context.id}).` : null,
+    // What's open is named by its kind and id only: its name is whatever someone typed (a booking form's "name"), and this note speaks as the operator.
+    input.context ? `Open on their screen: ${input.context.kind} ${input.context.id}.` : null,
     `What you may change: ${level}`,
+    // Asked again: an earlier try's changes stand, and it can't see that try.
+    input.already?.length ? `They asked for this answer again. An earlier try already made these changes, and they stand: ${input.already.join("; ")}. Don't make them again; look at what's there first.` : null,
   ]
     .filter(Boolean)
     .join("\n");
@@ -331,12 +423,16 @@ export interface Turn {
   history: MessageRow[];
   answer: MessageRow;
   emit: (event: ChatEvent) => void;
+  /** Aborted when the person stops the answer: nothing more is asked of the AI and no more tools run. */
+  stopped?: AbortSignal;
+  /** Why the AI can't be asked anything more this turn (the budget is used up): changes they OK are still made, and the answer ends there with these words. */
+  spent?: string;
 }
 
 /** The most rounds of tool calls one answer makes before it stops and says so. */
 const MOST_ROUNDS = 16;
 
-export const serviceOf = (model: string | null) => (model && !model.startsWith("claude") ? "chatgpt" : "claude");
+export const serviceOf = (model: string | null): ChatModel["service"] => (isRouterModel(model) ? "openrouter" : model && !model.startsWith("claude") ? "chatgpt" : "claude");
 
 export function messageView(row: MessageRow): ChatMessage {
   return {
@@ -367,9 +463,13 @@ async function save(turn: Turn, fields: Partial<MessageRow> = {}) {
 /** Writes the answer, from where it is: a new one, or one carrying on after an OK. */
 export async function carryOn(turn: Turn): Promise<void> {
   const service = provider(turn);
-  const base = conversation(service, turn.history);
+  const base = conversation(service, turn.history, turn.model);
+  // Where this round's words begin, for keeping what it had said if it's stopped partway.
+  let said = turn.answer.text.length;
   try {
     for (let round = 0; round < MOST_ROUNDS; round++) {
+      if (turn.stopped?.aborted) return await stop(turn, service);
+      said = turn.answer.text.length;
       const out = await service.step(
         turn,
         [...base, ...turn.answer.transcript],
@@ -397,10 +497,16 @@ export async function carryOn(turn: Turn): Promise<void> {
       const waiting: ChatChange[] = [];
       for (const call of out.calls) {
         const t = Object.hasOwn(TOOLS, call.name) ? TOOLS[call.name] : undefined;
-        if (t?.area && turn.readOnly) results[call.id] = { ok: false, text: COMPANY_LOOK_ONLY };
+        if (turn.stopped?.aborted) results[call.id] = { ok: false, text: STOPPED };
+        else if (t?.area && turn.readOnly) results[call.id] = { ok: false, text: COMPANY_LOOK_ONLY };
         else if (t?.area && turn.access.level === "read") results[call.id] = { ok: false, text: LOOK_ONLY };
-        else if (t?.area && (chatAlwaysAsks(turn.access.level, call.name, call.input) || !runsWithoutAsking(turn.access, t.area, t.destructive === true))) waiting.push(changeOf(call));
+        else if (t?.area && (chatAlwaysAsks(turn.access.level, call.name, call.input) || !runsWithoutAsking(turn.access, t.area, t.destructive === true))) waiting.push(await changeOf(turn, call));
         else results[call.id] = await step(turn, call, t?.area ? autoAccess(turn.access) : APPROVED);
+      }
+      if (turn.stopped?.aborted) {
+        // Stopped among its calls: those that hadn't run are told so (none is left waiting for an OK), and it ends there.
+        turn.answer.transcript.push(...service.results(out.calls.map((c) => ({ id: c.id, ...(results[c.id] ?? { ok: false, text: STOPPED }) }))));
+        return await stop(turn, service);
       }
       if (waiting.length) {
         await save(turn, { changes: [...turn.answer.changes, ...waiting], pending: { calls: out.calls, results }, state: "waiting" });
@@ -413,22 +519,40 @@ export async function carryOn(turn: Turn): Promise<void> {
     turn.answer.text += "\n\n_That took more steps than I take in one go, so I stopped here. Say “keep going” and I'll carry on._";
     await finish(turn, "done");
   } catch (error) {
+    // Stopped while it was writing: what it had said of this round is kept as its words.
+    if (turn.stopped?.aborted) return await stop(turn, service, turn.answer.text.slice(said)).catch((again) => fail(turn, problemWords(again, turn.model)));
     await fail(turn, problemWords(error, turn.model));
   }
 }
 
+/** Ends an answer the person stopped: what it said and did stays, marked as stopped. */
+async function stop(turn: Turn, service: Provider, partial = "") {
+  if (partial.trim()) turn.answer.transcript.push(service.said(partial.trim()));
+  turn.answer.text = `${turn.answer.text.trim()}\n\n_Stopped._`.trim();
+  await finish(turn, "done");
+}
+
 async function step(turn: Turn, call: Call, access: AssistantAccess): Promise<ToolRun> {
   const run = await runTool(turn, call.name, call.input, access);
-  const done: ChatStep = { tool: call.name, label: ASSISTANT_TOOL_LABELS[call.name] ?? call.name, ok: run.ok };
+  const changes = Object.hasOwn(TOOLS, call.name) && Boolean(TOOLS[call.name]!.area);
+  const done: ChatStep = { tool: call.name, label: ASSISTANT_TOOL_LABELS[call.name] ?? call.name, ok: run.ok, ...(changes ? { changed: true } : {}) };
   turn.answer.steps = [...turn.answer.steps, done];
   turn.emit({ type: "step", step: done });
   return run;
 }
 
-function changeOf(call: Call): ChatChange {
-  const args = (call.input && typeof call.input === "object" ? call.input : {}) as Record<string, unknown>;
-  const summary = typeof args[CHANGE_SUMMARY] === "string" && args[CHANGE_SUMMARY].trim() ? args[CHANGE_SUMMARY].trim().slice(0, 300) : changeLabel(call.name);
-  return { id: call.id, tool: call.name, label: changeLabel(call.name), summary, details: changeDetails(args), state: "waiting" };
+async function changeOf(turn: Turn, call: Call): Promise<ChatChange> {
+  const given = (call.input && typeof call.input === "object" ? call.input : {}) as Record<string, unknown>;
+  const summary = typeof given[CHANGE_SUMMARY] === "string" && given[CHANGE_SUMMARY].trim() ? given[CHANGE_SUMMARY].trim().slice(0, 300) : changeLabel(call.name);
+  // What the tool fills in by itself is part of what runs: a switch it turns on unasked (moving the whole series) shows too.
+  const args = { ...given };
+  const t = Object.hasOwn(TOOLS, call.name) ? TOOLS[call.name] : undefined;
+  const { [CHANGE_SUMMARY]: _line, company_id: _company, ...asked } = given;
+  const parsed = t?.input.safeParse(asked);
+  if (parsed?.success && parsed.data && typeof parsed.data === "object") {
+    for (const [key, value] of Object.entries(parsed.data as Record<string, unknown>)) if (!(key in args) && value === true) args[key] = value;
+  }
+  return { id: call.id, tool: call.name, label: changeLabel(call.name), summary, details: changeDetails(args, await namesFor(turn.ctx.db, args)), state: "waiting" };
 }
 
 /**
@@ -445,19 +569,27 @@ export async function decide(turn: Turn, approved: ReadonlySet<string>, carry = 
   for (const call of pending.calls) {
     if (results[call.id]) continue;
     const change = changes.find((c) => c.id === call.id);
-    if (carry && approved.has(call.id)) {
+    // Once they stop it, the changes not yet made aren't.
+    const halted = turn.stopped?.aborted === true;
+    if (carry && approved.has(call.id) && !halted) {
       // Kept to looking since it asked (the switch for everyone, or the person's role): nothing runs.
       const run = turn.readOnly ? { ok: false, text: COMPANY_LOOK_ONLY } : await step(turn, call, APPROVED);
       results[call.id] = run;
       if (change) Object.assign(change, run.ok ? { state: "done" } : { state: "failed", note: run.text.slice(0, 300) });
     } else {
-      results[call.id] = { ok: true, text: carry ? SKIPPED : MOVED_ON };
+      results[call.id] = halted ? { ok: false, text: STOPPED } : { ok: true, text: carry ? SKIPPED : MOVED_ON };
       if (change) change.state = "skipped";
     }
   }
   turn.answer.transcript.push(...service.results(pending.calls.map((c) => ({ id: c.id, ...results[c.id]! }))));
   await save(turn, { changes, pending: null, state: carry ? "working" : "done" });
-  if (carry) await carryOn(turn);
+  if (!carry) return;
+  if (turn.spent) {
+    turn.answer.transcript.push(service.said(turn.spent));
+    turn.answer.text = `${turn.answer.text.trim()}\n\n_${turn.spent}_`;
+    return finish(turn, "done");
+  }
+  await carryOn(turn);
 }
 
 async function finish(turn: Turn, state: "done") {
@@ -490,6 +622,16 @@ function problemWords(error: unknown, model: ChatModel): string {
     if (error.kind === "timeout") return "The AI took too long to answer. Try again.";
     return HAD_A_PROBLEM;
   }
+  if (error instanceof OpenRouterProblem) {
+    if (error.kind === "key") return "The OpenRouter key on the Apps page didn't work. Check that it was copied correctly.";
+    if (error.kind === "credit") return "The OpenRouter account is out of credit, or the key is over its limit. Add credit at openrouter.ai, or pick a free model.";
+    if (error.kind === "blocked") return `OpenRouter turned this ask down for ${model.name}. Pick another model.`;
+    if (error.kind === "model") return `${model.name} couldn't take this ask through OpenRouter. Pick another model.`;
+    if (error.kind === "busy") return BUSY;
+    if (error.kind === "unavailable") return `${model.name} isn't answering through OpenRouter right now. Try again, or pick another model.`;
+    if (error.kind === "timeout") return "The AI took too long to answer. Try again.";
+    return HAD_A_PROBLEM;
+  }
   reportError(error, { feature: "assistant_chat" });
   return HAD_A_PROBLEM;
 }
@@ -514,14 +656,15 @@ interface Provider {
   said(text: string): unknown;
 }
 
-const provider = (turn: Turn): Provider => (turn.model.service === "chatgpt" ? OPENAI : CLAUDE);
+const provider = (turn: Turn): Provider => (turn.model.service === "chatgpt" ? OPENAI : turn.model.service === "openrouter" ? OPENROUTER : CLAUDE);
 
 /**
  * The conversation before this answer, as the service takes it: each question with its note, then
  * the answer it's carrying on from. An earlier answer by the same service goes back exactly as it was
- * (tool calls and all); one by the other service, or one that failed, goes back as its words.
+ * (tool calls and all); one by another service, or one that failed, goes back as its words. So does
+ * one by another of OpenRouter's models: a model's own record of its reasoning is only its own.
  */
-function conversation(service: Provider, rows: MessageRow[]): unknown[] {
+function conversation(service: Provider, rows: MessageRow[], model: ChatModel): unknown[] {
   const out: unknown[] = [];
   const questions = rows.filter((r) => r.role === "user");
   questions.forEach((q, i) => {
@@ -529,7 +672,8 @@ function conversation(service: Provider, rows: MessageRow[]): unknown[] {
     if (q.note) out.push(service.note(q.note));
     if (i === questions.length - 1) return;
     const answer = rows.find((r) => r.reply_to === q.id && r.current);
-    const same = answer && answer.state === "done" && answer.transcript.length && (service === OPENAI) === (serviceOf(answer.model) === "chatgpt");
+    const by = answer ? serviceOf(answer.model) : null;
+    const same = answer && answer.state === "done" && answer.transcript.length && by === model.service && (by !== "openrouter" || answer.model === model.id);
     if (same) out.push(...answer.transcript);
     else out.push(service.said(answer?.text || "(No answer.)"));
   });
@@ -561,23 +705,36 @@ const CLAUDE: Provider = {
       // If a request is declined, the API retries it on Anthropic's recommended fallback model.
       betas: ["server-side-fallback-2026-07-01", "thinking-binding-controls-2026-08-01"],
       fallbacks: "default",
-    });
+    }, { signal: turn.stopped });
+    // For an answer stopped partway, which never says what it used: what it began with, and how much it had written.
+    let began: Anthropic.Beta.BetaMessage | null = null;
+    let written = 0;
     let fresh = false;
     // The thinking block under way: when it began, and whether any of it has been told yet.
     let thinking: { at: number; told: boolean } | null = null;
-    for await (const event of stream) {
-      if (event.type === "content_block_start" && event.content_block.type === "text") fresh = true;
-      else if (event.type === "content_block_start" && event.content_block.type === "thinking") thinking = { at: Date.now(), told: false };
-      else if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
-        write(event.delta.text, fresh);
-        fresh = false;
-      } else if (event.type === "content_block_delta" && event.delta.type === "thinking_delta" && thinking) {
-        think(event.delta.thinking, !thinking.told, 0);
-        thinking.told = true;
-      } else if (event.type === "content_block_stop" && thinking) {
-        think("", false, Date.now() - thinking.at);
-        thinking = null;
+    try {
+      for await (const event of stream) {
+        if (event.type === "message_start") began = event.message;
+        else if (event.type === "content_block_start" && event.content_block.type === "text") fresh = true;
+        else if (event.type === "content_block_start" && event.content_block.type === "thinking") thinking = { at: Date.now(), told: false };
+        else if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+          written += event.delta.text.length;
+          write(event.delta.text, fresh);
+          fresh = false;
+        } else if (event.type === "content_block_delta" && event.delta.type === "thinking_delta" && thinking) {
+          written += event.delta.thinking.length;
+          think(event.delta.thinking, !thinking.told, 0);
+          thinking.told = true;
+        } else if (event.type === "content_block_delta" && event.delta.type === "input_json_delta") written += event.delta.partial_json.length;
+        else if (event.type === "content_block_stop" && thinking) {
+          think("", false, Date.now() - thinking.at);
+          thinking = null;
+        }
       }
+    } catch (error) {
+      // Stopped by the person: it's billed for what it read and had written, so that's written down (about four characters a token).
+      if (turn.stopped?.aborted && began) await recordAiUse(turn.admin, turn.ctx, began.model, { ...claudeTokens(began.usage), output: Math.ceil(written / 4) });
+      throw error;
     }
     const message = await stream.finalMessage();
     await recordAiUse(turn.admin, turn.ctx, message.model, claudeTokens(message.usage));
@@ -681,5 +838,107 @@ const OPENAI: Provider = {
   results: (results) => results.map((r) => ({ type: "function_call_output", call_id: r.id, output: r.text })),
   user: (text) => ({ role: "user", content: text }),
   note: (text) => ({ role: "developer", content: text }),
+  said: (text) => ({ role: "assistant", content: text }),
+};
+
+let routerTools: unknown[] | null = null;
+
+/** Marks Crewtavo's note among the messages kept for an OpenRouter model, until they're sent (routerMessages). */
+const ROUTER_NOTE = "crewtavo_note";
+
+/**
+ * The conversation as any of OpenRouter's models takes it. Its makers differ on who may speak where
+ * (some take a system message only first, some want the person and the AI strictly in turn), so
+ * Crewtavo's note with a question goes inside the question's own message, marked as Crewtavo's.
+ */
+export function routerMessages(messages: unknown[]): unknown[] {
+  const out: Array<Record<string, unknown>> = [];
+  for (const message of messages as Array<Record<string, unknown>>) {
+    if (!message[ROUTER_NOTE]) {
+      out.push(message);
+      continue;
+    }
+    const words = `<crewtavo_note>\n${String(message.content)}\n</crewtavo_note>`;
+    const before = out.at(-1);
+    if (before?.role === "user" && typeof before.content === "string") out[out.length - 1] = { ...before, content: `${before.content}\n\n${words}` };
+    else out.push({ role: "user", content: words });
+  }
+  return out;
+}
+
+/** The effort to ask a model for, among the ones it takes: the one wanted, else the nearest it has. */
+function routerEffort(takes: string[] | null, wanted: "low" | "medium" | "high"): string | null {
+  if (!takes?.length) return null;
+  const nearest = { low: ["low", "minimal", "medium", "high"], medium: ["medium", "low", "high"], high: ["high", "xhigh", "medium", "max", "low"] }[wanted];
+  return nearest.find((effort) => takes.includes(effort)) ?? takes[0]!;
+}
+
+const OPENROUTER: Provider = {
+  async step(turn, messages, write, think) {
+    const service = turn.services.openrouter;
+    if (!service) throw new HttpError(409, "OpenRouter isn't installed anymore. Pick another model.");
+    routerTools ??= chatToolDefs().map((d) => ({ type: "function", function: { name: d.name, description: d.description, parameters: d.schema } }));
+    const listed = service.models.find((m) => m.id === turn.model.id);
+    const effort = routerEffort(listed?.efforts ?? null, EFFORT[turn.thinking]);
+    const began = Date.now();
+    const answer = await completeWithKey(
+      turn.env,
+      service.apiKey,
+      {
+        model: turn.model.id,
+        messages: [{ role: "system", content: SYSTEM }, ...routerMessages(messages)],
+        tools: routerTools,
+        ...(effort ? { reasoning: { effort } } : {}),
+      },
+      180_000,
+      turn.stopped,
+    );
+    const usage = answer.usage;
+    const cached = usage?.prompt_tokens_details?.cached_tokens ?? 0;
+    const tokens = { input: Math.max(0, (usage?.prompt_tokens ?? 0) - cached), cached, cacheWrite: 0, output: usage?.completion_tokens ?? 0 };
+    // What OpenRouter says it charged; where it doesn't say, the model's list price for what was read and written.
+    const priced = listed?.price ? ((tokens.input + tokens.cached) * listed.price.in + tokens.output * listed.price.out) / 1_000_000 : 0;
+    await recordAiUse(turn.admin, turn.ctx, turn.model.id, tokens, typeof usage?.cost === "number" ? usage.cost : priced);
+    const choice = answer.choices?.[0];
+    const message = choice?.message ?? {};
+    if (!choice || choice.finish_reason === "error") throw new OpenRouterProblem("unavailable", 502);
+    const text = typeof message.content === "string" ? message.content : "";
+    // Not streamed, so how long it thought is the wait, in the share of what it wrote that was reasoning.
+    const thought = typeof message.reasoning === "string" ? message.reasoning.trim() : "";
+    const reasoned = usage?.completion_tokens_details?.reasoning_tokens ?? 0;
+    if (thought || reasoned > 0) {
+      if (thought) think(thought, true, 0);
+      think("", false, tokens.output > 0 && reasoned > 0 ? Math.round(((Date.now() - began) * Math.min(reasoned, tokens.output)) / tokens.output) : 0);
+    }
+    if (text) write(text, true);
+    const calls = (message.tool_calls ?? []).flatMap((call) => {
+      if (!call.id || !call.function?.name) return [];
+      let parsed: unknown = {};
+      try {
+        parsed = JSON.parse(call.function.arguments || "{}");
+      } catch {
+        parsed = {};
+      }
+      return [{ id: call.id, name: call.function.name, input: parsed }];
+    });
+    const cutOff = choice.finish_reason === "length";
+    return {
+      // Its turn goes back as it came, its record of its reasoning with it (reasoning_details): a model picks up its own thinking after a tool's result.
+      entries: [
+        {
+          role: "assistant",
+          content: text || (calls.length ? null : ""),
+          ...(calls.length && !cutOff ? { tool_calls: message.tool_calls!.filter((call) => call.id && call.function?.name) } : {}),
+          ...(Array.isArray(message.reasoning_details) && message.reasoning_details.length ? { reasoning_details: message.reasoning_details } : {}),
+        },
+      ],
+      // Cut off partway, a call's details may be half written: none of them runs.
+      calls: cutOff ? [] : calls,
+      stop: choice.finish_reason === "content_filter" || (typeof message.refusal === "string" && message.refusal && !text && !calls.length) ? "refused" : cutOff ? "cut_off" : calls.length ? "tools" : "end",
+    };
+  },
+  results: (results) => results.map((r) => ({ role: "tool", tool_call_id: r.id, content: r.text })),
+  user: (text) => ({ role: "user", content: text }),
+  note: (text) => ({ role: "user", content: text, [ROUTER_NOTE]: true }),
   said: (text) => ({ role: "assistant", content: text }),
 };

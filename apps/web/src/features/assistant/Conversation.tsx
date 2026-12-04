@@ -5,7 +5,8 @@
  */
 import type { ChatContext, ChatMessage } from "@crewtavo/core/assistantChat";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { confirm } from "@/components/ui/Confirm";
 import { toast } from "@/lib/toast";
 import { useSession } from "@/lib/session";
 import { Composer } from "./Composer";
@@ -16,6 +17,7 @@ import styles from "./assistant.module.css";
 export function Conversation({
   chatId,
   onChat,
+  onGone,
   options,
   context,
   onDropContext,
@@ -24,6 +26,8 @@ export function Conversation({
 }: {
   chatId: string | null;
   onChat: (id: string) => void;
+  /** The chat was deleted somewhere else: what a question to it finds. */
+  onGone?: () => void;
   options: AssistantOptions;
   context?: ChatContext | null;
   onDropContext?: () => void;
@@ -34,7 +38,7 @@ export function Conversation({
   const { company } = useSession();
   const [prefs, setPrefs] = useChatPrefs();
   const model = modelFor(prefs, options);
-  const { data: messages = [], isLoading } = useMessages(chatId);
+  const { data: messages = [], isLoading, isSuccess } = useMessages(chatId);
   const answering = useAnswering(chatId);
   const actions = useChatActions();
   // The first question of a new chat, shown until the chat it starts exists.
@@ -49,6 +53,14 @@ export function Conversation({
     return () => void (here.current = false);
   }, []);
 
+  // Read, and nothing in it: deleted somewhere else, or never this person's.
+  const gone = Boolean(chatId) && isSuccess && !messages.length && !busy;
+  useEffect(() => {
+    if (gone) onGone?.();
+  }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps -- once, when it's found gone
+
+  // The names to say under answers: the menu's models, and OpenRouter's that this person picked from the full list.
+  const named = useMemo(() => [...options.models, ...prefs.recent], [options.models, prefs.recent]);
   const settings = () => ({ model: model!.id, thinking: prefs.thinking, access: prefs.access });
   /** Resolves false when it was turned away before an answer started, so the composer gives the words back. */
   const send = async (text: string) => {
@@ -70,13 +82,27 @@ export function Conversation({
         if (!chatId) setGivenBack(text);
         toast.error(message);
       },
+      onGone,
     });
     setAsking(null);
     return !turnedAway;
   };
 
   const threadActions: ThreadActions = {
-    retry: (answer) => model && void ask(queryClient, company.id, `/assistant/answers/${answer.id}/retry`, settings(), { chatId, onError: (m) => toast.error(m) }),
+    retry: async (answer) => {
+      if (!model) return;
+      // An earlier try's changes stand. It's told so, but the person should know before it has another go.
+      const made = messages.filter((m) => m.reply_to === answer.reply_to).flatMap((m) => m.steps.filter((s) => s.changed && s.ok));
+      if (made.length) {
+        const ok = await confirm({
+          title: "Ask again?",
+          body: `It already made ${made.length === 1 ? "a change" : `${made.length} changes`} for this answer (${[...new Set(made.map((s) => s.label))].slice(0, 4).join(", ")}). ${made.length === 1 ? "It stays" : "They stay"} as made. It's told not to repeat ${made.length === 1 ? "it" : "them"}, but check what it does.`,
+          confirmLabel: "Ask again",
+        });
+        if (!ok) return;
+      }
+      void ask(queryClient, company.id, `/assistant/answers/${answer.id}/retry`, settings(), { chatId, onError: (m) => toast.error(m) });
+    },
     decide: (answer, approve) => model && void ask(queryClient, company.id, `/assistant/answers/${answer.id}/decide`, { approve, ...settings() }, { chatId, onError: (m) => toast.error(m) }),
     show: (answer: ChatMessage) => chatId && actions.show(chatId, answer).catch((e: Error) => toast.error(e.message)),
   };
@@ -115,6 +141,7 @@ export function Conversation({
         model={model}
         busy={busy}
         onSend={send}
+        onStop={answering && chatId ? () => void actions.stop(chatId).catch((e: Error) => toast.error(e.message)) : undefined}
         draft={givenBack}
         context={context}
         onDropContext={onDropContext}
@@ -129,9 +156,13 @@ export function Conversation({
     <div className={styles.conversationBody} data-variant={variant}>
       <div className={styles.scroller} ref={scroller} onScroll={onScroll}>
         <div className={styles.thread}>
-          {asking !== null ? <Asking text={asking} /> : isLoading ? null : <Thread messages={messages} models={options.models} busy={busy} actions={threadActions} />}
+          {asking !== null ? <Asking text={asking} /> : isLoading ? null : <Thread messages={messages} models={named} busy={busy} actions={threadActions} />}
         </div>
       </div>
+      {/* For a screen reader: that it's answering, and when the answer is there or wants an OK. The words themselves are read from the thread. */}
+      <p className="sr-only" role="status">
+        {busy ? "Crewtavo is answering." : messages.at(-1)?.state === "waiting" ? "Crewtavo needs your OK to make a change." : messages.at(-1)?.state === "failed" ? "The answer stopped before it finished." : messages.length ? "Crewtavo answered." : ""}
+      </p>
       <div className={styles.dock}>
         {composer}
         {variant === "page" && <p className={styles.fine}>Crewtavo's AI can make mistakes. It sees only what your role can.</p>}

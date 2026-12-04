@@ -21,7 +21,8 @@ import { settingsGroups } from "@/features/settings/sections";
 import { managesSubs } from "@/features/subs/subsData";
 import { afterExit, announceTopLayer } from "@/lib/motion";
 import { getRecents } from "@/lib/recent";
-import { can, hasRole, useSession } from "@/lib/session";
+import { can, hasRole, isSub, useSession } from "@/lib/session";
+import { useAssistantOffered } from "@/features/assistant/data";
 import { Spinner } from "../ui/Button";
 import { Icon, type IconName } from "../ui/Icon";
 import { createItems, NAV_GROUPS, navVisible, OTHER_SCREENS, shortcutTarget } from "./nav";
@@ -91,6 +92,7 @@ const KIND_SCREEN: Record<string, string> = { applicant: "/applicants", channel:
 
 export function CommandPalette() {
   const session = useSession();
+  const assistant = useAssistantOffered(!isSub(session));
   const navigate = useNavigate();
   const ref = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -240,7 +242,7 @@ export function CommandPalette() {
       ...(managesSubs(session) ? [{ id: "new-sub", group: msg("Create"), icon: "users" as IconName, title: t("New subcontractor"), keywords: "add sub contractor vendor", run: () => go("/subs?new=1") }] : []),
     ];
     const screens: Item[] = SCREENS
-      .filter((n) => navVisible(session, n))
+      .filter((n) => navVisible(session, n) && (!n.ai || assistant))
       // Found by its name in either language ("agenda" or "schedule").
       .map((n) => ({ id: `go-${n.to}`, group: msg("Go to"), icon: n.icon, title: t(n.label), keywords: `${english(n.label)} ${n.to} ${n.keywords ?? ""}`, kbd: n.go ? keys("G", n.go) : undefined, run: () => go(n.to) }));
     screens.push({ id: "go-settings", group: msg("Go to"), icon: "settings", title: t("Settings"), keywords: "preferences options setup", run: () => go("/settings") });
@@ -286,7 +288,7 @@ export function CommandPalette() {
     }));
     return [...best, ...records, ...local.filter((i) => !best.some((b) => b.id === i.id))];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, searchable, results.data, apps.data, session.company.id, session.role, session.permissions]);
+  }, [query, searchable, results.data, apps.data, session.company.id, session.role, session.permissions, assistant]);
 
   useEffect(() => setIndex(0), [query]);
   useEffect(() => {

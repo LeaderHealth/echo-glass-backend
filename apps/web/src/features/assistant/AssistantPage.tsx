@@ -63,6 +63,10 @@ export function AssistantPage() {
               chatId={chatId}
               options={options.data}
               onChat={(id) => navigate(`/assistant/${id}`, { replace: true })}
+              onGone={() => {
+                toast.error("That chat isn't there anymore.");
+                navigate("/assistant", { replace: true });
+              }}
               hello={(composer, send) => <Hello options={options.data!} composer={composer} send={send} />}
             />
           )
@@ -247,7 +251,11 @@ function HistoryRow({ chat, current, onPicked }: { chat: ChatRow; current: boole
   const remove = async () => {
     const ok = await confirm({ title: "Delete this chat?", body: "Its messages go too. Anything it changed in Crewtavo stays changed.", confirmLabel: "Delete", danger: true });
     if (!ok) return;
-    await actions.remove(chat.id).catch(failed);
+    try {
+      await actions.remove(chat.id);
+    } catch (error) {
+      return failed(error as Error);
+    }
     if (current) navigate("/assistant", { replace: true });
   };
 

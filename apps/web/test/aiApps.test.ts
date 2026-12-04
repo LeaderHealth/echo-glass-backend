@@ -21,9 +21,19 @@ describe("the Claude and ChatGPT apps", () => {
     expect(info.connectsWith).not.toMatch(/connector/i);
     // What goes to the AI service and what doesn't, as the other AI app (fal.ai) says it.
     expect(info.access[0]).toMatch(/^Send (Anthropic|OpenAI) what an ask is about/);
-    expect(info.access).toContain("Nothing else: it can't look things up in Crewtavo or change anything");
+    // The Assistant chat does look things up and change things, with this key: said, with whose access.
+    expect(info.access.some((line) => line.startsWith("In the Assistant chat") && line.includes("the records that person's role can see") && line.includes("only as that person"))).toBe(true);
+    expect(info.access.join(" ")).not.toContain("it can't look things up in Crewtavo");
+    expect(info.about).toContain("the Assistant, Crewtavo's own AI chat");
     // Nothing left that says it reads clients or changes the price list: that was the connector.
     expect(JSON.stringify(info)).not.toMatch(/Search clients|once you allow it|full access/);
+  });
+
+  it("OpenRouter says where what the Assistant looks up goes, and that it's the Assistant's alone", () => {
+    const info = APP_INFO.openrouter!;
+    expect(info.access[0]).toMatch(/^Send OpenRouter, and through it the maker of the model picked/);
+    expect(info.about).toContain("It powers the Assistant chat only");
+    expect(info.open).toBe("/assistant");
   });
 
   it("ChatGPT says both ways to pay, and whose asks a plan covers", () => {

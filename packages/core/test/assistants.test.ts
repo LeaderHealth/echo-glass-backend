@@ -207,6 +207,14 @@ describe("guides from Markdown", () => {
     expect(markdownToGuide("See [the job](/jobs/1).\n\n| a |").html).toBe("<p>See the job.</p><p>| a |</p>");
   });
 
+  it("reads whatever an AI wrote without failing or stalling on it", () => {
+    // The mark that stands in for code while a line is read, sent in as text.
+    expect(markdownToGuide("a \u00005\u0000 b and `code`", { chat: true }).html).toBe("<p>a 5 b and <code>code</code></p>");
+    const began = Date.now();
+    markdownToGuide("[".repeat(60_000), { chat: true });
+    expect(Date.now() - began).toBeLessThan(1500);
+  });
+
   it("makes checklists and callouts like the editor's", () => {
     const { html, text } = markdownToGuide("- [ ] Cones out\n- [x] Blower fueled\n\n> [!WARNING]\n> Sealer is slippery when wet.\n\n> [!TIP] Start at the far end.");
     expect(html).toBe(

@@ -1,7 +1,7 @@
 /**
  * What AI costs the company, written down answer by answer, and each person held to their monthly
  * budget (packages/core/src/aiSpend.ts, the ai_usage migration). Only what goes on the company's
- * Claude or OpenAI key, or the server's, counts: an ask on someone's own ChatGPT plan costs the
+ * Claude, OpenAI or OpenRouter key, or the server's, counts: an ask on someone's own ChatGPT plan costs the
  * company nothing, and goes on past a budget.
  */
 import { aiBudgetFor, aiCost, usd, type AiTokens } from "@crewtavo/core/aiSpend";
@@ -15,8 +15,8 @@ export interface Spender {
   userId: string | null;
 }
 
-/** Writes down what one answer cost. A failure to is logged, never the answer's failure. */
-export async function recordAiUse(admin: Db, who: Spender, model: string, tokens: AiTokens): Promise<void> {
+/** Writes down what one answer cost: `cost` where the service says what it charged (OpenRouter), else worked out from the model's list price. A failure to is logged, never the answer's failure. */
+export async function recordAiUse(admin: Db, who: Spender, model: string, tokens: AiTokens, cost?: number | null): Promise<void> {
   try {
     const { error } = await admin.from("ai_usage").insert({
       company_id: who.companyId,
@@ -26,7 +26,7 @@ export async function recordAiUse(admin: Db, who: Spender, model: string, tokens
       cached_tokens: tokens.cached,
       cache_write_tokens: tokens.cacheWrite,
       output_tokens: tokens.output,
-      cost_usd: aiCost(model, tokens),
+      cost_usd: typeof cost === "number" && Number.isFinite(cost) && cost >= 0 ? cost : aiCost(model, tokens),
     });
     if (error) throw new Error(error.message);
   } catch (error) {

@@ -156,7 +156,7 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
     // website's editor puts Website in the menu.
     if (app.id === "anthropic" || app.id === "chatgpt" || app.id === "fal" || app.id === "twilio" || app.id === "quo" || app.auth === "site") session.refresh();
     // The chat's model menu lists the models of the keys there are now.
-    if (app.id === "anthropic" || app.id === "chatgpt") queryClient.invalidateQueries({ queryKey: assistantKeys.options(session.company.id) });
+    if (app.category === "AI") queryClient.invalidateQueries({ queryKey: assistantKeys.all(session.company.id) });
   };
   const connect = useMutation({
     mutationFn: () => api.post<{ authorization_url: string }>(`/apps/${app.id}/connect`),
@@ -660,7 +660,7 @@ function uninstallBody(app: AppRow, counts: { calendars: number; teamPlans?: boo
   if (app.id === "fal") return `Find everything in view stops working, and your fal.ai key is removed from Crewtavo. Shapes it already found stay on your drawings. ${again}`;
   if (app.category === "AI") {
     const parts = [];
-    if (hasAccount(app)) parts.push(`Your ${app.id === "chatgpt" ? "OpenAI" : "Anthropic"} key is removed, so Crewtavo's AI stops using it.`);
+    if (hasAccount(app)) parts.push(app.id === "openrouter" ? "Your OpenRouter key is removed, so the Assistant stops offering its models. Chats already had stay." : `Your ${app.id === "chatgpt" ? "OpenAI" : "Anthropic"} key is removed, so Crewtavo's AI stops using it.`);
     if (app.my_plan) parts.push("Your own ChatGPT plan is signed out.");
     if (counts.teamPlans) parts.push("Everyone else's ChatGPT plan is disconnected too.");
     // The connector is a different thing, and stays.
@@ -819,6 +819,7 @@ export function KeyCard({ app, onSaved }: { app: AppRow; onSaved: () => void }) 
   const note = (
     <p className={kit.note}>
       {app.id === "anthropic" ? "Crewtavo's writing help, answers from your guides and receipt reading use this key when you add one. " : null}
+      {app.id === "openrouter" ? <>The Assistant offers OpenRouter's models once this key is in. <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer">Get a key from OpenRouter</a>, and give it a credit limit there if you'd like one. </> : null}
       {openai && !openaiSteps ? <>Crewtavo's writing help, answers from your guides and receipt reading use this key. <a href={OPENAI_BILLING} target="_blank" rel="noreferrer">Check your OpenAI credit</a>. </> : null}
       {fal && !falSteps ? <>Find everything in view is in Measure, in the panel beside the map. <a href={FAL_BILLING} target="_blank" rel="noreferrer">Check your fal.ai credit</a>. </> : null}
       {stripe ? "Crewtavo adds the webhook it needs to your Stripe account. " : null}

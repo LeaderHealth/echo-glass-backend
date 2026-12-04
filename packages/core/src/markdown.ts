@@ -26,10 +26,13 @@ const CALLOUT: Record<string, string> = { note: "tip", tip: "tip", important: "i
 /** Bold, italics, code and links in one line of text, as HTML and as plain text. */
 function inlineMarks(source: string, appLinks = false): { html: string; text: string } {
   const codes: string[] = [];
+  // The placeholder below is a NUL, so none comes in with the text (an AI's answer may hold anything).
+  source = source.replace(/\u0000/g, "");
   // Code first, so nothing inside it is read as Markdown.
   let html = escapeHtml(source.replace(/`([^`]+)`/g, (_, code: string) => `\u0000${codes.push(code) - 1}\u0000`));
   html = html
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_whole, label: string, url: string) => {
+    // Bounded, so a line of nothing but "[" isn't read again from each one.
+    .replace(/\[([^\]]{1,400})\]\(([^)\s]{1,2000})\)/g, (_whole, label: string, url: string) => {
       const href = url.replace(/&amp;/g, "&");
       return SAFE_LINK.test(href) || (appLinks && APP_LINK.test(href)) ? `<a href="${escapeHtml(href)}">${label}</a>` : label;
     })
@@ -38,7 +41,7 @@ function inlineMarks(source: string, appLinks = false): { html: string; text: st
     .replace(/\u0000(\d+)\u0000/g, (_, i: string) => `<code>${escapeHtml(codes[Number(i)])}</code>`);
   const text = source
     .replace(/`([^`]+)`/g, "$1")
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, "$1")
+    .replace(/\[([^\]]{1,400})\]\(([^)\s]{1,2000})\)/g, "$1")
     .replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, (_, a?: string, b?: string) => a ?? b ?? "")
     .replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)|(^|[^_\w])_([^_\s][^_]*?)_(?!\w)/g, (_, p1?: string, a?: string, p2?: string, b?: string) => `${p1 ?? p2 ?? ""}${a ?? b}`);
   return { html, text };

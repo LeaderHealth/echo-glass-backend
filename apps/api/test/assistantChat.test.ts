@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   ran: [] as Array<{ tool: string; args: unknown; access: unknown }>,
   saved: [] as Array<Record<string, unknown>>,
   logged: [] as Array<Record<string, unknown>>,
+  used: [] as Array<Record<string, unknown>>,
 }));
 vi.mock("@anthropic-ai/sdk", async (original) => {
   const real = (await original()) as { default: new (o: unknown) => object };
@@ -19,7 +20,7 @@ vi.mock("@anthropic-ai/sdk", async (original) => {
       super(options);
       (this as unknown as { beta: unknown }).beta = {
         messages: {
-          stream: (params: Record<string, unknown>) => {
+          stream: (params: Record<string, unknown>, options?: { signal?: AbortSignal }) => {
             state.requests.push(structuredClone(params));
             const message = { id: "msg", type: "message", role: "assistant", ...state.replies.shift()! };
             const events = message.content.flatMap((block, index): Block[] =>
@@ -38,7 +39,12 @@ vi.mock("@anthropic-ai/sdk", async (original) => {
             );
             return {
               async *[Symbol.asyncIterator]() {
-                yield* events;
+                yield { type: "message_start", message: { model: params.model, usage: { input_tokens: 900, output_tokens: 1 } } };
+                for (const event of events) {
+                  yield event;
+                  // As the SDK does when the request is aborted partway.
+                  if (options?.signal?.aborted) throw new Error("Request was aborted.");
+                }
               },
               finalMessage: async () => message,
             };
@@ -67,7 +73,7 @@ type Row = Turn["answer"];
 const admin = {
   from: (table: string) => ({
     update: (fields: Record<string, unknown>) => ({ eq: async () => (state.saved.push(structuredClone(fields)), { error: null }) }),
-    insert: async (row: Record<string, unknown>) => (table === "assistant_calls" && state.logged.push(row), { error: null }),
+    insert: async (row: Record<string, unknown>) => (table === "assistant_calls" && state.logged.push(row), table === "ai_usage" && state.used.push(row), { error: null }),
   }),
 };
 
@@ -100,7 +106,7 @@ function turn(level: Turn["access"]["level"], events: ChatEvent[], answer = row(
     readOnly: false,
     model: { id: "claude-sonnet-5-5", service: "claude", name: "Sonnet 5.5", about: "" },
     thinking: "standard",
-    services: { claude: { apiKey: "key" }, chatgpt: null, preferred: "claude" },
+    services: { claude: { apiKey: "key" }, chatgpt: null, openrouter: null, preferred: "claude" },
     history: [row({ id: "q1", role: "user", reply_to: null, text: "Note that Smith wants gutters", note: "It's Thursday." })],
     answer,
     emit: (event) => events.push(event),
@@ -115,6 +121,72 @@ beforeEach(() => {
   state.ran = [];
   state.saved = [];
   state.logged = [];
+  state.used = [];
+});
+
+describe("stopping an answer", () => {
+  /** A turn the person stops when the page hears `when`. */
+  function stoppable(level: Turn["access"]["level"], when: (event: ChatEvent) => boolean, answer = row({})) {
+    const events: ChatEvent[] = [];
+    const stop = new AbortController();
+    const t = turn(level, events, answer);
+    t.stopped = stop.signal;
+    t.emit = (event) => (events.push(event), when(event) && stop.abort());
+    return { t, events };
+  }
+
+  it("among its changes runs no more of them, leaves none waiting, and asks the AI nothing more", async () => {
+    state.replies = [
+      { content: [toolUse("t1", "add_note", { text: "One", change_summary: "Add a note: One" }), toolUse("t2", "add_note", { text: "Two", change_summary: "Add a note: Two" }), toolUse("t3", "send_quote", { quote_id: "q", change_summary: "Send the quote" })], stop_reason: "tool_use" },
+      { content: [{ type: "text", text: "Never asked for." }], stop_reason: "end_turn" },
+    ];
+    const { t, events } = stoppable("changes", (e) => e.type === "step");
+    await carryOn(t);
+    expect(state.ran.map((r) => r.args)).toEqual([{ text: "One" }]);
+    expect(state.requests).toHaveLength(1);
+    expect(t.answer).toMatchObject({ state: "done", pending: null, changes: [], text: "_Stopped._" });
+    // The AI's record says which calls didn't run, so the chat can carry on from it.
+    const results = (t.answer.transcript.at(-1) as { content: Array<{ tool_use_id: string; is_error?: boolean; content: string }> }).content;
+    expect(results.map((r) => [r.tool_use_id, r.is_error ?? false])).toEqual([["t1", false], ["t2", true], ["t3", true]]);
+    expect(results[1]!.content).toMatch(/stopped the answer/);
+    expect(events.at(-1)).toMatchObject({ type: "done", answer: { state: "done" } });
+  });
+
+  it("while it's writing keeps what it had said, as its words, and writes down what that cost", async () => {
+    state.replies = [{ content: [{ type: "text", text: "Smith's job is" }, { type: "text", text: "never said" }], stop_reason: "end_turn" }];
+    const { t } = stoppable("ask", (e) => e.type === "text");
+    await carryOn(t);
+    expect(t.answer).toMatchObject({ state: "done", text: "Smith's job is\n\n_Stopped._" });
+    expect(t.answer.transcript).toEqual([{ role: "assistant", content: "Smith's job is" }]);
+    expect(state.used).toEqual([expect.objectContaining({ model: "claude-sonnet-5-5", input_tokens: 900, output_tokens: 4 })]);
+  });
+
+  it("while OK'd changes are being made stops at the one under way", async () => {
+    const calls = [toolUse("t1", "add_note", { text: "One" }), toolUse("t2", "add_note", { text: "Two" })].map(({ id, name, input }) => ({ id, name, input }));
+    const change = (id: string) => ({ id, tool: "add_note", label: "Add a note", summary: "Add a note", details: [], state: "waiting" as const });
+    const { t } = stoppable("ask", (e) => e.type === "step", row({ state: "waiting", transcript: [{ role: "assistant", content: calls.map((c) => ({ type: "tool_use", ...c })) }], pending: { calls, results: {} }, changes: [change("t1"), change("t2")] }));
+    await decide(t, new Set(["t1", "t2"]));
+    expect(state.ran.map((r) => r.args)).toEqual([{ text: "One" }]);
+    expect(t.answer.changes.map((c) => c.state)).toEqual(["done", "skipped"]);
+    expect(state.requests).toHaveLength(0);
+    expect(t.answer).toMatchObject({ state: "done", text: "_Stopped._" });
+  });
+});
+
+describe("an OK given once the AI budget is used up", () => {
+  it("still makes the change, and ends there without asking the AI anything more", async () => {
+    const calls = [toolUse("t1", "add_note", { text: "One" }), toolUse("t2", "add_note", { text: "Two" })].map(({ id, name, input }) => ({ id, name, input }));
+    const change = (id: string) => ({ id, tool: "add_note", label: "Add a note", summary: "Add a note", details: [], state: "waiting" as const });
+    const events: ChatEvent[] = [];
+    const t = turn("ask", events, row({ state: "waiting", text: "I'll add both.", transcript: [{ role: "assistant", content: calls.map((c) => ({ type: "tool_use", ...c })) }], pending: { calls, results: {} }, changes: [change("t1"), change("t2")] }));
+    t.spent = "Your AI budget for this month is used up.";
+    await decide(t, new Set(["t1"]));
+    expect(state.ran.map((r) => r.args)).toEqual([{ text: "One" }]);
+    expect(t.answer.changes.map((c) => c.state)).toEqual(["done", "skipped"]);
+    expect(state.requests).toHaveLength(0);
+    expect(t.answer).toMatchObject({ state: "done", pending: null, text: "I'll add both.\n\n_Your AI budget for this month is used up._" });
+    expect(events.at(-1)).toMatchObject({ type: "done", answer: { state: "done" } });
+  });
 });
 
 describe("the AI chat answering", () => {

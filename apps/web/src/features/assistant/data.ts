@@ -6,7 +6,7 @@
 import type { AiLimit } from "@crewtavo/core/assistants";
 import { CHAT_LEVELS, CHAT_THINKING, DEFAULT_CHAT_ACCESS, type ChatAccess, type ChatContext, type ChatEvent, type ChatMessage, type ChatModel, type ChatThinking } from "@crewtavo/core/assistantChat";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { activeCompany, api, ApiError, refreshSignIn, supabase, unwrap } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { useSession } from "@/lib/session";
@@ -25,8 +25,11 @@ export interface AssistantOptions {
   read_only: boolean;
   /** How far the person's role may take it, set by an owner or admin. */
   limit: AiLimit;
+  /** The models in the menu itself. With OpenRouter installed that's its most used few. */
   models: ChatModel[];
   model: string | null;
+  /** How many models OpenRouter offers in all (useRouterModels), a search away; 0 without it. */
+  more_models?: number;
   areas: AssistantArea[];
   name: string | null;
 }
@@ -48,6 +51,40 @@ export const assistantKeys = {
 export function useAssistantOptions(enabled = true) {
   const { company } = useSession();
   return useQuery({ queryKey: assistantKeys.options(company.id), queryFn: () => api.get<AssistantOptions>("/assistant/options"), enabled, staleTime: 5 * 60_000 });
+}
+
+/** Every model the company's OpenRouter key reaches, the most used first: read when the picker opens, hundreds of them. */
+export function useRouterModels(enabled: boolean) {
+  const { company } = useSession();
+  return useQuery({ queryKey: [...assistantKeys.all(company.id), "models"], queryFn: async () => (await api.get<{ models: ChatModel[] }>("/assistant/models")).models, enabled, staleTime: 30 * 60_000 });
+}
+
+/**
+ * Whether there's an Assistant for this person to use: the business added Claude, ChatGPT or OpenRouter in Apps
+ * (or the server has an AI of its own), and AI is on for them. The sidebar's link, search and the
+ * top bar's button go by it. Remembered on this device, so the link is there with the rest of the
+ * sidebar rather than a moment after it.
+ */
+export function useAssistantOffered(enabled = true): boolean {
+  const { company } = useSession();
+  const options = useAssistantOptions(enabled);
+  const key = `crewtavo.assistant.offered.${company.id}`;
+  const offered = options.data ? !options.data.off_reason : null;
+  useEffect(() => {
+    if (offered === null) return;
+    try {
+      localStorage.setItem(key, offered ? "1" : "0");
+    } catch {
+      // Private browsing: asked again on the next visit.
+    }
+  }, [key, offered]);
+  if (!enabled) return false;
+  if (offered !== null) return offered;
+  try {
+    return localStorage.getItem(key) === "1";
+  } catch {
+    return false;
+  }
 }
 
 export function useChats() {
@@ -75,9 +112,9 @@ export function useMessages(chatId: string | null) {
     enabled: Boolean(chatId),
     staleTime: Infinity,
     refetchOnWindowFocus: false,
-    // An answer still being written that isn't streaming into this tab (the page was reloaded, or the
-    // connection dropped while the server carried on) is read again until it's done.
-    refetchInterval: (query) => (chatId && !answering.has(chatId) && query.state.data?.some((m) => m.state === "working") ? 3000 : false),
+    // An answer still being written that isn't streaming into this tab (the page was reloaded, another tab asked, or the
+    // connection dropped while the server carried on) is read again until it's done, for as long as one takes.
+    refetchInterval: (query) => (chatId && !answering.has(chatId) && query.state.data?.some((m) => m.state === "working" && Date.now() - Date.parse(m.created_at) < 15 * 60_000) ? 3000 : false),
     queryFn: async () =>
       unwrap(
         await supabase()
@@ -90,8 +127,8 @@ export function useMessages(chatId: string | null) {
   });
 }
 
-/** Where the docked panel remembers its chat, for this visit and this business. */
-export const panelChatKey = (company: string) => `crewtavo.assistant.panel.${company}`;
+/** Where the docked panel remembers its chat, for this visit, this business and this person. */
+export const panelChatKey = (company: string, user: string) => `crewtavo.assistant.panel.${company}.${user}`;
 
 // Chats being answered in this tab: the composer waits, and the answer shows it's still writing.
 const answering = new Set<string>();
@@ -115,52 +152,83 @@ export interface ChatPrefs {
   model: string | null;
   thinking: ChatThinking;
   access: ChatAccess;
+  /** The OpenRouter models this person picked from the full list, newest first: they join the menu's few. */
+  recent: ChatModel[];
 }
+const RECENT_MODELS = 5;
+/** `picked` at the front of the recent ones. */
+export const withRecent = (recent: ChatModel[], picked: ChatModel) => [picked, ...recent.filter((m) => m.id !== picked.id)].slice(0, RECENT_MODELS);
 
-const PREFS_KEY = "crewtavo.assistant";
+// Each person's own, on a device several share: one person's Full access is never the next one's starting point.
+const prefsKey = (user: string) => `crewtavo.assistant.${user}`;
 
-function storedPrefs(): ChatPrefs {
+function storedPrefs(user: string): ChatPrefs {
   try {
-    const saved = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}") as Partial<ChatPrefs>;
+    const saved = JSON.parse(localStorage.getItem(prefsKey(user)) ?? "{}") as Partial<ChatPrefs>;
     return {
       model: typeof saved.model === "string" ? saved.model : null,
       thinking: CHAT_THINKING.includes(saved.thinking!) ? saved.thinking! : "standard",
       access: saved.access && CHAT_LEVELS.includes(saved.access.level) ? { level: saved.access.level, areas: Array.isArray(saved.access.areas) ? saved.access.areas : [] } : DEFAULT_CHAT_ACCESS,
+      recent: (Array.isArray(saved.recent) ? saved.recent : []).filter((m) => m && typeof m.id === "string" && typeof m.name === "string" && m.service === "openrouter").slice(0, RECENT_MODELS),
     };
   } catch {
-    return { model: null, thinking: "standard", access: DEFAULT_CHAT_ACCESS };
+    return { model: null, thinking: "standard", access: DEFAULT_CHAT_ACCESS, recent: [] };
   }
 }
 
 export function useChatPrefs() {
-  const [prefs, setPrefs] = useState(storedPrefs);
+  const { userId } = useSession();
+  const [prefs, setPrefs] = useState(() => storedPrefs(userId));
   const update = useCallback((change: Partial<ChatPrefs>) => {
     setPrefs((was) => {
       const next = { ...was, ...change };
       try {
-        localStorage.setItem(PREFS_KEY, JSON.stringify(next));
+        localStorage.setItem(prefsKey(userId), JSON.stringify(next));
       } catch {
         // Private browsing: kept for this visit only.
       }
       return next;
     });
-  }, []);
+  }, [userId]);
   return [prefs, update] as const;
 }
 
-/** The model to ask with: the one picked, while it's still offered, or the company's. */
+/** The model to ask with: the one picked, while it's still offered (in the menu, or one of OpenRouter's the person picked while OpenRouter is installed), or the company's. */
 export const modelFor = (prefs: ChatPrefs, options: AssistantOptions | undefined) =>
-  options?.models.find((m) => m.id === prefs.model) ?? options?.models.find((m) => m.id === options.model) ?? options?.models[0] ?? null;
+  options?.models.find((m) => m.id === prefs.model) ??
+  (options?.more_models ? prefs.recent.find((m) => m.id === prefs.model) : undefined) ??
+  options?.models.find((m) => m.id === options.model) ??
+  options?.models[0] ??
+  null;
+
+/** "$3 in · $15 out", "Free", or that OpenRouter picks: a model's price per million tokens. */
+export function modelPrice(model: Pick<ChatModel, "price">): string {
+  if (model.price === undefined) return "";
+  if (model.price === null) return "Price varies";
+  if (!model.price.in && !model.price.out) return "Free";
+  // Money to the cent ("$0.30", "$2.50"), whole dollars bare ("$3"), and a third place only where cents can't say it ("$0.075").
+  const amount = (n: number) => (n >= 100 || Number.isInteger(n) ? String(Math.round(n)) : Number.isInteger(Math.round(n * 1000) / 10) ? n.toFixed(2) : n.toFixed(3));
+  const usd = (n: number) => "$" + amount(n);
+  return `${usd(model.price.in)} in · ${usd(model.price.out)} out`;
+}
+
+/** "1M", "200K": how much conversation a model takes, in tokens. */
+export const modelContext = (tokens: number | undefined) => (!tokens ? "" : tokens >= 1_000_000 ? `${+(tokens / 1_000_000).toFixed(1)}M` : `${Math.round(tokens / 1000)}K`);
+
+/** The server sends something every quarter minute while it answers (routes/assistant.ts); this long with nothing is a connection that died without saying so. */
+const QUIET_MS = 50_000;
+const DROPPED = "The connection dropped. If it was still answering, the answer shows here when it's done.";
 
 /** POSTs to the API and hands each server-sent event to `handle` until the answer is done. */
 async function streamFrom(path: string, body: unknown, handle: (event: ChatEvent) => void) {
+  const gone = new AbortController();
   const post = async () => {
     const { data } = await supabase().auth.getSession();
     const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "text/event-stream" };
     if (data.session) headers.Authorization = `Bearer ${data.session.access_token}`;
     const company = activeCompany();
     if (company) headers["X-Company-Id"] = company;
-    return fetch(`/api${path}`, { method: "POST", headers, body: JSON.stringify(body), cache: "no-store" });
+    return fetch(`/api${path}`, { method: "POST", headers, body: JSON.stringify(body), cache: "no-store", signal: gone.signal });
   };
   let res = await post().catch(() => null);
   if (res?.status === 401 && (await refreshSignIn()) === "ok") res = await post().catch(() => null);
@@ -169,7 +237,23 @@ async function streamFrom(path: string, body: unknown, handle: (event: ChatEvent
     const json = (await res.json().catch(() => ({}))) as { error?: string };
     throw new ApiError(json.error ?? "Something went wrong. Try again.", res.status);
   }
-  await readEvents(res.body, (event) => handle(event as unknown as ChatEvent));
+  // Every chunk, the server's quiet "still here" included, puts the timer off.
+  let quiet = setTimeout(() => gone.abort(), QUIET_MS);
+  const heard = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      clearTimeout(quiet);
+      quiet = setTimeout(() => gone.abort(), QUIET_MS);
+      controller.enqueue(chunk);
+    },
+  });
+  try {
+    await readEvents(res.body.pipeThrough(heard), (event) => handle(event as unknown as ChatEvent));
+  } catch (error) {
+    if (gone.signal.aborted) throw new ApiError(DROPPED, 0, "network");
+    throw error;
+  } finally {
+    clearTimeout(quiet);
+  }
 }
 
 type Patch = (rows: ChatMessage[]) => ChatMessage[];
@@ -185,7 +269,7 @@ export async function ask(
   company: string,
   path: string,
   body: unknown,
-  { chatId, onChat, onError }: { chatId: string | null; onChat?: (id: string) => void; onError: (message: string) => void },
+  { chatId, onChat, onError, onGone }: { chatId: string | null; onChat?: (id: string) => void; onError: (message: string) => void; /** The chat isn't there anymore (deleted elsewhere). */ onGone?: () => void },
 ) {
   let id = chatId;
   let answerId: string | null = null;
@@ -241,6 +325,7 @@ export async function ask(
     });
   } catch (error) {
     failed(errorMessage(error));
+    if (error instanceof ApiError && error.status === 404) onGone?.();
   } finally {
     if (id) {
       answering.delete(id);
@@ -253,7 +338,7 @@ export async function ask(
 
 export function useChatActions() {
   const queryClient = useQueryClient();
-  const { company } = useSession();
+  const { company, userId } = useSession();
   const chats = assistantKeys.chats(company.id);
   return {
     rename: async (id: string, title: string) => {
@@ -267,8 +352,12 @@ export function useChatActions() {
     remove: async (id: string) => {
       unwrap(await supabase().from("assistant_chats").delete().eq("id", id).select("id"));
       queryClient.removeQueries({ queryKey: assistantKeys.messages(company.id, id) });
-      if (sessionStorage.getItem(panelChatKey(company.id)) === id) sessionStorage.removeItem(panelChatKey(company.id));
+      if (sessionStorage.getItem(panelChatKey(company.id, userId)) === id) sessionStorage.removeItem(panelChatKey(company.id, userId));
       await queryClient.invalidateQueries({ queryKey: chats });
+    },
+    /** Stops the answer being written: what it has said and done stays, and nothing more runs. */
+    stop: async (chatId: string) => {
+      await api.post(`/assistant/chats/${chatId}/stop`);
     },
     /** Carry on from another try of the last answer. */
     show: async (chatId: string, answer: ChatMessage) => {

@@ -19,6 +19,20 @@ export interface ThreadActions {
   show: (answer: ChatMessage) => void;
 }
 
+/** A link to a screen in Crewtavo opens it here, without reloading the app; ⌘-click still opens a tab. */
+function useAppLinks() {
+  const navigate = useNavigate();
+  return (e: MouseEvent) => {
+    const href = (e.target as Element).closest("a")?.getAttribute("href");
+    if (!href || !isAppPath(href) || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    navigate(href);
+  };
+}
+
+/** An answer still marked as being written this long after it began, and not being written here, was cut off (the server restarted, say): it shows as stopped, with Ask again. */
+const STALE_MS = 10 * 60_000;
+
 export function Thread({ messages, models, busy, actions }: { messages: ChatMessage[]; models: ChatModel[]; busy: boolean; actions: ThreadActions }) {
   const questions = messages.filter((m) => m.role === "user");
   const lastQuestion = questions.at(-1);
@@ -69,20 +83,14 @@ function Working({ label = "Thinking" }: { label?: string }) {
 
 function Answer({ answer, tries, last, busy, models, actions }: { answer: ChatMessage; tries: ChatMessage[]; last: boolean; busy: boolean; models: ChatModel[]; actions: ThreadActions }) {
   const failure = useFailure(answer.id);
-  const working = answer.state === "working";
+  const stale = answer.state === "working" && !busy && Date.now() - Date.parse(answer.created_at) > STALE_MS;
+  const working = answer.state === "working" && !stale;
   const waiting = answer.changes.filter((c) => c.state === "waiting");
   const settled = answer.changes.filter((c) => c.state !== "waiting");
   const html = useMemo(() => (answer.text ? sanitizeHtml(markdownToGuide(answer.text, { chat: true }).html) : ""), [answer.text]);
   const at = tries.indexOf(answer);
   const model = models.find((m) => m.id === answer.model)?.name ?? answer.model;
-  const navigate = useNavigate();
-  // A link to a screen in Crewtavo opens it here, without reloading the app; ⌘-click still opens a tab.
-  const onLink = (e: MouseEvent) => {
-    const href = (e.target as Element).closest("a")?.getAttribute("href");
-    if (!href || !isAppPath(href) || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    navigate(href);
-  };
+  const onLink = useAppLinks();
 
   return (
     <div className={styles.answer} aria-busy={working || undefined}>
@@ -100,7 +108,7 @@ function Answer({ answer, tries, last, busy, models, actions }: { answer: ChatMe
           </ul>
         )}
         {answer.state === "waiting" && waiting.length > 0 && <Approval key={waiting.map((c) => c.id).join()} changes={waiting} busy={busy} onDecide={(ids) => actions.decide(answer, ids)} />}
-        {answer.state === "failed" && (
+        {(answer.state === "failed" || stale) && (
           <p className={styles.failed}>
             <Icon name="alertCircle" size={16} />
             <span>{failure ?? (answer.text ? "It stopped before it finished." : "This answer stopped before it finished. Try again.")}</span>
@@ -143,6 +151,7 @@ export function thoughtFor(ms: number): string {
 /** What it thought before answering (the service's summary of it), folded to one line as ChatGPT does. */
 function Thought({ answer, working }: { answer: ChatMessage; working: boolean }) {
   const [open, setOpen] = useState(false);
+  const onLink = useAppLinks();
   const thought = answer.thought;
   const html = useMemo(() => (open && thought?.text ? sanitizeHtml(markdownToGuide(thought.text, { chat: true }).html) : ""), [open, thought?.text]);
   if (!thought?.text && !thought?.ms) return null;
@@ -153,7 +162,7 @@ function Thought({ answer, working }: { answer: ChatMessage; working: boolean })
         <span>{thinking ? "Thinking…" : thoughtFor(thought.ms)}</span>
         {thought.text && <Icon name="chevronRight" size={14} className={styles.chevron} />}
       </button>
-      {open && <div className={`prose ${styles.prose} ${styles.thought}`} dangerouslySetInnerHTML={{ __html: html }} />}
+      {open && <div className={`prose ${styles.prose} ${styles.thought}`} onClick={onLink} dangerouslySetInnerHTML={{ __html: html }} />}
     </>
   );
 }
@@ -206,19 +215,20 @@ function Approval({ changes, busy, onDecide }: { changes: ChatChange[]; busy: bo
       {changes.map((change) => (
         <div key={change.id} className={styles.change}>
           {several ? (
-            <input type="checkbox" className={styles.changeCheck} checked={picked.has(change.id)} onChange={() => flip(change.id)} aria-label={`Make this change: ${change.summary || change.label}`} />
+            <input type="checkbox" className={styles.changeCheck} checked={picked.has(change.id)} onChange={() => flip(change.id)} aria-label={`Make this change: ${change.label}`} />
           ) : (
             <span className={styles.changeIcon}><Icon name={changeIcon(change.tool)} size={16} /></span>
           )}
           <div className={styles.changeBody}>
             <div className={styles.changeTitle}>{change.label}</div>
-            {change.summary && <div className={styles.changeSummary}>{change.summary}</div>}
+            {/* Its own words for the change, shown as its words: what will happen is the title and the lines under it, which Crewtavo wrote. */}
+            {change.summary && <div className={styles.changeSummary}>“{change.summary}”</div>}
             {change.details.length > 0 && (
               <dl className={styles.lines}>
                 {change.details.map(([key, value]) => (
-                  <div key={key} className={styles.line}>
+                  <div key={key} className={styles.line} data-long={value.length > 80 || undefined}>
                     <dt>{key}</dt>
-                    <dd>{value}</dd>
+                    <dd><Long text={value} /></dd>
                   </div>
                 ))}
               </dl>
@@ -236,8 +246,21 @@ function Approval({ changes, busy, onDecide }: { changes: ChatChange[]; busy: bo
   );
 }
 
+/** A long value (a message's whole text, say) cut to its start, with the rest one press away: all of it is what the OK covers. */
+function Long({ text }: { text: string }) {
+  const [all, setAll] = useState(false);
+  if (all || text.length <= 320) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, 280)}…{" "}
+      <button type="button" className={styles.more} onClick={() => setAll(true)}>Show all</button>
+    </>
+  );
+}
+
 function Settled({ change }: { change: ChatChange }) {
-  const what = change.summary || change.label;
+  // What it was (Crewtavo's name for it), then its own words for it.
+  const what = change.summary ? `${change.label}: “${change.summary}”` : change.label;
   if (change.state === "done")
     return (
       <li data-state="done">
@@ -255,7 +278,7 @@ function Settled({ change }: { change: ChatChange }) {
   return (
     <li data-state="failed">
       <Icon name="alertCircle" size={16} />
-      <span>{what}{change.note ? `: ${change.note}` : " didn't work."}</span>
+      <span>{what}{change.note ? ` ${change.note}` : " didn't work."}</span>
     </li>
   );
 }

@@ -23,6 +23,7 @@ import { disconnect, endTeamConnection, loadConnections, loadTeamConnections, se
 import { loadSettings } from "@/lib/companySettings";
 import { TEAM_LIMITS_NOTE, TeamAiLimits } from "./TeamAiLimits";
 import { AiBudgets } from "./AiBudgets";
+import { assistantKeys } from "../assistant/data";
 
 /** The assistants the signed-in person has connected; `poll` checks again every so many milliseconds. */
 export function useAssistantConnections(poll: number | false = false) {
@@ -32,6 +33,7 @@ export function useAssistantConnections(poll: number | false = false) {
 
 export function AssistantAccess() {
   const session = useSession();
+  const queryClient = useQueryClient();
   const { company } = session;
   const settings = (company.settings ?? {}) as { assistants?: { enabled?: boolean; read_only?: boolean } };
   const enabled = settings.assistants?.enabled !== false;
@@ -43,7 +45,11 @@ export function AssistantAccess() {
       const s = await loadSettings(company.id);
       unwrap(await supabase().from("companies").update({ settings: { ...s, assistants: { enabled, read_only: readOnly, ...(s.assistants as object), ...patch } } as never }).eq("id", company.id));
     },
-    onSuccess: () => session.refresh(),
+    onSuccess: async () => {
+      await session.refresh();
+      // The Assistant's link and the chat's menu follow the switches.
+      queryClient.invalidateQueries({ queryKey: assistantKeys.options(company.id) });
+    },
   });
   const calls = useQuery({
     queryKey: ["assistant-calls", company.id],

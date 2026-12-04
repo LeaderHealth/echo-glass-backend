@@ -61,13 +61,20 @@ export function chatAlwaysAsks(level: ChatLevel, tool: string, input: unknown): 
 export type ChatThinking = "off" | "standard" | "extended";
 export const CHAT_THINKING: readonly ChatThinking[] = ["off", "standard", "extended"];
 
-export type ChatService = "claude" | "chatgpt";
+export type ChatService = "claude" | "chatgpt" | "openrouter";
 export interface ChatModel {
   id: string;
   service: ChatService;
   name: string;
   about: string;
+  /** OpenRouter's models, which come from many makers: who made it, how much conversation it takes (tokens), and its price in US dollars per million tokens read and written (null where OpenRouter picks the model, and the price with it). */
+  maker?: string;
+  context?: number;
+  price?: { in: number; out: number } | null;
 }
+
+/** OpenRouter's models are "maker/model"; Claude's and OpenAI's own ids never hold a slash. */
+export const isRouterModel = (id: string | null | undefined): boolean => typeof id === "string" && id.includes("/");
 
 /** The Claude models it offers, best first. ChatGPT's come from the company's key (Apps → ChatGPT). */
 export const CLAUDE_CHAT_MODELS: readonly ChatModel[] = [
@@ -90,6 +97,8 @@ export interface ChatStep {
   tool: string;
   label: string;
   ok: boolean;
+  /** It changed something (rather than looked something up). */
+  changed?: boolean;
 }
 
 /** A change it wants to make, shown in "Needs your OK" until the person decides. */

@@ -2,15 +2,23 @@ Logos for the apps Crewtavo connects to, shown on the Apps page to identify each
 are trademarks of their owners. Built-in apps show their menu icon on a green tile (AppIcon.tsx OWN_ICONS); crewtavo.svg is no longer used there. Stripe, Google Calendar, Twilio, Claude and ChatGPT (OpenAI) come
 from svgl.app; QuickBooks and Zoho are Simple Icons (CC0) in each brand's color. sveltia.svg is
 Sveltia CMS's logo from sveltiacms.app (images/logo/sveltia-logo.svg); it's already a rounded app
-icon, so AppIcon.tsx shows it edge to edge. outlook.svg is a
-simplified mark in Outlook's colors drawn for Crewtavo. Apple Calendar and "Other calendars" have no
-file: AppIcon.tsx draws today's date and a calendar glyph instead. google-business.svg is a
-simplified storefront in Google's colors drawn for Crewtavo, for the Google Business Profile app.
-meta.svg is a speech bubble and a camera in Facebook's blue and Instagram's gradient, drawn for
-Crewtavo, for the Facebook & Instagram app (not Meta's own logo).
+icon, so AppIcon.tsx shows it edge to edge. outlook.svg is
+Microsoft Outlook's app icon from svgl.app (MIT; library/microsoft-outlook.svg, downloaded 2026-12-03),
+unchanged. Apple Calendar and "Other calendars" have no
+file: AppIcon.tsx draws today's date and a calendar glyph instead. google-business.svg is
+Google's own Business Profile logo, the storefront, unchanged, as business.google.com shows it
+(gstatic.com/images/branding/productlogos/google_my_business/v7/192px.svg, downloaded 2026-12-03),
+for the Google Business Profile app. meta.svg is Meta's logo from svgl.app (MIT; library/meta.svg,
+downloaded 2026-12-03), unchanged, for the Facebook & Instagram app: one Meta sign-in covers both.
 
-lob.svg is a postcard with a stamp in a blue like Lob's, drawn for Crewtavo, for the Lob app
-(postcards by mail; not Lob's own logo).
+openrouter.svg is OpenRouter's mark, the one its own site's icon shows, from
+@lobehub/icons-static-svg 1.107.0 (MIT), in black, with the package's title and em sizing taken
+off, for the OpenRouter app (many AI models on one key).
+
+lob.svg is Lob's logo as its own website shows it (lob.com, cdn.prod.website-files.com/
+5e1e5c62fa3d4447af417098/66987feae572745c9116caf3_lob-logo.svg, downloaded 2026-12-03), unchanged,
+in Lob's blue-violet, for the Lob app (postcards by mail). It's a wordmark, so AppIcon.tsx gives it
+more width.
 
 fal.svg is fal.ai's mark from @lobehub/icons-static-svg 1.95.1 (MIT), in fal's red, for the fal.ai app
 (Find paving).

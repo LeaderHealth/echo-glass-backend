@@ -2,7 +2,7 @@ import { ASSISTANT_TOOL_LABELS } from "@crewtavo/core";
 import { CHAT_REACHES_OUT, chatAlwaysAsks, FULL_ACCESS_ASKS, runsWithoutAsking } from "@crewtavo/core/assistantChat";
 import { describe, expect, it } from "vitest";
 import { TOOLS } from "../src/assistant-tools";
-import { CHANGE_SUMMARY, changeDetails, changeLabel, chatAccessFor, chatModels, chatToolDefs, questionNote } from "../src/services/assistantChat";
+import { CHANGE_SUMMARY, changeDetails, changeLabel, chatAccessFor, chatModels, chatToolDefs, namesFor, questionNote } from "../src/services/assistantChat";
 import type { Env } from "../src/env";
 
 describe("what the AI chat may do without asking", () => {
@@ -77,24 +77,59 @@ describe("the tools the chat offers", () => {
     expect(changeLabel("create_client")).toBe("Add a client");
   });
 
-  it("shows a change's details in words, without ids or what it says about itself", () => {
-    expect(
-      changeDetails({
-        job_id: "0b0c7d3e-5a40-4c6f-9b1e-2f1a3c4d5e6f",
-        crew: "Marco's crew",
-        starts_at: "2026-12-04T13:00",
-        lines: [{ name: "Gutters", price: 1200 }, { name: "Downspouts", price: 529 }],
-        notify: true,
-        property: { line1: "418 Birch Ln", city: "Springfield", gate_code: "1234" },
-        [CHANGE_SUMMARY]: "Schedule it",
-      }),
-    ).toEqual([
+  it("shows a change's details in words: every field, a record by its name, and not what it says about itself", () => {
+    const job = "0b0c7d3e-5a40-4c6f-9b1e-2f1a3c4d5e6f";
+    const args = {
+      job_id: job,
+      crew: "Marco's crew",
+      starts_at: "2026-12-04T13:00",
+      lines: [{ name: "Gutters", price: 1200 }, { name: "Downspouts", price: 529 }],
+      notify: true,
+      property: { line1: "418 Birch Ln", city: "Springfield", gate_code: "1234" },
+      [CHANGE_SUMMARY]: "Schedule it",
+    };
+    expect(changeDetails(args, new Map([[job, "Job #1042 · Smith roof repair"]]))).toEqual([
+      ["Job", "Job #1042 · Smith roof repair"],
       ["Crew", "Marco's crew"],
       ["Starts at", "2026-12-04T13:00"],
-      ["Lines", "Gutters · 1200\nDownspouts · 529"],
+      ["Lines", "Name: Gutters · Price: 1200\nName: Downspouts · Price: 529"],
       ["Notify", "Yes"],
       ["Property", "418 Birch Ln, Springfield, Gate code: 1234"],
     ]);
+    // A record nobody could name still shows that the change points at one.
+    expect(changeDetails({ client_id: job })).toEqual([["Client", "Not found (id ending 5e6f)"]]);
+  });
+
+  it("keeps long text whole for the card to fold, and says what it left out", () => {
+    const note = "x".repeat(3000);
+    expect(changeDetails({ note })).toEqual([["Note", note]]);
+    expect(changeDetails({ note: "y".repeat(4100) })[0]![1]).toMatch(/… \(and 100 more characters\)$/);
+    expect(changeDetails({ tags: Array.from({ length: 53 }, (_, i) => `t${i}`) })[0]![1]).toMatch(/\nt49\nand 3 more$/);
+    const many = Object.fromEntries(Array.from({ length: 45 }, (_, i) => [`field_${i}`, "v"]));
+    expect(changeDetails(many).at(-1)).toEqual(["And", "5 more fields"]);
+  });
+
+  it("looks up the records a change names, as the person, by the field's name", async () => {
+    const client = "0b0c7d3e-5a40-4c6f-9b1e-2f1a3c4d5e6f";
+    const users = ["1b0c7d3e-5a40-4c6f-9b1e-2f1a3c4d5e6f", "2b0c7d3e-5a40-4c6f-9b1e-2f1a3c4d5e6f"];
+    const asked: Array<{ table: string; key: string; ids: string[] }> = [];
+    const db = {
+      from: (table: string) => ({
+        select: () => ({
+          in: async (key: string, ids: string[]) => {
+            asked.push({ table, key, ids });
+            if (table === "clients") return { data: [{ id: client, display_name: "Smith Roofing" }] };
+            if (table === "profiles") return { data: [{ user_id: users[0], full_name: "Marco Diaz", email: "m@x.test" }] };
+            throw new Error("no such table");
+          },
+        }),
+      }),
+    };
+    const names = await namesFor(db as never, { client_id: client, lines: [{ rate_service_id: client }], assignee_ids: users, thing_id: client, note: "hi" });
+    expect(asked.map((a) => [a.table, a.key]).sort()).toEqual([["clients", "id"], ["profiles", "user_id"], ["services", "id"]]);
+    // A lookup that fails names nothing, and one they can't see reads as not found on the card.
+    expect([...names]).toEqual(expect.arrayContaining([[client, "Smith Roofing"], [users[0], "Marco Diaz"]]));
+    expect(names.has(users[1]!)).toBe(false);
   });
 });
 
@@ -111,19 +146,27 @@ describe("what the chat is told with each question", () => {
     });
     expect(note).toContain("Thursday, December 3, 2026 at 9:05 AM (America/Chicago)");
     expect(note).toContain("Dana, Owner at Smith Lawn");
-    expect(note).toContain("They have Job #1042 · Smith roof repair open (job 0b0c7d3e-5a40-4c6f-9b1e-2f1a3c4d5e6f).");
+    // The record by its kind and id, never by its name: a name is whatever someone typed, and this note speaks as the operator.
+    expect(note).toContain("Open on their screen: job 0b0c7d3e-5a40-4c6f-9b1e-2f1a3c4d5e6f.");
+    expect(note).not.toContain("Smith roof repair");
     expect(note).toContain("The areas: Schedule.");
+    expect(note).not.toContain("asked for this answer again");
+  });
+
+  it("asked again, says what an earlier try already changed, so it isn't made twice", () => {
+    const note = questionNote({ now: new Date("2026-12-03T15:05:00Z"), timezone: "UTC", name: "Dana", role: "owner", company: "Smith Lawn", access: { level: "full", areas: [] }, context: null, already: ["Added a client", "Sent a quote"] });
+    expect(note).toContain("An earlier try already made these changes, and they stand: Added a client; Sent a quote. Don't make them again");
   });
 });
 
 describe("the models offered", () => {
   it("offers Claude's with a Claude key and the company's ChatGPT models with an OpenAI key, starting with the company's service", () => {
     const env = {} as Env;
-    const both = chatModels(env, { claude: { apiKey: "k" }, chatgpt: { apiKey: "o", settings: { model: "gpt-x", models: [{ slug: "gpt-x", display_name: "GPT X" }] } }, preferred: "chatgpt" });
+    const both = chatModels(env, { claude: { apiKey: "k" }, chatgpt: { apiKey: "o", settings: { model: "gpt-x", models: [{ slug: "gpt-x", display_name: "GPT X" }] } }, openrouter: null, preferred: "chatgpt" });
     expect(both.models.map((m) => m.id)).toEqual(["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "gpt-x"]);
     expect(both.model).toBe("gpt-x");
-    expect(chatModels(env, { claude: { apiKey: "k" }, chatgpt: null, preferred: "claude" }).model).toBe("claude-sonnet-5-5");
-    expect(chatModels({ AI_MODEL: "claude-own" } as Env, { claude: { apiKey: "k" }, chatgpt: null, preferred: "claude" }).model).toBe("claude-own");
-    expect(chatModels(env, { claude: null, chatgpt: null, preferred: "claude" })).toEqual({ models: [], model: null });
+    expect(chatModels(env, { claude: { apiKey: "k" }, chatgpt: null, openrouter: null, preferred: "claude" }).model).toBe("claude-sonnet-5-5");
+    expect(chatModels({ AI_MODEL: "claude-own" } as Env, { claude: { apiKey: "k" }, chatgpt: null, openrouter: null, preferred: "claude" }).model).toBe("claude-own");
+    expect(chatModels(env, { claude: null, chatgpt: null, openrouter: null, preferred: "claude" })).toEqual({ models: [], model: null });
   });
 });

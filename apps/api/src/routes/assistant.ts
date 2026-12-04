@@ -15,9 +15,9 @@ import { requireCompany, requireUser } from "../lib/auth";
 import { dbError, HttpError, readJson, uuid } from "../lib/http";
 import { reportError } from "../lib/monitoring";
 import { adminClient, aiChatClient, type Db } from "../lib/supabase";
-import { countAiAsk, NO_AI } from "../services/ai";
+import { countAiAsk } from "../services/ai";
 import { holdToBudget } from "../services/aiSpend";
-import { carryOn, chatAccessFor, chatAreasFor, chatModels, chatServices, decide, messageView, questionNote, serviceOf, type MessageRow, type Turn } from "../services/assistantChat";
+import { carryOn, chatAccessFor, chatAreasFor, chatModelFor, chatModels, chatServices, decide, messageView, questionNote, routerChatModel, serviceOf, type MessageRow, type Turn } from "../services/assistantChat";
 
 export const assistant = new Hono<AppEnv>();
 
@@ -25,9 +25,12 @@ const OFF = "AI assistants are turned off for this company. An owner or admin ca
 const ROLE_OFF = "Crewtavo's AI isn't turned on for your role. An owner or admin can turn it on under Settings → AI assistants.";
 const BUSY_HERE = "It's still answering in this chat. Wait for it to finish, or start a new chat.";
 const NOT_FOUND = "That chat isn't there anymore.";
+const NO_CHAT_AI = "There's no AI to answer yet. An owner or admin can add Claude, ChatGPT or OpenRouter on the Apps page.";
+const ROUTER_DOWN = "Couldn't get OpenRouter's models just now. Try again in a moment.";
+const NOTHING_WAITING = "Nothing here is waiting for your OK anymore.";
 
-/** Chats being answered on this server: one answer at a time in each. */
-const answering = new Set<string>();
+/** Chats being answered on this server: one answer at a time in each, and the way to stop it. */
+const answering = new Map<string, AbortController>();
 
 const accessInput = z.object({ level: z.enum(CHAT_LEVELS), areas: z.array(z.string()).max(30).default([]) });
 const settingsInput = { model: z.string().min(1).max(100), thinking: z.enum(CHAT_THINKING).default("standard"), access: accessInput };
@@ -69,39 +72,57 @@ assistant.get("/assistant/options", requireUser, requireCompany(), async (c) => 
   const theirs = chatAreasFor(c.var.role, c.var.permissions, limit);
   return c.json({
     on: company.enabled && limit !== "off",
-    off_reason: !company.enabled ? OFF : limit === "off" ? ROLE_OFF : models.length ? null : NO_AI,
+    off_reason: !company.enabled ? OFF : limit === "off" ? ROLE_OFF : models.length ? null : services.openrouter ? ROUTER_DOWN : NO_CHAT_AI,
     read_only: company.readOnly,
     limit,
     models,
     model,
+    // OpenRouter is installed: its other models, hundreds of them, are a search away (GET /assistant/models).
+    more_models: services.openrouter ? services.openrouter.models.length : 0,
     areas: ASSISTANT_AREAS.filter((a) => theirs.includes(a.key)).map((a) => ({ key: a.key, label: a.label, group: a.group, money: a.money })),
     name: profile.data?.full_name ?? null,
   });
 });
 
+/** Every model the company's OpenRouter key reaches, the most used first: what the model picker searches. */
+assistant.get("/assistant/models", requireUser, requireCompany(), async (c) => {
+  const admin = adminClient(c.env);
+  const company = await companyOf(admin, c.var.companyId);
+  if (!company.enabled || company.limitFor(c.var.role) === "off") return c.json({ models: [] });
+  const services = await chatServices(c.env, admin, c.var.companyId);
+  return c.json({ models: (services.openrouter?.models ?? []).map(routerChatModel) });
+});
+
 /** Everything an answer needs, checked before it starts streaming (so a problem is an ordinary error). */
-async function prepare(c: Context<AppEnv>, asked: { model: string; thinking: Turn["thinking"]; access: { level: ChatAccess["level"]; areas: string[] } }) {
+async function prepare(c: Context<AppEnv>, asked: { model: string; thinking: Turn["thinking"]; access: { level: ChatAccess["level"]; areas: string[] } }, settling = false) {
   const admin = adminClient(c.env);
   const company = await companyOf(admin, c.var.companyId);
   if (!company.enabled) throw new HttpError(403, OFF);
   const limit = company.limitFor(c.var.role);
   if (limit === "off") throw new HttpError(403, ROLE_OFF);
   const services = await chatServices(c.env, admin, c.var.companyId);
-  const { models } = chatModels(c.env, services);
-  if (!models.length) throw new HttpError(501, NO_AI);
-  const model = models.find((m) => m.id === asked.model);
+  if (!services.claude && !services.chatgpt && !services.openrouter) throw new HttpError(501, NO_CHAT_AI);
+  const model = chatModelFor(c.env, services, asked.model);
   if (!model) throw new HttpError(400, "That model isn't available here anymore. Pick another.");
   const access = chatAccessFor(asked.access as ChatAccess, c.var.role, c.var.permissions, company.readOnly, limit);
-  await countAiAsk(c.env, c.var.companyId, c.var.userId);
-  await holdToBudget(admin, c.var.companyId, c.var.userId);
+  // Out of budget (or asks for now), a new answer is turned away. An OK or a Skip for changes already waiting isn't:
+  // they're made or dropped, and the AI isn't asked to carry on (`spent`), so the card never sits there unanswerable.
+  let spent: string | undefined;
+  try {
+    await countAiAsk(c.env, c.var.companyId, c.var.userId);
+    await holdToBudget(admin, c.var.companyId, c.var.userId);
+  } catch (error) {
+    if (!settling || !(error instanceof HttpError) || error.status !== 429) throw error;
+    spent = error.message;
+  }
   const profile = await admin.from("profiles").select("full_name").eq("user_id", c.var.userId).maybeSingle();
   // Look only for this role works as the company's own: the tools that change things aren't offered.
   const readOnly = company.readOnly || limit === "read";
-  return { admin, company, readOnly, services, model, access, thinking: asked.thinking, name: profile.data?.full_name ?? null, origin: await ownOrigin(c) };
+  return { admin, company, readOnly, services, model, access, thinking: asked.thinking, name: profile.data?.full_name ?? null, origin: await ownOrigin(c), spent };
 }
 type Prepared = Awaited<ReturnType<typeof prepare>>;
 
-function turnFor(c: Context<AppEnv>, p: Prepared, model: ChatModel, history: MessageRow[], answer: MessageRow, emit: Turn["emit"]): Turn {
+function turnFor(c: Context<AppEnv>, p: Prepared, model: ChatModel, history: MessageRow[], answer: MessageRow, emit: Turn["emit"], stopped?: AbortSignal): Turn {
   return {
     env: c.env,
     admin: p.admin,
@@ -127,6 +148,8 @@ function turnFor(c: Context<AppEnv>, p: Prepared, model: ChatModel, history: Mes
     history,
     answer,
     emit,
+    stopped,
+    spent: p.spent,
   };
 }
 
@@ -163,21 +186,27 @@ function stream(c: Context<AppEnv>, chatId: string, work: (emit: Turn["emit"]) =
     // out: it closes when this returns, and the page should hear how the answer ended first.
     let sent: Promise<unknown> = Promise.resolve();
     const emit = (event: ChatEvent) => void (sent = sent.then(() => sse.writeSSE({ event: event.type, data: JSON.stringify(event) })).catch(() => undefined));
+    // Something every quarter minute while it thinks or works, so a proxy keeps the stream open and the page can tell a dead one from a quiet one.
+    const beat = setInterval(() => void (sent = sent.then(() => sse.writeSSE({ data: "{}" })).catch(() => undefined)), 15_000);
     try {
       await work(emit);
     } catch (error) {
       reportError(error, { feature: "assistant_chat" });
       emit({ type: "error", message: error instanceof HttpError ? error.message : "Something went wrong. Try again." });
     } finally {
+      clearInterval(beat);
       answering.delete(chatId);
       await sent;
     }
   });
 }
 
-function hold(chatId: string) {
+/** Takes the chat for one answer; the signal says when the person stopped it. */
+function hold(chatId: string): AbortSignal {
   if (answering.has(chatId)) throw new HttpError(409, BUSY_HERE);
-  answering.add(chatId);
+  const stop = new AbortController();
+  answering.set(chatId, stop);
+  return stop.signal;
 }
 
 /**
@@ -216,7 +245,7 @@ assistant.post("/assistant/ask", requireUser, requireCompany(), async (c) => {
     if (error) throw dbError(error);
     chatId = data.id;
   }
-  hold(chatId);
+  const stopped = hold(chatId);
   try {
     await tidy(c, p, rows);
     const context = body.context ?? null;
@@ -231,7 +260,7 @@ assistant.post("/assistant/ask", requireUser, requireCompany(), async (c) => {
     const id = chatId;
     return stream(c, id, async (emit) => {
       emit({ type: "start", chat: { id, title }, question: messageView(q), answer: messageView(a) });
-      await carryOn(turnFor(c, p, p.model, [...rows, q], a, emit));
+      await carryOn(turnFor(c, p, p.model, [...rows, q], a, emit, stopped));
     });
   } catch (error) {
     answering.delete(chatId);
@@ -256,10 +285,11 @@ assistant.post("/assistant/answers/:id/retry", requireUser, requireCompany(), as
   const body = await readJson(c, z.object(settingsInput));
   const p = await prepare(c, body);
   const { chat, rows, question } = await lastAnswer(c, p.admin, answerId);
-  hold(chat.id);
+  const stopped = hold(chat.id);
   try {
-    // Asked again with what's chosen now: the question's note says so.
-    const note = questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, company: p.company.name, access: p.access, context: question.context });
+    // Asked again with what's chosen now: the question's note says so, and what the earlier tries already changed.
+    const already = rows.filter((r) => r.reply_to === question.id).flatMap((r) => r.steps.filter((s) => s.changed && s.ok).map((s) => s.label));
+    const note = questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, company: p.company.name, access: p.access, context: question.context, already: already.slice(0, 40) });
     const updated = await p.admin.from("assistant_messages").update({ note }).eq("id", question.id);
     if (updated.error) throw dbError(updated.error);
     question.note = note;
@@ -270,7 +300,7 @@ assistant.post("/assistant/answers/:id/retry", requireUser, requireCompany(), as
     const a = answer.data as unknown as MessageRow;
     return stream(c, chat.id, async (emit) => {
       emit({ type: "start", chat: { id: chat.id, title: chat.title }, question: null, answer: messageView(a) });
-      await carryOn(turnFor(c, p, p.model, upTo(rows, question.id), a, emit));
+      await carryOn(turnFor(c, p, p.model, upTo(rows, question.id), a, emit, stopped));
     });
   } catch (error) {
     answering.delete(chat.id);
@@ -281,25 +311,41 @@ assistant.post("/assistant/answers/:id/retry", requireUser, requireCompany(), as
 assistant.post("/assistant/answers/:id/decide", requireUser, requireCompany(), async (c) => {
   const answerId = uuid.parse(c.req.param("id"));
   const body = await readJson(c, z.object({ approve: z.array(z.string().max(200)).max(50), ...settingsInput }));
-  const p = await prepare(c, body);
+  const p = await prepare(c, body, true);
   const { chat, rows, answer, question } = await lastAnswer(c, p.admin, answerId);
-  if (answer.state !== "waiting" || !answer.current) throw new HttpError(409, "Nothing here is waiting for your OK anymore.");
-  hold(chat.id);
+  if (answer.state !== "waiting" || !answer.current) throw new HttpError(409, NOTHING_WAITING);
+  const stopped = hold(chat.id);
   try {
     // It carries on with the service that asked: its record of the conversation is in that service's shape.
     const { models } = chatModels(c.env, p.services);
     const model = modelOf(models, answer.model, p.model);
     if ((model.service === "claude" && !p.services.claude) || (model.service === "chatgpt" && !p.services.chatgpt)) throw new HttpError(409, "The AI that asked for this isn't connected anymore. Ask again with another model.");
-    const working = await p.admin.from("assistant_messages").update({ state: "working" }).eq("id", answer.id);
+    // Taken only while it's still waiting, so an OK sent twice (or to two servers) makes its changes once.
+    const working = await p.admin.from("assistant_messages").update({ state: "working" }).eq("id", answer.id).eq("state", "waiting").select("id");
     if (working.error) throw dbError(working.error);
+    if (!working.data.length) throw new HttpError(409, NOTHING_WAITING);
     return stream(c, chat.id, async (emit) => {
-      emit({ type: "start", chat: { id: chat.id, title: chat.title }, question: null, answer: messageView(answer) });
-      await decide(turnFor(c, p, model, upTo(rows, question.id), answer, emit), new Set(body.approve));
+      // As it is now: carrying on, so the card steps aside while its changes are made.
+      emit({ type: "start", chat: { id: chat.id, title: chat.title }, question: null, answer: messageView({ ...answer, state: "working" }) });
+      await decide(turnFor(c, p, model, upTo(rows, question.id), answer, emit, stopped), new Set(body.approve));
     });
   } catch (error) {
     answering.delete(chat.id);
     throw error;
   }
+});
+
+/**
+ * Stops the answer being written in one of the person's chats. What it has said and done so far is
+ * kept; nothing more runs. (An answer no server is writing anymore is tidied by the next question.)
+ */
+assistant.post("/assistant/chats/:id/stop", requireUser, requireCompany(), async (c) => {
+  const chatId = uuid.parse(c.req.param("id"));
+  const { data: chat, error } = await adminClient(c.env).from("assistant_chats").select("user_id, company_id").eq("id", chatId).maybeSingle();
+  if (error) throw dbError(error);
+  if (!chat || chat.user_id !== c.var.userId || chat.company_id !== c.var.companyId) throw new HttpError(404, NOT_FOUND);
+  answering.get(chatId)?.abort();
+  return c.json({ ok: true });
 });
 
 /** Carry on from another try of the last answer (the arrows under it). */
