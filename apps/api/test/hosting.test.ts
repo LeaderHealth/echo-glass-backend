@@ -243,7 +243,7 @@ describe("warnings", () => {
   });
 
   it("warns about the Free plan and full volumes", () => {
-    expect(hostingWarnings(calm({ plan: "free" }))[0]).toMatchObject({ key: "free", action: "upgrade" });
+    expect(hostingWarnings(calm({ plan: "free" }))[0]).toMatchObject({ key: "free", action: "upgrade", body: expect.stringContaining("$5 of usage runs out") });
     const disks = hostingWarnings(calm({ disks: [{ service: "db", kind: "volume", usedGb: 4.3, sizeGb: 5 }, { service: "storage", kind: "volume", usedGb: 4.9, sizeGb: 5 }] }));
     expect(disks.map((w) => [w.key, w.level, w.title])).toEqual([
       ["disk:storage:95", "urgent", "Photos and files storage is 98% full"],

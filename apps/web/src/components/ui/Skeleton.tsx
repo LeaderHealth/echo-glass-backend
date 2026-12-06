@@ -5,7 +5,7 @@
  */
 import type { CSSProperties } from "react";
 import { t } from "@/lib/i18n";
-import { sidebarClosed } from "../shell/sidebar";
+import { sidebarClosed, startsClosed } from "../shell/sidebar";
 
 export function Skeleton({ width, height = 12, radius, circle, style, className }: { width?: number | string; height?: number | string; radius?: number; circle?: boolean; style?: CSSProperties; className?: string }) {
   return <span className={["skeleton", circle && "skeleton-circle", className].filter(Boolean).join(" ")} style={{ width: width ?? "100%", height, borderRadius: radius, ...style }} aria-hidden="true" />;
@@ -192,7 +192,7 @@ export function DetailSkeleton() {
  * doesn't show wide and snap narrow as the app arrives.
  */
 export function ShellSkeleton() {
-  const closed = sidebarClosed();
+  const closed = sidebarClosed() || startsClosed(globalThis.location?.pathname ?? "");
   return (
     <div className="shell skeleton-wrap" data-sidebar={closed ? "closed" : undefined} role="status" aria-busy="true">
       <span className="sr-only">{t("Loading Crewtavo…")}</span>

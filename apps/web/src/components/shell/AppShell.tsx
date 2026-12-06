@@ -23,7 +23,7 @@ import { useMyJobs, waitingCount } from "@/features/field/myJobsData";
 import { signOutNote, subCodeWays } from "@/features/auth/textCode";
 import { inkOn } from "@/features/documents/words";
 import { createItems, foldedGroups, mobileTabs, NAV_GROUP_LABELS, NAV_GROUPS, navVisible, saveFoldedGroups, settingsItem, subCanOpen, type NavItem } from "./nav";
-import { flipSidebar, iconsOnly, sidebarClosed } from "./sidebar";
+import { flipSidebar, iconsOnly, sidebarClosed, startsClosed } from "./sidebar";
 import { HelpButton, openHelp } from "./Help";
 import { NotificationsButton } from "./Notifications";
 import { BrandLockup } from "./BrandMark";
@@ -234,7 +234,15 @@ export function AppShell() {
       return next;
     });
   // The sidebar closed to its icons (the « in the top bar, or ⌘\), so a laptop or an iPad has the room.
-  const [closed, setClosed] = useState(sidebarClosed);
+  const [chosenClosed, setClosed] = useState(sidebarClosed);
+  // On the Assistant's page it starts closed each visit, and opening it there isn't remembered (sidebar.ts startsClosed).
+  const onAssistant = startsClosed(location.pathname);
+  const [openedThere, setOpenedThere] = useState(false);
+  useEffect(() => {
+    if (!onAssistant) setOpenedThere(false);
+  }, [onAssistant]);
+  const closed = onAssistant ? !openedThere : chosenClosed;
+  const flip = () => (onAssistant ? setOpenedThere((was) => !was) : setClosed(flipSidebar));
   // Measure keeps the sidebar at its icons whatever was chosen: the « is put away there (features.css) and ⌘\ does nothing.
   const fixed = iconsOnly(location.pathname);
   // Showing only its icons, either way: each says its name on hover, beside it.
@@ -250,11 +258,11 @@ export function AppShell() {
       // Nor beside the docked assistant, which keeps the sidebar at its icons.
       if (fixed || assistant.open || window.matchMedia("(max-width: 900px)").matches) return;
       e.preventDefault();
-      setClosed(flipSidebar);
+      flip();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [fixed, assistant.open]);
+  }, [fixed, assistant.open, onAssistant]); // eslint-disable-line react-hooks/exhaustive-deps -- flip changes only with onAssistant
   const shownEmail = isPlaceholderEmail(session.profile.email) ? null : session.profile.email;
   const myName = session.profile.full_name || shownEmail || t("Account");
 
@@ -432,7 +440,7 @@ export function AppShell() {
 
       <div className="main">
         <header className="topbar" data-scrolled={scrolled || undefined} lang={shellLang}>
-          <button type="button" className="icon-btn hide-mobile sidebar-toggle" style={assistant.open ? { visibility: "hidden" } : undefined} onClick={() => setClosed(flipSidebar)} aria-controls="sidebar" aria-expanded={!closed} aria-label={closed ? t("Open sidebar") : t("Close sidebar")} title={sidebarWords}>
+          <button type="button" className="icon-btn hide-mobile sidebar-toggle" style={assistant.open ? { visibility: "hidden" } : undefined} onClick={flip} aria-controls="sidebar" aria-expanded={!closed} aria-label={closed ? t("Open sidebar") : t("Close sidebar")} title={sidebarWords}>
             <Icon name="chevronsLeft" size={18} />
           </button>
           <div className="business">

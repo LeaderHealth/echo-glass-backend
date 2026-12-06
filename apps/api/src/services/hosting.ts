@@ -288,7 +288,7 @@ export function hostingWarnings(o: Omit<HostingOverview, "warnings">, { backend 
   }
 
   if (plan === "free") {
-    warnings.push({ key: "free", level: "warning", title: "Crewtavo is on Railway's Free plan", body: "Free includes $1 of usage a month, less than Crewtavo needs, so Railway stops it partway through the month. Choose the Hobby plan ($5 a month, including $5 of usage) to keep it running.", action: "upgrade" });
+    warnings.push({ key: "free", level: "warning", title: "Crewtavo is on Railway's Free plan", body: "Free allows 3 services and one small volume, fewer than Crewtavo's 5 services and 2 volumes, and Railway stops it once the month's $5 of usage runs out. Choose the Hobby plan ($5 a month, including $5 of usage) to keep it running.", action: "upgrade" });
   }
 
   const forecast = o.project?.forecast ?? null;
@@ -365,7 +365,7 @@ export function sentWarnings(o: Pick<HostingOverview, "period" | "sent">): Hosti
 
 /**
  * Once, while photos and files are on the storage service's volume at least half full, on a plan
- * with buckets (Hobby and Pro: the trial's bucket goes when the trial does, and Free's when its $1
+ * with buckets (Hobby and Pro: the trial's bucket goes when the trial does, and Free's when its $5
  * runs out): what a bucket would save, and what it gives up.
  */
 export function bucketTip(o: Pick<HostingOverview, "plan" | "disks">, backend: StorageBackend | null): HostingWarning | null {

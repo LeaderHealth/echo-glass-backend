@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { iconsOnly } from "../src/components/shell/sidebar";
+import { iconsOnly, startsClosed } from "../src/components/shell/sidebar";
 import { ShellSkeleton } from "../src/components/ui/Skeleton";
 import { CHAT_OFF_TAB, createItems, foldedGroups, MOBILE_TABS, mobileTabs, NAV_GROUPS, navVisible, saveFoldedGroups, shortcutTarget } from "../src/components/shell/nav";
 import { noticeTone, shortWhen } from "../src/components/shell/Notifications";
@@ -105,6 +105,12 @@ describe("folded sidebar groups", () => {
 });
 
 describe("the sidebar closed to its icons", () => {
+  it("starts closed on the Assistant's own page, which has a sidebar of its own, and nowhere else", () => {
+    expect(["/assistant", "/assistant/", "/assistant/50e695b2-328b-4c7d-9780-dd343887b7a5"].map(startsClosed)).toEqual([true, true, true]);
+    // Not a record with the assistant docked beside it, nor Settings → AI assistants.
+    expect(["/", "/jobs/50e695b2-328b-4c7d-9780-dd343887b7a5", "/settings", "/assistants", "/apps/ollama"].map(startsClosed)).toEqual([false, false, false, false, false]);
+  });
+
   const base = readFileSync(new URL("../src/styles/base.css", import.meta.url), "utf8");
   /** A selector's own declarations, from the rule that starts a line with it. */
   const rule = (selector: string) => new RegExp(`^${selector.replace(/[.*+?^$()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`, "m").exec(base)?.[1] ?? "";
@@ -135,6 +141,12 @@ describe("the sidebar closed to its icons", () => {
       expect(bars(open)).toBe(24);
       vi.stubGlobal("localStorage", { getItem: () => { throw new Error("blocked"); } });
       expect(renderToStaticMarkup(createElement(ShellSkeleton))).not.toContain("data-sidebar");
+    });
+
+    it("outlines it closed when the app loads on the Assistant's page, whatever was chosen", () => {
+      saved(null);
+      vi.stubGlobal("location", { pathname: "/assistant" });
+      expect(renderToStaticMarkup(createElement(ShellSkeleton))).toContain('data-sidebar="closed"');
     });
   });
 

@@ -14,7 +14,7 @@ export type RailwayPlan = "trial" | "free" | "hobby" | "pro";
 /** Each plan's monthly price and the usage it includes, in dollars. The trial's is a one-time credit. */
 export const RAILWAY_PLANS: Record<RailwayPlan, { name: string; price: number; included: number }> = {
   trial: { name: "Trial", price: 0, included: 5 },
-  free: { name: "Free", price: 0, included: 1 },
+  free: { name: "Free", price: 0, included: 5 },
   hobby: { name: "Hobby", price: 5, included: 5 },
   pro: { name: "Pro", price: 20, included: 20 },
 };
