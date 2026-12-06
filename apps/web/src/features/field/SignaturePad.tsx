@@ -30,6 +30,19 @@ export function SignaturePad({ value, onChange, label = t("Sign here"), disabled
     ctx.strokeStyle = "#0f2a35";
   }, [redo]);
 
+  // Taken off from outside (what was signed under changed), not with Clear here: the drawing goes
+  // with it, or the pad still shows a signature that no longer counts.
+  const had = useRef(Boolean(value));
+  useEffect(() => {
+    if (had.current && !value) {
+      const el = canvas.current;
+      if (el) el.getContext("2d")!.clearRect(0, 0, el.width, el.height);
+      setEmpty(true);
+      setRedo(true);
+    }
+    had.current = Boolean(value);
+  }, [value]);
+
   const point = (e: PointerEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -96,7 +109,8 @@ export function SignaturePad({ value, onChange, label = t("Sign here"), disabled
         {/* Paper white in both themes, so its ink is fixed too: #6b6963 on white is 5.5:1. */}
         {empty && <span aria-hidden="true" style={{ position: "absolute", left: 14, bottom: 12, right: 14, borderTop: "1px solid #c9c7c0", paddingTop: 4, color: "#6b6963", fontSize: 12, pointerEvents: "none" }}>{label}</span>}
       </div>
-      {!empty && <Button size="sm" variant="ghost" icon="x" style={{ justifySelf: "start" }} onClick={clear}>{t("Clear")}</Button>}
+      {/* Always there, hidden until something's drawn: appearing with the first stroke, it pushed everything under the pad down mid-signature. */}
+      <Button size="sm" variant="ghost" icon="x" style={{ justifySelf: "start", visibility: empty ? "hidden" : undefined }} onClick={clear}>{t("Clear")}</Button>
     </div>
   );
 }

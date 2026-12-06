@@ -53,7 +53,8 @@ describe("the roofing flow", () => {
     expect(isRoof(roof([area(2000, "6/12")], "6/12", 24.6))).toBe(true);
     expect(isRoof(roof([area(2000), edge(40, "ridge")], null, null))).toBe(true);
     const n = (x: number, digits = 0) => x.toFixed(digits);
-    expect(roofSummary(roof([area(2000, "6/12")], "6/12", 24.6), n)).toBe("24.6 squares · 6/12");
+    // The roof's own squares (2,000 sq ft from above at 6/12), not the 24.6 saved with waste to order.
+    expect(roofSummary(roof([area(2000, "6/12")], "6/12", 24.6), n)).toBe("22.4 squares · 6/12");
     expect(roofSummary(roof([area(2000)], null, null), n)).toBe("2000 sq ft from above");
   });
 });

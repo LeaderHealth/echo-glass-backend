@@ -614,11 +614,44 @@ export function QuotePage() {
           </Button>
         )
       : null;
-  // A lost or archived quote's way back: open to change and send again.
+  // A lost or archived quote's way back: open to change and send again. One the client signed
+  // themselves (online or on the iPad) is the record of what was agreed, so it stays as they signed
+  // it: its way back is a copy to send and sign. One the office marked approved can be reopened, which
+  // undoes the office's own click, and it's said first that it stops being approved.
+  const clientSigned = q.status === "archived" && Boolean(approval && approval.method !== "manual" && (approval.signature || approval.name));
+  const approvedBefore = q.status === "archived" && !clientSigned && Boolean(q.approved_at);
+  const reopen = async () => {
+    if (approvedBefore) {
+      const ok = await confirm({
+        title: "Reopen an approved quote as a draft?",
+        body: `This was marked approved${q.approved_at ? ` on ${formatDate(q.approved_at)}` : ""}. As a draft it isn't approved anymore: it can be changed, and it has to be sent and approved again.`,
+        confirmLabel: "Reopen as draft",
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    update.mutate({ status: "draft", lost_reason: null });
+  };
   const reopenButton =
     canSell && !isTemplate && ["lost", "archived"].includes(q.status)
-      ? (bar?: boolean) => <Button key="reopen" className={bar ? undefined : "hide-mobile"} icon="undo" loading={update.isPending} onClick={() => update.mutate({ status: "draft", lost_reason: null })}>Reopen as draft</Button>
+      ? clientSigned
+        ? (bar?: boolean) => <Button key="reopen" className={bar ? undefined : "hide-mobile"} icon="copy" loading={copy.isPending} onClick={() => copy.mutate()}>Copy as new draft</Button>
+        : (bar?: boolean) => <Button key="reopen" className={bar ? undefined : "hide-mobile"} icon="undo" loading={update.isPending} onClick={() => void reopen()}>Reopen as draft</Button>
       : null;
+  // Archiving a signed quote takes it out of the work waiting to be scheduled: ask first.
+  const archive = async () => {
+    if (q.status === "approved") {
+      const who = approval?.name || q.client?.display_name || "The client";
+      const ok = await confirm({
+        title: "Archive this signed quote?",
+        body: `${who} signed it${q.approved_at ? ` on ${formatDate(q.approved_at)}` : ""}, and it's waiting to become a job. Archive it only if the work isn't going ahead.`,
+        confirmLabel: "Archive it",
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    update.mutate({ status: "archived" });
+  };
   // The green one comes last, nearest the thumb and the edge.
   const mainButtons = (bar?: boolean) => (q.status === "approved" ? [sendButton?.(bar), convertButton?.(bar)] : [reopenButton?.(bar), convertButton?.(bar), sendButton?.(bar)]);
 
@@ -652,7 +685,7 @@ export function QuotePage() {
           ],
         },
         { separator: true },
-        { label: "Archive", icon: "archive", hidden: ["archived", "converted"].includes(q.status), onSelect: () => update.mutate({ status: "archived" }) },
+        { label: "Archive", icon: "archive", hidden: ["archived", "converted"].includes(q.status), onSelect: () => void archive() },
         {
           label: "Delete quote",
           icon: "trash",
@@ -865,6 +898,19 @@ export function QuotePage() {
                 {approval?.name ? ` by ${approval.name}` : ""}
                 {approval?.option ? `, for ${choiceLabel(approval.option)}` : ""}
               </div>
+              {signatures}
+            </div>
+          </div>
+        )}
+        {clientSigned && (
+          <div className="callout callout-info">
+            <Icon name="archive" size={16} />
+            <div className="grow">
+              <div>
+                {approval?.method === "in_person" ? "Signed on site" : "Signed"} {q.approved_at ? formatDate(q.approved_at) : ""}
+                {approval?.name ? ` by ${approval.name}` : ""}, then archived
+              </div>
+              <span className={styles.calloutNote}>It stays as they signed it. To do this work after all, copy it as a new draft and send that to sign.</span>
               {signatures}
             </div>
           </div>

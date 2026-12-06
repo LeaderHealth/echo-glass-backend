@@ -104,6 +104,9 @@ export interface HubDrawing {
   total_length_ft: number;
   roofing_squares: number | null;
   roof_pitch: string | null;
+  /** The waste the squares carry, and whether the roof was typed in from a report. Older servers send neither. */
+  waste_pct?: number | null;
+  from_report?: boolean;
   imagery: string | null;
   /** When it was measured. Servers that don't send it get a page without the date. */
   measured_at?: string | null;
@@ -839,7 +842,9 @@ export function measuredRoof(drawings: HubDrawing[] | undefined): MeasuredRoof |
     // A drawing without its areas listed: its whole area at its pitch.
     const parts = areas.length ? areas.map((s) => ({ plan: Number(s.value), pitch: s.pitch || d.roof_pitch })) : [{ plan: Number(d.total_area_sqft) || 0, pitch: d.roof_pitch }];
     for (const part of parts) {
-      const surface = part.plan * slopeFactor(part.pitch);
+      // A drawn roof is seen from above, so its pitch makes the surface. A report's area comes as the
+      // surface already (routes/public.ts hubDrawings).
+      const surface = part.plan * (d.from_report ? 1 : slopeFactor(part.pitch));
       area += surface;
       const name = pitchName(part.pitch);
       if (name) byPitch.set(name, (byPitch.get(name) ?? 0) + surface);
@@ -877,6 +882,8 @@ export function roofTiles(roof: MeasuredRoof, included: readonly string[] = []):
 export function measuredLine(roof: MeasuredRoof, timeZone: string, today: string): string {
   const latest = roof.drawings.map((d) => d.measured_at).filter((at): at is string => Boolean(at)).sort().pop();
   const on = latest ? dateIn(latest, timeZone) : null;
+  // Typed in from someone's report: nobody here measured it from photos, and the day saved isn't the report's.
+  if (roof.drawings.every((d) => d.from_report)) return "From a roof measurement report. We check every measurement on site.";
   return `Measured from aerial photos${on ? ` on ${dayText(on, on.slice(0, 4) !== today.slice(0, 4))}` : ""}. We check every measurement on site.`;
 }
 

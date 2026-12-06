@@ -63,8 +63,20 @@ export function VisitDetails({ visitId, onClose, onEdit }: { visitId: string; on
     queryFn: async () => unwrap(await supabase().from("property_access").select("gate_code, lockbox_code, instructions").eq("property_id", v!.property!.id))[0] ?? null,
   });
 
+  // A site visit booked from an estimate (Roofing: Book a time): its estimate, and whose it is.
+  // Asked for apart and quietly, so the visit still opens where it can't be read.
+  const estimate = useQuery({
+    queryKey: ["visit-details", visitId, "estimate"],
+    enabled: Boolean(v && !v.job && !v.request),
+    meta: { silent: true },
+    queryFn: async () => {
+      const rows = unwrap(await supabase().from("visits").select("quote:quotes!visits_quote_fkey(id, work_kind, client:clients(id, display_name, phone, email))").eq("id", visitId));
+      return (rows as unknown as Array<{ quote: { id: string; work_kind: string | null; client: { id: string; display_name: string; phone: string | null; email: string | null } | null } | null }>)[0]?.quote ?? null;
+    },
+  }).data;
+
   const extras = useVisitExtraScope(visitId, Boolean(v?.job));
-  const client = v?.job?.client ?? v?.request?.client ?? null;
+  const client = v?.job?.client ?? v?.request?.client ?? estimate?.client ?? null;
   const place = v ? visitPlace(v) : null;
   const minutes = v?.starts_at && v.ends_at ? Math.round((Date.parse(v.ends_at) - Date.parse(v.starts_at)) / 60_000) : null;
   const when = v
@@ -192,6 +204,7 @@ export function VisitDetails({ visitId, onClose, onEdit }: { visitId: string; on
               {client?.phone && <a className="btn" href={`tel:${client.phone}`}><Icon name="phone" size={16} />{t("Call")}</a>}
               {client?.phone && <a className="btn" href={`sms:${client.phone}`}><Icon name="messages" size={16} />{t("Text")}</a>}
               {office && v.job && <Link className="btn" to={`/jobs/${v.job.id}`} onClick={onClose}><Icon name="job" size={16} />{t("Open job")}</Link>}
+              {office && estimate && <Link className="btn" to={estimate.work_kind === "roofing" ? `/roofing/${estimate.id}` : `/quotes/${estimate.id}`} onClick={onClose}><Icon name="quote" size={16} />{t("Open estimate")}</Link>}
               {!office && <Link className="btn" to={`/field/visits/${v.id}`} onClick={onClose}><Icon name="clipboard" size={16} />{t("Open visit")}</Link>}
               {/* A finished visit's before and after photos, on a page to share (Marketing → Showcases). */}
               {showcases && v.job && v.status === "completed" && (

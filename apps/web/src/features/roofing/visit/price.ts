@@ -41,14 +41,14 @@ const adjustmentCents = (quote: PriceQuote) => sumCents(quote.lines.filter((l) =
 
 /**
  * What's already on the quote beside its lines, in cents (less than 0 is money off): a promo code's
- * discount, or, until a price is set on site, the discount the office gave on the quote (and any
- * price adjustment line). Once a price was set on site, that price is where the screen starts
- * instead (savedSitePrice), so this is only the promo code's, or with options the office's discount.
+ * discount, or the discount on the quote, and until a price is set on site any price adjustment line.
+ * The discount is money off whoever gave it (the office, or a lower price set on site last time): it
+ * stays, and the price follows the lines, so work added since is charged for. A price adjustment line
+ * is a price set on site, where the screen starts instead (savedSitePrice).
  */
 function keptCents(quote: PriceQuote): number {
   if (quote.promo_code_id) return -toCents(quote.discount_amount);
-  // With options a price set on site is a line, so the quote's discount is always the office's.
-  if (quote.priced_on_site_at) return chosen(quote) !== null ? -toCents(quote.discount_amount) : 0;
+  if (quote.priced_on_site_at) return -toCents(quote.discount_amount);
   return adjustmentCents(quote) - toCents(quote.discount_amount);
 }
 
@@ -61,18 +61,19 @@ export function estimatePrice(quote: PriceQuote): number {
 }
 
 /**
- * The price set on site last time (Review and sign saves it as an adjustment line or a discount;
- * with options, a line on the option chosen). The screen starts from it, so going on doesn't quietly
- * drop it. Null when no price was set on site (an office discount isn't one: the price follows the
- * lines, less it), or a promo code sets the discount. Choosing another option clears it (the
- * database takes the price off with the option it was set for).
+ * The price set on site last time, when Review and sign saved it as a price adjustment line (with
+ * options, a line on the option chosen). The screen starts from it, so going on doesn't quietly drop
+ * it. Null when there's no such line: a discount on the quote isn't a price set on site, whether the
+ * office gave it or a lower price left it (the database keeps the two the same way), so the price
+ * follows the lines less it and work added after a trip to the sign screen isn't given away. Null too
+ * when a promo code sets the discount. Choosing another option clears it (the database takes the
+ * price off with the option it was set for).
  */
 export function savedSitePrice(quote: PriceQuote): number | null {
   if (quote.promo_code_id || !quote.priced_on_site_at) return null;
   const extra = adjustmentCents(quote);
-  const discount = toCents(quote.discount_amount);
-  if (!extra && !discount) return null;
-  return Math.max(0, sumCents(estimateLines(quote.lines, chosen(quote))) + extra - discount) / 100;
+  if (!extra) return null;
+  return Math.max(0, sumCents(estimateLines(quote.lines, chosen(quote))) + extra - toCents(quote.discount_amount)) / 100;
 }
 
 /**
@@ -215,8 +216,13 @@ export function adjustmentNote(subtotal: number, price: number | null, { onOptio
 // ---------------------------------------------------------------------------------------------
 
 /** Where the price sits on the range, in words for the price panel and the bar along the bottom. */
-export function rangeNote(where: "below" | "inside" | "above", over: number, first: string, accepted: boolean): { text: string; short: string } {
+export function rangeNote(where: "below" | "inside" | "above", over: number, first: string, accepted: boolean, option: string | null = null): { text: string; short: string } {
   const who = first || "they";
+  // With options, the price is held against the range of the option they chose, not the whole span.
+  if (option) {
+    if (where === "above") return { text: `${money(over)} above the range for ${option}. Say why in your notes.`, short: `${money(over)} above the range` };
+    return where === "below" ? { text: `Under the range for ${option}`, short: "Under the range" } : { text: `Inside the range for ${option}`, short: "Inside the range" };
+  }
   if (where === "above") return { text: `${money(over)} above the range. Say why in your notes.`, short: `${money(over)} above the range` };
   const range = accepted ? `the range ${who} said yes to` : `the range ${who} ${first ? "was" : "were"} sent`;
   if (where === "below") return { text: `Under ${range}`, short: "Under the range" };

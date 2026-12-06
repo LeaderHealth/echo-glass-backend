@@ -827,7 +827,7 @@ export function MeasurePage() {
       setLabels((l) => ({ ...l, ...Object.fromEntries(ids.map((id, i) => [id, ids.length === 1 ? "Building" : `Building ${i + 1}`])) }));
       toast.success(`Cut out ${ids.length === 1 ? "a building" : `${ids.length} buildings`} from OpenStreetMap. Check the outlines against the imagery and drag any corners that are off.`);
     } catch (error) {
-      toast.error(error instanceof BuildingsError ? error.message : "Couldn't look up buildings. Try again.");
+      toast.error(error instanceof BuildingsError ? `${error.message} Or draw the building with Cut out.` : "Couldn't look up buildings. Try again.");
     } finally {
       setFinding(null);
     }
@@ -849,7 +849,7 @@ export function MeasurePage() {
       setFromOsm((list) => [...list, ...ids]);
       toast.success("Added the building's outline. It follows the walls, so drag the corners out to the eaves (often 1 to 2 ft).");
     } catch (error) {
-      if (!quiet) toast.error(error instanceof BuildingsError ? error.message : "Couldn't look up the building. Try again.");
+      if (!quiet) toast.error(error instanceof BuildingsError ? `${error.message} Or draw the roof with Area.` : "Couldn't look up the building. Try again.");
     } finally {
       setFinding(null);
     }
@@ -967,7 +967,8 @@ export function MeasurePage() {
   const hasSaved = Boolean(((context.data?.measurement?.geojson ?? null) as { features?: unknown[] } | null)?.features?.length);
   const openedOnFind = useRef(false);
   useEffect(() => {
-    if (openedOnFind.current || mapState !== "ready" || !context.data || !paving || aligning) return;
+    // Not on a roof: a business with both Paving and Roofing gets the building outlined instead (below).
+    if (openedOnFind.current || mapState !== "ready" || !context.data || !paving || roofingProject || aligning) return;
     openedOnFind.current = true;
     if (!hasSaved && imagery !== "street" && imagery !== "terrain") startFind();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1037,6 +1038,12 @@ export function MeasurePage() {
   };
 
   // ----- Save -----------------------------------------------------------------------------------
+  // What a refused save said ("Set the roof's pitch first") is about the roof as it was: once the
+  // pitch or the squares change, it no longer stands under the Save button.
+  useEffect(() => {
+    if (save.isError) save.reset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pitch, squares]);
   const save = useMutation({
     meta: { inline: true },
     mutationFn: async () => {
@@ -1814,7 +1821,7 @@ export function MeasurePage() {
             <div className="measure-shapes">
               {rows.length === 0 ? (
                 <p className="measure-empty">
-                  Nothing drawn yet. Pick <strong>Area</strong>, <strong>Line</strong> or <strong>Count</strong> {phone ? "above" : "under the map"}, then {touch ? "tap" : "click"} each corner. <strong>Cut out</strong> leaves the house or a bed out of an area.
+                  Nothing drawn yet. Pick <strong>Area</strong>, <strong>Line</strong> or <strong>Count</strong> {phone ? "above" : "under the map"}, then {touch ? "tap" : "click"} each corner. <strong>Cut out</strong> leaves {params.has("paving") ? "an island or a building" : "the house or a bed"} out of an area.
                 </p>
               ) : (
                 <TakeoffList rows={rows} sections={summary.sections} items={items} edges={edges} roofing={roofing} lawn={lawn} unit={unit} selected={selected} row={shapeRow} />
@@ -1829,7 +1836,8 @@ export function MeasurePage() {
             <div className="measure-extras">
               {lawnTrade && !roofing && lawnCard}
               {depthCard}
-              {!roofSteps && roofCard}
+              {/* Not on a lot opened from Paving, unless something on it says roof. */}
+              {!roofSteps && !(params.has("paving") && !roofSure) && roofCard}
               {/* Where it was when opened, so it doesn't jump: a business of another type's way in. */}
               {!lawnTrade && (lawn || (!roofing && !paving && LAWN_OFFER_TRADES.has(company.trade_preset || "general"))) && lawnCard}
               {planShown && (

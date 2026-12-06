@@ -30,6 +30,7 @@ export function RoofSignedPage() {
   const { id = "" } = useParams();
   const canSell = useCanSell();
   const estimate = useEstimateQuote(canSell ? id : null);
+  const location = useLocation();
 
   if (!canSell) return <VisitNoAccess />;
   // A refresh that fails while the estimate is showing keeps it on screen (with a toast): nothing
@@ -39,6 +40,9 @@ export function RoofSignedPage() {
   if (!isSignedQuote(quote)) {
     // Just signed: the estimate may still be on its way.
     if (estimate.isFetching) return <VisitLoading kind="signed" />;
+    // Signed on this iPad a moment ago (the tab remembers), but the estimate didn't load again to say
+    // so: try again here, not back on a visit screen that looks unsigned.
+    if (estimate.error && signingOutcome(quote.id, location.state)) return <VisitError error={new Error("It's signed and saved, but this screen couldn't load it again. Check the connection and try again.")} onRetry={() => void estimate.refetch()} />;
     return <Navigate to={isEditableQuote(quote) ? visitPath(quote.id, "visit") : `/roofing/${quote.id}`} replace />;
   }
   return <SignedScreen quote={quote} />;

@@ -106,6 +106,15 @@ describe("the roof on the range page", () => {
     expect(measuredLine(roof, "America/Chicago", "2027-01-05")).toBe("Measured from aerial photos on October 22, 2026. We check every measurement on site.");
     expect(measuredLine(measuredRoof([drawing()])!, "America/Chicago", "2026-10-23")).toBe("Measured from aerial photos. We check every measurement on site.");
   });
+
+  it("reads a roof typed in from a report as the report gave it: its surface, not sloped again", () => {
+    // The server sends a report's one area as the surface (24 squares), with the pitch it's at.
+    const roof = measuredRoof([drawing({ from_report: true, roof_pitch: "8/12", roofing_squares: 27.6, measured_at: "2026-10-23T02:00:00Z", sections: [{ label: "Roof area", kind: "Area", value: 2400, unit: "sq ft", pitch: "8/12" }] })])!;
+    expect(roof.areaSqft).toBe(2400);
+    expect(roof.squares).toBe(24);
+    expect(roof.pitch).toBe("8/12");
+    expect(measuredLine(roof, "America/Chicago", "2026-10-23")).toBe("From a roof measurement report. We check every measurement on site.");
+  });
 });
 
 describe("the range page's words", () => {

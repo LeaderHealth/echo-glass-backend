@@ -14,7 +14,7 @@
  * it's shown to the homeowner as "Not included" (saved with PUT /roofing/:id/left-out as it's sent),
  * and the roof's sections too low for a shingle package.
  */
-import { inRangeMode, rangeSettings } from "@crewtavo/core/estimates";
+import { inRangeMode, quoteIntroText, rangeSettings } from "@crewtavo/core/estimates";
 import { phoneExample } from "@crewtavo/core/phone";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
@@ -25,7 +25,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
-import { api, supabase, unwrap } from "@/lib/api";
+import { api, ApiError, supabase, unwrap } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { companyCountry, formatMoneyCents } from "@/lib/format";
 import { useSession } from "@/lib/session";
@@ -38,7 +38,7 @@ import styles from "./flow.module.css";
 type Channel = "email" | "sms" | "link";
 
 /** What a package left off, and a roof section too low for shingles (services/sendCheck.ts). */
-interface LeftOutItem { service_id: string; option_id: string | null; option: string | null; name: string; reason: string; shown: boolean }
+interface LeftOutItem { service_id: string; option_id: string | null; option: string | null; name: string; reason: string; shown: boolean; promised?: string | null }
 interface SendCheck { items: LeftOutItem[]; low_slope: Array<{ label: string; pitch: string; tooLow: boolean }> }
 const itemKey = (i: Pick<LeftOutItem, "service_id" | "option_id">) => `${i.service_id}:${i.option_id ?? ""}`;
 
@@ -125,13 +125,21 @@ function SendForm({ quote, mode, startWith, onClose, onSent, words }: SendProps 
         subject: channel !== "email" ? undefined : mode === "exact" ? subject.trim() || defaultSubject : subject.trim() && subject.trim() !== defaultSubject ? subject.trim() : undefined,
         message: channel !== "link" && message.trim() && message.trim() !== defaultMessage.trim() ? message.trim() : undefined,
       };
-      if (mode === "range") return api.post<Sent>(`/roofing/${quote.id}/send-range`, body);
-      if (!leavesRange) return api.post<Sent>(`/quotes/${quote.id}/send`, body);
+      // An email or text that didn't go out (email not set up, the provider down) is a failure, not a
+      // link to hand over: nothing was sent, the estimate isn't marked sent and its link shows nothing
+      // new, so the form stays up to try again or to take the link from "Copy link" (which does both).
+      const post = async (path: string) => {
+        const result = await api.post<Sent>(path, body);
+        if (!result.sent && channel !== "link") throw new ApiError(`${result.reason?.trim() || "It didn't go out."} Nothing was sent. Try again, or use “Copy link” to send it yourself.`, 409);
+        return result;
+      };
+      if (mode === "range") return post(`/roofing/${quote.id}/send-range`);
+      if (!leavesRange) return post(`/quotes/${quote.id}/send`);
       // The link has to show the exact price, not the range: set it before sending, undo it if the send fails.
       const db = supabase();
       unwrap(await db.from("quotes").update({ exact_sent_at: new Date().toISOString() }).eq("id", quote.id).in("status", OPEN));
       try {
-        return await api.post<Sent>(`/quotes/${quote.id}/send`, body);
+        return await post(`/quotes/${quote.id}/send`);
       } catch (error) {
         await db.from("quotes").update({ exact_sent_at: null }).eq("id", quote.id).in("status", OPEN);
         throw error;
@@ -168,9 +176,7 @@ function SendForm({ quote, mode, startWith, onClose, onSent, words }: SendProps 
               <strong style={{ fontSize: 16 }}>{channel === "email" ? `Emailed to ${to}` : `Texted to ${to}`}</strong>
               {config.features.devMail && <span className="muted small">Development mode: it's in the local Mailpit inbox.</span>}
             </div>
-          ) : (
-            done.reason && done.reason !== "Link only" && <div className="callout callout-warning"><Icon name="alert" size={16} /><div className="grow">{done.reason} Copy the link and send it yourself.</div></div>
-          )}
+          ) : null}
           <div className="field">
             <span>{capital(who)}'s link</span>
             <div className="row">
@@ -217,7 +223,8 @@ function SendForm({ quote, mode, startWith, onClose, onSent, words }: SendProps 
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 maxLength={channel === "sms" ? 400 : 4000}
-                placeholder={mode === "exact" ? "Thanks for having us out. Here's the exact price for your new roof…" : undefined}
+                // Left empty, the exact price goes out with the server's own words: these.
+                placeholder={mode === "exact" ? quoteIntroText(formatMoneyCents(quote.total)) : undefined}
               />
             </Field>
           )}
@@ -263,6 +270,7 @@ function LeftOffList({ check, showing, onChange }: { check: SendCheck; showing: 
                 <span>
                   <strong>{item.name}</strong>{item.option ? <span className="muted"> · {item.option}</span> : null}
                   <span className={styles.note} style={{ display: "block" }}>{item.reason}</span>
+                  {item.promised && <span className={styles.note} style={{ display: "block" }}>{item.option ? `The ${item.option} card` : "The card"} says “{item.promised}”, so the homeowner should see it isn't included.</span>}
                 </span>
                 <Select className="select input-sm" style={{ flex: "0 1 auto", width: "auto" }} aria-label={`Who sees that ${item.name} is left off`} value={showing.has(key) ? "shown" : "office"} onChange={(e) => onChange(key, e.target.value === "shown")}>
                   <option value="office">Office only</option>

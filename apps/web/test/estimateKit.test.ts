@@ -18,6 +18,7 @@ import {
   estimateFigures,
   estimateRows,
   isPendingLine,
+  isExtraLayerService,
   lessOf,
   lineDestination,
   lineDetail,
@@ -97,6 +98,13 @@ describe("what kind of line it is", () => {
     expect(baseFormula("roof_squares")).toBe("roof_squares");
     expect(baseName("Tear-off and disposal (2 layers)")).toBe("Tear-off and disposal");
     expect(baseName("Tear-off and disposal")).toBe("Tear-off and disposal");
+  });
+
+  it("knows a business's own item for a layer past the first", () => {
+    expect(isExtraLayerService({ name: "Tear-off, second layer", formula: "roof_squares" })).toBe(true);
+    // The first tear-off isn't one, and neither is something that isn't priced from the roof.
+    expect(isExtraLayerService({ name: "Tear-off and disposal", formula: "roof_squares" })).toBe(false);
+    expect(isExtraLayerService({ name: "Second layer of felt", formula: null })).toBe(false);
   });
 
   it("decides what − and + do", () => {

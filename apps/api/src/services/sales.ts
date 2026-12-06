@@ -6,7 +6,7 @@
  * the client chooses, and the most its deposit can be.
  */
 import { laborRates, localDate, workLines, workToBill } from "@crewtavo/core";
-import { hidesExactPrice, inRangeMode, optionsIntroText, rangeIntroText } from "@crewtavo/core/estimates";
+import { hidesExactPrice, inRangeMode, optionsIntroText, quoteIntroText, rangeIntroText } from "@crewtavo/core/estimates";
 import { optionBaseTotal, toCents, type Amount, type OptionLine, type TotalsPromo } from "@crewtavo/core/money";
 import { clientRecipients, emailMatchKey, MAX_RECIPIENTS, phoneMatchKey, uniqueAddresses, type Recipient } from "@crewtavo/core/recipients";
 import { dateTag } from "@crewtavo/core/regional";
@@ -237,7 +237,7 @@ export async function deliver(s: SalesScope, kind: "quote" | "invoice", record: 
   const intro =
     body.message?.trim() ||
     defaults.intro ||
-    (kind === "quote" ? `Thanks for the opportunity. Here's your quote (${amount}). You can review the details, choose any options and approve it online:` : `Here's your invoice for ${amount}. ${defaults.note ? `${defaults.note} ` : ""}${await invoiceLinkLine(s)}`);
+    (kind === "quote" ? quoteIntroText(amount) : `Here's your invoice for ${amount}. ${defaults.note ? `${defaults.note} ` : ""}${await invoiceLinkLine(s)}`);
   const message = (link: string) => `${greeting}\n\n${intro}\n\n${link}\n\nThanks,\n${company.name}`;
   // The client's own link only to their own email or phone on file; any other address gets the office's copy.
   const linkFor = (channel: "email" | "sms", to: string) => (sentToClient(channel, to, record.client) ? links.own : links.office);

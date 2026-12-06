@@ -46,9 +46,9 @@ async function ask(query: string, waits = [35_000, 15_000]): Promise<Element[] |
 
 /** Outlines of the buildings in a box, as Polygon coordinates (outer ring first, then courtyards). */
 export async function buildingsIn([w, s, e, n]: Box): Promise<Ring[][]> {
-  if (e - w > MAX_SPAN_DEG || n - s > MAX_SPAN_DEG) throw new BuildingsError("That's too big an area to look for buildings in. Zoom in to the property, or draw the building with Cut out.");
+  if (e - w > MAX_SPAN_DEG || n - s > MAX_SPAN_DEG) throw new BuildingsError("That's too big an area to look for buildings in. Zoom in to the property.");
   const elements = await ask(`[out:json][timeout:15];(way["building"](${s},${w},${n},${e});relation["building"]["type"="multipolygon"](${s},${w},${n},${e}););out geom;`);
-  if (!elements) throw new BuildingsError("OpenStreetMap's building server isn't answering right now. Try again in a minute, or draw the building with Cut out.");
+  if (!elements) throw new BuildingsError("OpenStreetMap's building server isn't answering right now. Try again in a minute.");
   return toPolygons(elements);
 }
 

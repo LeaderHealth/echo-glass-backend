@@ -188,10 +188,10 @@ export interface LinePatch {
 }
 
 type Edit =
-  | { op: "quantity"; lineId: string; quantity: number }
-  | { op: "line"; lineId: string; patch: LinePatch }
-  | { op: "delete"; lineId: string }
-  | { op: "layers"; lineId: string; formula: string; name: string }
+  | { op: "quantity"; lineId: string; quantity: number; was: EstimateLine }
+  | { op: "line"; lineId: string; patch: LinePatch; was: EstimateLine }
+  | { op: "delete"; lineId: string; was: EstimateLine }
+  | { op: "layers"; lineId: string; formula: string; name: string; was: EstimateLine }
   | { op: "insert"; row: NewLine; serviceId: string | null; putBack?: RemovedLine; pendingId: string | null; followMarkup?: number };
 
 /** What apply-measurement says about a line it measured. */
@@ -335,7 +335,14 @@ export function useEstimateEditor({ quote, measurementId, optionId = null, own =
       }
       if (e.op === "layers") {
         unwrap(await db.from("quote_line_items").update({ formula: e.formula, name: e.name }).eq("id", e.lineId));
-        await measure(e.lineId);
+        try {
+          const measured = await measure(e.lineId);
+          if (!measured || measured.error) throw new ApiError(measured?.error ?? "Couldn't work the tear-off out from the roof. Try again.", 409);
+        } catch (error) {
+          // Not measured: its name and formula go back too, so it never says two layers and charges one.
+          await db.from("quote_line_items").update({ formula: e.was.formula, name: e.was.name }).eq("id", e.lineId);
+          throw error;
+        }
         return null;
       }
       const row = { ...e.row };
@@ -370,9 +377,26 @@ export function useEstimateEditor({ quote, measurementId, optionId = null, own =
       }
     },
     onError: (_error, e) => {
-      // The line is back once the estimate loads again; so is whatever was being put back.
-      if (e.op === "delete") setRemoved((r) => r.filter((x) => x.id !== e.lineId));
-      if (e.op === "insert" && e.putBack) setRemoved((r) => (r.some((x) => x.id === e.putBack!.id) ? r : [...r, e.putBack!]));
+      // Back on screen as it was, without waiting for the estimate to load again (with no signal it
+      // won't): a change that didn't save mustn't be priced or signed. Only what this edit set, and
+      // only while it still shows, so a later tap that's still saving keeps its own.
+      if (e.op === "insert") {
+        if (e.pendingId) {
+          show((lines) => lines.filter((l) => l.id !== e.pendingId));
+          setAdded((a) => a.filter((id) => id !== e.pendingId));
+        }
+        if (e.putBack) setRemoved((r) => (r.some((x) => x.id === e.putBack!.id) ? r : [...r, e.putBack!]));
+      } else if (e.op === "delete") {
+        show((lines) => (lines.some((l) => l.id === e.lineId) ? lines : [...lines, e.was].sort((a, b) => a.sort - b.sort)));
+        setRemoved((r) => r.filter((x) => x.id !== e.lineId));
+      } else if (e.op === "quantity") {
+        show((lines) => lines.map((l) => (l.id === e.lineId && Number(l.quantity) === e.quantity ? { ...l, quantity: e.was.quantity } : l)));
+      } else if (e.op === "layers") {
+        show((lines) => lines.map((l) => (l.id === e.lineId && l.formula === e.formula ? { ...l, formula: e.was.formula, name: e.was.name, quantity: e.was.quantity } : l)));
+      } else {
+        const set = Object.keys(e.patch) as Array<keyof LinePatch>;
+        show((lines) => lines.map((l) => (l.id === e.lineId && set.every((k) => l[k] === e.patch[k]) ? { ...l, ...Object.fromEntries(set.map((k) => [k, e.was[k]])) } : l)));
+      }
     },
     onSettled: (_data, _error, e) => {
       if (e.op === "insert" && e.serviceId) {
@@ -387,14 +411,15 @@ export function useEstimateEditor({ quote, measurementId, optionId = null, own =
 
   const setQuantity = (line: EstimateLine, quantity: number) => {
     if (isPendingLine(line)) return;
+    const was = lineNow(line.id) ?? line;
     show((lines) => lines.map((l) => (l.id === line.id ? { ...l, quantity } : l)));
-    run({ op: "quantity", lineId: line.id, quantity });
+    run({ op: "quantity", lineId: line.id, quantity, was });
   };
   const setLine = (line: EstimateLine, patch: LinePatch) => {
     const now = lineNow(line.id);
     if (!now || isPendingLine(now)) return;
     show((lines) => lines.map((l) => (l.id === now.id ? { ...l, ...patch } : l)));
-    run({ op: "line", lineId: now.id, patch });
+    run({ op: "line", lineId: now.id, patch, was: now });
   };
   const remove = (line: EstimateLine) => {
     // Already gone (a second tap), or still being saved.
@@ -402,7 +427,7 @@ export function useEstimateEditor({ quote, measurementId, optionId = null, own =
     if (!now || isPendingLine(now)) return;
     show((lines) => lines.filter((l) => l.id !== now.id));
     setRemoved((r) => [...r.filter((x) => x.id !== now.id), removedLine(now)]);
-    run({ op: "delete", lineId: now.id });
+    run({ op: "delete", lineId: now.id, was: now });
   };
   const setLayers = (line: EstimateLine, layers: number) => {
     const now = lineNow(line.id) ?? line;
@@ -416,7 +441,7 @@ export function useEstimateEditor({ quote, measurementId, optionId = null, own =
     const name = layersName(baseName(now.name), n);
     // Each layer is the same squares, so the new amount shows before the server measures it.
     show((lines) => lines.map((l) => (l.id === now.id ? { ...l, formula, name, quantity: round3((Number(l.quantity) / was) * n) } : l)));
-    run({ op: "layers", lineId: now.id, formula, name });
+    run({ op: "layers", lineId: now.id, formula, name, was: now });
   };
   const step = (line: EstimateLine, s: Step) => {
     if (!s) return;
@@ -468,23 +493,25 @@ export function useEstimateEditor({ quote, measurementId, optionId = null, own =
   const putBack = (snapshot: SnapshotLine) => {
     const id = `pending:${snapshot.id}`;
     if (linesNow().some((l) => l.id === id)) return;
-    const own = removed.find((r) => r.id === snapshot.id);
-    const back: RemovedLine = own ?? { ...snapshot, sort: null };
+    const taken = removed.find((r) => r.id === snapshot.id);
+    const back: RemovedLine = taken ?? { ...snapshot, sort: null };
     const row: NewLine = {
       company_id: company.id,
       quote_id: quoteId,
-      // Back where it was: on every option, or on its own.
-      option_id: snapshot.option_id ?? null,
+      // Back where it was: on its own option. One with none (it was on every option, or the range
+      // went out before the estimate offered options) goes where a line added now would
+      // (lineDestination), so one package's roof isn't put on all three options and charged on each.
+      option_id: snapshot.option_id ?? lineDestination(snapshot.service_id ? { id: snapshot.service_id, name: snapshot.name, formula: snapshot.formula } : null, optionId, { own: ownServices(own, optionId, [...(quote.range_lines ?? []), ...removed]), lines: linesNow() }),
       service_id: snapshot.service_id,
       name: snapshot.name,
-      description: own?.description ?? null,
+      description: taken?.description ?? null,
       unit: snapshot.unit,
       unit_price: snapshot.unit_price,
       unit_cost: snapshot.unit_cost,
       taxable: snapshot.taxable,
       formula: snapshot.formula,
       quantity: snapshot.quantity,
-      sort: own?.sort ?? sortForNew(),
+      sort: taken?.sort ?? sortForNew(),
     };
     // It's back on screen at once, as it was.
     setRemoved((r) => r.filter((x) => x.id !== snapshot.id));

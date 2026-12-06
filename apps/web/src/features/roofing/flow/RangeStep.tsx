@@ -12,6 +12,7 @@ import { copyText } from "@/lib/clipboard";
 import { useSession } from "@/lib/session";
 import { firstName, type EstimateQuote } from "../estimate";
 import { ACROSS_OPTIONS, capital, dayText, hasRange, homeownerName, rangeAcrossOptions, rangeNow, rangeOutdated, rangeState, rangeWords, rangeWordsFor } from "./model";
+import { useSiteVisitWhen } from "./data";
 import { SaidYesButton, type SendChannel, type SendMode } from "./RangeCard";
 import styles from "./flow.module.css";
 
@@ -37,10 +38,11 @@ export function RangeStep({ quote, salesperson, canSell, refresh, onSend }: {
   const who = homeownerName(quote.client?.display_name);
   const Who = capital(who);
   const rep = firstName(salesperson);
+  const visitWhen = useSiteVisitWhen(quote.id);
   const state = rangeState(quote);
   // The same range, a fresh link to paste anywhere (making one doesn't change what they see).
   const copyLink = useMutation({
-    mutationFn: () => api.post<{ link: string }>(`/roofing/${quote.id}/send-range`, { channel: "link" }),
+    mutationFn: () => api.post<{ link: string }>(`/roofing/${quote.id}/send-range`, { channel: "link", keep_range: true }),
     onSuccess: (r) => {
       void copyText(r.link, `Link copied. Paste it into a message to ${who}.`);
       refresh();
@@ -105,7 +107,7 @@ export function RangeStep({ quote, salesperson, canSell, refresh, onSend }: {
         <Icon name="check" size={16} />
         <div className="grow">
           <div>{Who} said yes{quote.range_accepted_at ? ` on ${dayText(quote.range_accepted_at, tz)}` : ""}.</div>
-          Book {rep ? `${rep}'s` : "the site"} visit.
+          {visitWhen ? `${rep ? `${rep}'s` : "The site"} visit is ${visitWhen}.` : `Book ${rep ? `${rep}'s` : "the site"} visit.`}
         </div>
       </div>
     );

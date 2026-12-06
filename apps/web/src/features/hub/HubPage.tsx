@@ -313,6 +313,12 @@ export function HubPage() {
 
 const sizeText = (value: number, unit: string) => `${Number(value).toLocaleString(undefined, { maximumFractionDigits: unit === "ft" ? 1 : 0 })} ${unit}`;
 
+/** Beside "Roofing squares": the pitch, and that the number already has the waste in it. " (6/12 pitch, with 10% waste)". */
+const squaresNote = (pitch: string | null | undefined, waste: number | null | undefined) => {
+  const parts = [pitch ? `${pitch} pitch` : "", Number(waste) > 0 ? `with ${Number(waste)}% waste` : ""].filter(Boolean);
+  return parts.length ? ` (${parts.join(", ")})` : "";
+};
+
 /** The drawings on a quote or invoice: the picture of the map, then what was measured. */
 function HubDrawings({ token, drawings }: { token: string; drawings?: HubDrawing[] }) {
   const [broken, setBroken] = useState<string[]>([]);
@@ -343,9 +349,9 @@ function HubDrawings({ token, drawings }: { token: string; drawings?: HubDrawing
                 {[...counts].map(([label, n]) => <div key={label} className="line"><span>{label}</span><span className="tabular">{n.toLocaleString()}</span></div>)}
                 {cutouts.map((s, i) => <div key={`cut${i}`} className="line hub-quiet"><span>{/^Cutout \d+$/.test(s.label) ? "Left out" : `${s.label} (left out)`}</span><span className="tabular">{sizeText(s.value, s.unit)}</span></div>)}
                 {measured.filter((s) => s.kind === "Area").length > 1 && <div className="line grand"><span>Total area</span><span className="tabular">{sizeText(d.total_area_sqft, "sq ft")}</span></div>}
-                {d.roofing_squares && <div className="line"><span>Roofing squares{mixed ? "" : d.roof_pitch ? ` (${d.roof_pitch} pitch)` : ""}</span><span className="tabular">{Number(d.roofing_squares).toLocaleString()}</span></div>}
+                {d.roofing_squares && <div className="line"><span>Roofing squares{squaresNote(mixed ? null : d.roof_pitch, d.waste_pct)}</span><span className="tabular">{Number(d.roofing_squares).toLocaleString()}</span></div>}
               </div>
-              <p className="hub-fine">Measured from aerial imagery{d.imagery ? ` (${d.imagery})` : ""}. Sizes on site may differ slightly.</p>
+              <p className="hub-fine">{d.from_report ? "From a roof measurement report" : `Measured from aerial imagery${d.imagery ? ` (${d.imagery})` : ""}`}. Sizes on site may differ slightly.</p>
             </div>
           </section>
         );
@@ -526,7 +532,8 @@ function RangeHub({ token, data, onChanged, onAsk, onPrint, children }: { token:
   const thanks = useRef<HTMLDivElement>(null);
   const accept = useMutation({
     meta: { inline: true },
-    mutationFn: () => hubFetch<{ accepted_at: string }>(`${token}/accept-range`, leaning ? { option_id: leaning } : {}),
+    // With the range on the screen, so a yes is never taken against a newer one they haven't seen.
+    mutationFn: () => hubFetch<{ accepted_at: string }>(`${token}/accept-range`, { ...(leaning ? { option_id: leaning } : {}), low: range.low, high: range.high }),
     onSuccess: onChanged,
     // Answered already (the office may have marked it after a phone call), or priced on site since
     // the page loaded, or the options changed: show where it is now.

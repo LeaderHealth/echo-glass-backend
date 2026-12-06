@@ -7,14 +7,15 @@
  * Turn into quote makes a draft quote with one line for the whole job, and keeps the worksheet
  * behind it (public.paving_worksheets): the setup, amounts, prices, profit and the estimator's notes,
  * for the office only. The client sees the line: the work and the amounts of material, never the
- * prices or profit. Opened from a paving project (?quote=), the area comes from its takeoff and the
+ * prices or profit. Opened from a paving project (?quote=), the area comes from its takeoff (its
+ * asphalt, or the mill and overlay or gravel area when that's the job and it has one) and the
  * line goes on its estimate; with &as=option, the job becomes another option on that quote (up to
  * three, through public.apply_quote_options, which makes the quote's own estimate option 1 first).
  * Opened from a worksheet (?worksheet=), it updates that quote's line.
  *
  * Until an owner or admin saves the business's own setup, the prices are a sample and the page says so.
  */
-import { pavingQuantities } from "@crewtavo/core/paving";
+import { pavingItem, pavingQuantities } from "@crewtavo/core/paving";
 import chipPhoto from "@/assets/paving/chip.webp";
 import gravelPhoto from "@/assets/paving/gravel.webp";
 import overlayPhoto from "@/assets/paving/overlay.webp";
@@ -44,6 +45,7 @@ import {
   workedOut,
   jobFrom,
   jobName,
+  leftOut,
   quoteLine,
   keptOverrides,
   newInput,
@@ -79,6 +81,18 @@ const PROFIT_WAYS: Array<{ id: ProfitBy; label: string }> = [
   { id: "percent", label: "% of cost" },
   { id: "none", label: "None" },
 ];
+
+/** An area on a project's takeoff that a job here can be for, in whole square feet. */
+interface TakeoffArea {
+  item: string;
+  name: string;
+  sqft: number;
+}
+/** The asphalt first: it's what a job is for unless the job is one of the others. */
+const TAKEOFF_AREAS = [["asphalt", "asphalt_sqft"], ["overlay", "overlay_sqft"], ["gravel", "gravel_sqft"]] as const;
+const NO_AREAS: TakeoffArea[] = [];
+/** The takeoff's area for a job type: its own when the takeoff has one (mill and overlay, gravel), else the asphalt. */
+const areaFor = (areas: TakeoffArea[], job: string | null) => areas.find((a) => a.item === job) ?? areas[0];
 
 /** A worksheet as the calculator reopens it, with the quote it's on. */
 interface OpenWorksheet {
@@ -166,16 +180,26 @@ function Calculator() {
       const t = unwrap(takeoff);
       // A quote without options becomes option 1 when another is added, named for the job on it.
       const first = unwrap(worksheets)[0];
-      return { quote: q, options: q.options.length, firstJob: first?.name ?? null, firstArea: parseWorksheet(first?.data)?.input ?? null, asphaltSqft: t ? pavingQuantities(takeoffSections(t)).asphalt_sqft : 0 };
+      const measured = t ? pavingQuantities(takeoffSections(t)) : null;
+      const areas = TAKEOFF_AREAS.flatMap(([item, value]): TakeoffArea[] => {
+        const sqft = Math.round(measured?.[value] ?? 0);
+        return sqft > 0 ? [{ item, name: pavingItem(item)!.name, sqft }] : [];
+      });
+      return { quote: q, options: q.options.length, firstJob: first?.name ?? null, firstArea: parseWorksheet(first?.data)?.input ?? null, areas };
     },
   });
-  const fromTakeoff = project.data?.asphaltSqft ?? 0;
+  const areas = project.data?.areas ?? NO_AREAS;
   // Another option for the same quote: the same area as the job already priced on it, unless its takeoff says.
-  const firstArea = asOption && !fromTakeoff ? project.data?.firstArea ?? null : null;
+  const firstArea = asOption && !areas.length ? project.data?.firstArea ?? null : null;
   useEffect(() => {
-    if (fromTakeoff > 0) setInput((i) => (i.sqft ? i : { ...i, sqft: fromTakeoff }));
+    if (areas.length) setInput((i) => (i.sqft ? i : { ...i, sqft: areaFor(areas, i.job).sqft }));
     else if (firstArea?.sqft) setInput((i) => (i.sqft ? i : { ...i, sqft: firstArea.sqft, sides: firstArea.sides }));
-  }, [fromTakeoff, firstArea]);
+  }, [areas, firstArea]);
+  // Another job type, while the area is still one from the takeoff: its own area, so a mill and overlay isn't priced over the whole lot.
+  const pickJob = (jobId: string) => {
+    const next = applyJob(setup, input, jobId);
+    update(!input.sides && areas.some((a) => a.sqft === input.sqft) ? { ...next, sqft: areaFor(areas, jobId).sqft } : next);
+  };
 
   // Owner or admin: the business's setup, read fresh so a change someone made meanwhile isn't undone.
   const saveSetup = async (change: (current: CalcSetup) => CalcSetup) => {
@@ -271,7 +295,8 @@ function Calculator() {
 
   const startOver = () => {
     setSetup(companySetup);
-    setInput({ ...newInput(companySetup), sqft: fromTakeoff });
+    const fresh = newInput(companySetup);
+    setInput({ ...fresh, sqft: areas.length ? areaFor(areas, fresh.job).sqft : 0 });
     setOverrides({});
     setNotes("");
   };
@@ -286,6 +311,7 @@ function Calculator() {
   // Prices nobody in the business has set yet: the standard setup's sample.
   const sample = !worksheet.data && (company.settings as Record<string, unknown> | null)?.paving_calculator === undefined;
   const sections = sectionsOf(setup);
+  const gap = leftOut(setup, input, calc);
 
   // The way forward: in the summary on a desktop, pinned over the tab bar with the total on a phone.
   const primary = !canSell ? null : worksheet.data ? (
@@ -332,7 +358,7 @@ function Calculator() {
               {setup.jobs.length > 0 && (
                 <div className={styles.jobs} role="group" aria-label="What kind of job?">
                   {setup.jobs.map((j) => (
-                    <button key={j.id} type="button" className={styles.job} aria-pressed={input.job === j.id} onClick={() => update(applyJob(setup, input, j.id))}>
+                    <button key={j.id} type="button" className={styles.job} aria-pressed={input.job === j.id} onClick={() => pickJob(j.id)}>
                       <span className={styles.jobPicture}>
                         {JOB_PHOTOS[j.id] ? <img src={JOB_PHOTOS[j.id]} alt="" loading="lazy" decoding="async" /> : <Icon name="paving" size={24} />}
                         {input.job === j.id && <span className={styles.jobCheck}><Icon name="check" size={12} bold /></span>}
@@ -342,7 +368,7 @@ function Calculator() {
                   ))}
                 </div>
               )}
-              <Area input={input} calc={calc} fromTakeoff={fromTakeoff} autoFocus={!projectId && !worksheetId} onSqft={(sqft) => update({ ...input, sqft })} onSides={setSides} />
+              <Area input={input} calc={calc} areas={areas} autoFocus={!projectId && !worksheetId} onSqft={(sqft) => update({ ...input, sqft })} onSides={setSides} />
             </div>
           </Section>
 
@@ -386,6 +412,8 @@ function Calculator() {
               <span>Notes for you <span className="optional">· never on the quote</span></span>
               <textarea className="textarea" rows={2} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Quote 2 · entire driveway, including the circle" />
             </label>
+            {/* Nothing stops a bid going out at cost, so it says so first. */}
+            {canSell && gap && <p className={styles.warn} role="status">{gap}</p>}
             {primary && <div className={cx(styles.summaryPrimary, "hide-mobile")}>{primary}</div>}
             {canSell && worksheet.data && !targetOpen && <p className={styles.summaryNote}>This quote is signed, so its price can't change.</p>}
             {canSell && asOption && project.data && !targetOpen && <p className={styles.summaryNote}>This quote is signed, so its options can't change.</p>}
@@ -466,7 +494,7 @@ async function addToQuote(companyId: string, quoteId: string, setup: CalcSetup, 
 // The pieces
 // ---------------------------------------------------------------------------------------------
 
-function Area({ input, calc, fromTakeoff, autoFocus, onSqft, onSides }: { input: CalcInput; calc: Calc; fromTakeoff: number; autoFocus: boolean; onSqft: (v: number) => void; onSides: (sides: Side[] | null) => void }) {
+function Area({ input, calc, areas, autoFocus, onSqft, onSides }: { input: CalcInput; calc: Calc; areas: TakeoffArea[]; autoFocus: boolean; onSqft: (v: number) => void; onSides: (sides: Side[] | null) => void }) {
   const bySides = input.sides !== null;
   const sides = input.sides ?? [];
   const setSide = (i: number, change: Partial<Side>) => onSides(sides.map((s, j) => (j === i ? { ...s, ...change } : s)));
@@ -484,7 +512,14 @@ function Area({ input, calc, fromTakeoff, autoFocus, onSqft, onSides }: { input:
         <div className={styles.areaRow}>
           <NumberBox label="Area in square feet" value={input.sqft} onChange={onSqft} width={160} big autoFocus={autoFocus} />
           <span className={styles.unit}>sq ft</span>
-          {fromTakeoff > 0 && input.sqft === fromTakeoff && <span className="chip"><Icon name="area" size={13} />From the takeoff</span>}
+          {/* A takeoff with more than one kind of area: which one this job is for. */}
+          {areas.length > 1 ? (
+            <div className="segmented" role="group" aria-label="Which area from the takeoff">
+              {areas.map((a) => <button key={a.item} type="button" aria-pressed={input.sqft === a.sqft} onClick={() => onSqft(a.sqft)}>{a.name} · {formatNumber(a.sqft)}</button>)}
+            </div>
+          ) : (
+            areas.some((a) => a.sqft === input.sqft) && <span className="chip"><Icon name="area" size={13} />From the takeoff</span>
+          )}
         </div>
       ) : (
         <div className={styles.sides}>

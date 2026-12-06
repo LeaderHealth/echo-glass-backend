@@ -88,11 +88,12 @@ describe("the price on site", () => {
     expect(estimateSubtotal([...roof, adjustment(493)])).toBe(16007);
   });
 
-  it("takes a promo code's or the office's discount off the estimate, but not a discount set on site", () => {
+  it("takes a promo code's discount or the discount on the quote off the estimate, whoever gave it", () => {
     expect(estimatePrice(quote())).toBe(16007);
     expect(estimatePrice(quote({ promo_code_id: "p1", discount_amount: 500 }))).toBe(15507);
     expect(estimatePrice(quote({ discount_amount: 500 }))).toBe(15507);
-    expect(estimatePrice(quote({ discount_amount: 7, priced_on_site_at: "2026-10-24T18:00:00Z" }))).toBe(16007);
+    // A lower price set on site is kept as a discount too: it stays, and the price follows the lines.
+    expect(estimatePrice(quote({ discount_amount: 7, priced_on_site_at: "2026-10-24T18:00:00Z" }))).toBe(16000);
   });
 
   it("charges for work added on site when the office gave a discount, instead of freezing the price", () => {
@@ -111,7 +112,8 @@ describe("the price on site", () => {
   it("saves no price for the estimate as it is, and none over a promo code", () => {
     expect(priceToSave(quote(), null)).toBeNull();
     expect(priceToSave(quote(), 16000)).toBe(16000);
-    expect(priceToSave(quote({ priced_on_site_at: "2026-10-24T18:00:00Z", discount_amount: 7 }), null)).toBeNull();
+    // Money off that's already on the quote is saved as the estimate's price, so going on keeps it.
+    expect(priceToSave(quote({ priced_on_site_at: "2026-10-24T18:00:00Z", discount_amount: 7 }), null)).toBe(16000);
     expect(priceToSave(quote({ promo_code_id: "p1", discount_amount: 500 }), 15000)).toBeNull();
     expect(keptNote(quote())).toBeNull();
     expect(keptNote(quote({ promo_code_id: "p1", discount_amount: 500 }))).toBeNull();
@@ -122,7 +124,11 @@ describe("the price on site", () => {
     expect(savedSitePrice(quote({ priced_on_site_at: "2026-10-24T18:00:00Z" }))).toBeNull();
     // A discount the office gave isn't a price set on site.
     expect(savedSitePrice(quote({ discount_amount: 500 }))).toBeNull();
-    expect(savedSitePrice(quote({ priced_on_site_at: "2026-10-24T18:00:00Z", discount_amount: 7 }))).toBe(16000);
+    // Nor is a lower price set on site last time, which the database keeps as a discount like the
+    // office's: the price follows the lines less it, so work added since is charged for.
+    expect(savedSitePrice(quote({ priced_on_site_at: "2026-10-24T18:00:00Z", discount_amount: 7 }))).toBeNull();
+    const chimney = line({ name: "Chimney flashing", quantity: 1, unit_price: 650 });
+    expect(estimatePrice(quote({ priced_on_site_at: "2026-10-24T18:00:00Z", discount_amount: 7, lines: [...roof, chimney] }))).toBe(16650);
     expect(savedSitePrice(quote({ priced_on_site_at: "2026-10-24T18:00:00Z", lines: [...roof, adjustment(493)] }))).toBe(16500);
     // A promo code sets the discount itself; that isn't a price set by hand.
     expect(savedSitePrice(quote({ priced_on_site_at: "2026-10-24T18:00:00Z", promo_code_id: "p1", discount_amount: 500 }))).toBeNull();
@@ -191,6 +197,9 @@ describe("the range", () => {
     expect(rangeNote("inside", 0, "Dana", false).text).toBe("Inside the range Dana was sent");
     expect(rangeNote("below", 0, "", false)).toEqual({ text: "Under the range they were sent", short: "Under the range" });
     expect(rangeNote("below", 0, "", true).text).toBe("Under the range they said yes to");
+    // With options, it's the chosen option's own range the price is held against.
+    expect(rangeNote("inside", 0, "Dana", true, "Better").text).toBe("Inside the range for Better");
+    expect(rangeNote("above", 475, "Dana", true, "Better")).toEqual({ text: "$475 above the range for Better. Say why in your notes.", short: "$475 above the range" });
   });
 
   it("writes the range out", () => {
@@ -384,8 +393,9 @@ describe("the price on site, with options", () => {
       // The option comes to the price agreed before tax, and the screen says what the database will.
       expect(toCents(totals.subtotal) - toCents(totals.discount)).toBe(toCents(price));
       expect(totalsAt(q, price)).toEqual(totals);
-      // Coming back, the screen starts from it.
-      expect(savedSitePrice({ ...q, lines: after, priced_on_site_at: "2026-10-24T18:00:00Z" })).toBe(price);
+      // Coming back, the screen starts from it (at the estimate's own price there's no line to start from, and the estimate says the same).
+      const back = { ...q, lines: after, priced_on_site_at: "2026-10-24T18:00:00Z" };
+      expect(savedSitePrice(back) ?? estimatePrice(back)).toBe(price);
     }
     // Another option's price isn't touched.
     const after = booked(q, 15000);

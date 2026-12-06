@@ -19,7 +19,7 @@ import { StatusPill } from "@/components/ui/StatusPill";
 import { useSession } from "@/lib/session";
 import { firstName, money, type EstimateQuote } from "../estimate";
 import { PackagePicture } from "../PackageCards";
-import { blankTab, useMarkRangeAgreed, useOpenPreview, useSetSalesperson, useTeam } from "./data";
+import { blankTab, useMarkRangeAgreed, useOpenPreview, useSetSalesperson, useSiteVisitWhen, useTeam } from "./data";
 import {
   ACROSS_OPTIONS,
   canMarkAgreed,
@@ -35,6 +35,7 @@ import {
   rangeAcrossOptions,
   rangeNow,
   rangeOutdated,
+  heldRange,
   rangePill,
   rangeState,
   rangeWords,
@@ -184,6 +185,7 @@ export function RangeCard({ quote, salesperson, canSell, busy, onSend }: {
   const { company } = useSession();
   const titleId = useId();
   const preview = useOpenPreview(quote.id);
+  const visitWhen = useSiteVisitWhen(quote.id);
   const settings = rangeSettings(company.settings);
   const state = rangeState(quote);
   const who = homeownerName(quote.client?.display_name);
@@ -221,7 +223,7 @@ export function RangeCard({ quote, salesperson, canSell, busy, onSend }: {
           <h3 className={styles.subhead} id={titleId}>{Who} said yes</h3>
           <p className={styles.rangeBig}>{money(quote.range_low)} <span className={styles.rangeTo}>to</span> {money(quote.range_high)}</p>
           {across}
-          <p className={styles.when}>On {dayText(quote.range_accepted_at!, tz)}. Book {rep ? `${rep}'s` : "the"} visit.</p>
+          <p className={styles.when}>On {dayText(quote.range_accepted_at!, tz)}. {visitWhen ? `${rep ? `${rep}'s` : "The"} visit is ${visitWhen}.` : `Book ${rep ? `${rep}'s` : "the"} visit.`}</p>
         </div>
         {sitePrice}
         {assign}
@@ -231,7 +233,8 @@ export function RangeCard({ quote, salesperson, canSell, busy, onSend }: {
   }
 
   if (state === "exact") {
-    const pill = hasRange(quote) ? rangePill(quote.total, { low: quote.range_low, high: quote.range_high }) : null;
+    const held = heldRange(quote, settings);
+    const pill = held ? rangePill(quote.total, held) : null;
     // Sent to sign online with options: they choose one, so it's the options they have, from the lowest.
     const choosing = !quote.priced_on_site_at && prices.length >= 2;
     return (

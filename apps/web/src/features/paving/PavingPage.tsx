@@ -1,12 +1,15 @@
 /**
  * Paving: the whole job from one place, once Paving is installed (App-Paving.dc.html). Start a
  * takeoff from an address, then each project walks through takeoff, estimate, proposal, schedule and
- * invoice (PavingProjectPage). Jobs priced on the paving calculator without a takeoff list here too,
- * and open on their quote. The projects are inbox rows grouped by what needs doing (data.ts
- * groupProjects): changes asked for first, then signed and ready to schedule, ready to send, sent,
- * and the ones still being measured or priced. A project that offers options is priced from its
- * cheapest until it's signed. The quiet line at the foot adds the standard paving services to a price
- * list that doesn't have them yet.
+ * invoice (PavingProjectPage). A project is a quote made in Paving (quotes.work_kind), so one started
+ * and not measured yet lists here, as does a job priced on the paving calculator without a takeoff;
+ * a takeoff from before quotes said where they were made lists by its paving items. The projects are
+ * inbox rows grouped by what needs doing (data.ts groupProjects): changes asked for first, then
+ * signed and ready to schedule, jobs to invoice (or with an invoice made and never sent), ready to
+ * send, sent, jobs waiting to be paid, and the ones still being measured or priced. A project is
+ * done once its job is finished and every invoice is settled. A project that offers options is priced from its cheapest until it's signed.
+ * The five steps show until there's a first project. The quiet line at the foot adds the standard
+ * paving services to a price list that's missing some.
  */
 import { pavingItem } from "@crewtavo/core/paving";
 import { getPreset } from "@crewtavo/core/presets";
@@ -26,11 +29,11 @@ import { api, supabase, unwrap } from "@/lib/api";
 import { addressLine, formatMoney, formatNumber, timeAgo } from "@/lib/format";
 import { hasRole, useSession } from "@/lib/session";
 import { lowestOption, SIGNED } from "../roofing/flow/model";
-import { groupProjects, isPaving, sectionsOf, stageLabel, STEPS, TAKEOFF_FIELDS, type TakeoffRow } from "./data";
+import { groupProjects, isOpenProject, isPaving, sectionsOf, stageLabel, STEPS, TAKEOFF_FIELDS, type TakeoffRow } from "./data";
 import { NewTakeoffDialog } from "./NewTakeoffDialog";
 import styles from "./paving.module.css";
 
-const QUOTE_FIELDS = "id, number, title, status, total, tax_rate, discount_amount, promo:promo_codes(kind, value), client:clients(display_name), property:properties(line1, city, region, postal_code), lines:quote_line_items(id, option_id, quantity, unit_price, taxable, optional, selected), options:quote_options!quote_options_quote_fkey(id), jobs!jobs_company_id_quote_id_fkey(id, status)";
+const QUOTE_FIELDS = "id, number, title, status, work_kind, updated_at, total, tax_rate, discount_amount, promo:promo_codes(kind, value), client:clients(display_name), property:properties(line1, city, region, postal_code), lines:quote_line_items(id, option_id, quantity, unit_price, taxable, optional, selected), options:quote_options!quote_options_quote_fkey(id), jobs!jobs_company_id_quote_id_fkey(id, status, invoices!invoices_company_id_job_id_fkey(status))";
 
 interface ProjectRow extends TakeoffRow {
   quote: {
@@ -38,6 +41,9 @@ interface ProjectRow extends TakeoffRow {
     number: number | null;
     title: string;
     status: string;
+    /** "paving" for one made in Paving; null from before quotes said. */
+    work_kind: string | null;
+    updated_at: string;
     total: number;
     tax_rate: number;
     discount_amount: number;
@@ -48,22 +54,24 @@ interface ProjectRow extends TakeoffRow {
     lines: Array<{ id: string; option_id: string | null; quantity: number; unit_price: number; taxable: boolean; optional: boolean; selected: boolean }>;
     /** Its options, when it offers two or three. */
     options: Array<{ id: string }>;
-    jobs: Array<{ id: string; status: string }>;
+    jobs: Array<{ id: string; status: string; invoices: Array<{ status: string }> }>;
   } | null;
 }
 
-/** A project in the list: measured on the map (its newest takeoff), or priced on the calculator (its area). */
+/** A project in the list: measured on the map (its newest takeoff), priced on the calculator (its area), or only started. */
 interface ListRow {
   quote: NonNullable<ProjectRow["quote"]>;
   updated_at: string;
   takeoff: ProjectRow | null;
   sqft: number | null;
+  /** Priced on the calculator, without a takeoff. */
+  priced?: boolean;
 }
 
 type Filter = "open" | "all";
 
 /** Still being worked on: not lost or archived, and its job (if any) not finished. */
-const isOpen = (r: ListRow) => !["lost", "archived"].includes(r.quote.status) && r.quote.jobs[0]?.status !== "completed";
+const isOpen = (r: ListRow) => isOpenProject(r.quote);
 
 /** Whether a project has the words typed: its name, client, street or quote number. */
 const matches = (r: ListRow, term: string) => {
@@ -88,18 +96,23 @@ export function PavingPage() {
     queryKey: ["paving-projects", company.id],
     queryFn: async () => {
       const db = supabase();
-      const [takeoffs, worksheets] = await Promise.all([
-        db.from("measurements").select(`${TAKEOFF_FIELDS}, quote:quotes(${QUOTE_FIELDS})`).not("quote_id", "is", null).order("updated_at", { ascending: false }).limit(200),
+      const [takeoffs, worksheets, quotes] = await Promise.all([
+        // Not the roofs made in Roofing: a business with both would lose its older lots to the 200.
+        db.from("measurements").select(`${TAKEOFF_FIELDS}, quote:quotes!inner(${QUOTE_FIELDS})`).or("work_kind.eq.paving,work_kind.is.null", { referencedTable: "quote" }).order("updated_at", { ascending: false }).limit(200),
         db.from("paving_worksheets").select(`updated_at, sqft:data->input->sqft, quote:quotes(${QUOTE_FIELDS})`).order("updated_at", { ascending: false }).limit(200),
+        db.from("quotes").select(QUOTE_FIELDS).eq("work_kind", "paving").order("updated_at", { ascending: false }).limit(200),
       ]);
-      // One row per project: its newest takeoff, and only takeoffs with paving items.
+      // One row per project: its newest takeoff. A lot drawn as plain shapes is still a lot when its quote was made here.
       const seen = new Set<string>();
-      const measured = (unwrap(takeoffs) as unknown as ProjectRow[]).filter((r) => r.quote && isPaving(r) && !seen.has(r.quote.id) && seen.add(r.quote.id));
-      // And the ones priced on the calculator without a takeoff, which open on their quote.
+      const measured = (unwrap(takeoffs) as unknown as ProjectRow[]).filter((r) => r.quote && (isPaving(r) || r.quote.work_kind === "paving") && !seen.has(r.quote.id) && seen.add(r.quote.id));
+      // The ones priced on the calculator without a takeoff.
       const priced = (unwrap(worksheets) as unknown as Array<{ updated_at: string; sqft: unknown; quote: ProjectRow["quote"] }>).filter((w) => w.quote && !seen.has(w.quote.id) && seen.add(w.quote.id));
+      // And the ones started and not measured or priced yet, so a takeoff left before saving isn't lost.
+      const started = (unwrap(quotes) as unknown as Array<NonNullable<ProjectRow["quote"]>>).filter((q) => !seen.has(q.id));
       const rows: ListRow[] = [
         ...measured.map((r) => ({ quote: r.quote!, updated_at: r.updated_at, takeoff: r, sqft: null })),
-        ...priced.map((w) => ({ quote: w.quote!, updated_at: w.updated_at, takeoff: null, sqft: typeof w.sqft === "number" ? w.sqft : null })),
+        ...priced.map((w) => ({ quote: w.quote!, updated_at: w.updated_at, takeoff: null, sqft: typeof w.sqft === "number" ? w.sqft : null, priced: true })),
+        ...started.map((q) => ({ quote: q, updated_at: q.updated_at, takeoff: null, sqft: null })),
       ];
       return rows.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
     },
@@ -115,7 +128,8 @@ export function PavingPage() {
     <>
       <PageHeader
         title="Paving"
-        lede={<span className={styles.ledeWide}>Measure the lot on the aerial, price it from your price book, send the proposal, then schedule and bill the job.</span>}
+        // The steps below say this while there are no projects; after that, one line is enough.
+        lede={all.length > 0 && <span className={styles.ledeWide}>Measure the lot on the aerial, price it from your price book, send the proposal, then schedule and bill the job.</span>}
         actions={
           canSell && (
             <>
@@ -126,18 +140,20 @@ export function PavingPage() {
         }
       />
 
-      <ol className={styles.steps} aria-label="How a paving job moves">
-        {STEPS.map((step, i) => (
-          <li key={step.id} className={styles.step}>
-            <b className={styles.stepNumber} aria-hidden="true">{i + 1}</b>
-            <span className={styles.stepText}>
-              <span className={styles.stepLabel}>{step.label}</span>
-              {step.text}
-            </span>
-            {i < STEPS.length - 1 && <span className={styles.stepChevron}><Icon name="chevronRight" size={14} /></span>}
-          </li>
-        ))}
-      </ol>
+      {!all.length && (
+        <ol className={styles.steps} aria-label="How a paving job moves">
+          {STEPS.map((step, i) => (
+            <li key={step.id} className={styles.step}>
+              <b className={styles.stepNumber} aria-hidden="true">{i + 1}</b>
+              <span className={styles.stepText}>
+                <span className={styles.stepLabel}>{step.label}</span>
+                {step.text}
+              </span>
+              {i < STEPS.length - 1 && <span className={styles.stepChevron}><Icon name="chevronRight" size={14} /></span>}
+            </li>
+          ))}
+        </ol>
+      )}
 
       {projects.error ? (
         <ErrorState error={projects.error} onRetry={() => projects.refetch()} />
@@ -194,15 +210,14 @@ export function PavingPage() {
 /** One project: its name, who and where, what was measured, and its price and stage on the right. */
 function ProjectRowView({ row: r }: { row: ListRow }) {
   const q = r.quote;
-  const href = r.takeoff ? `/paving/${q.id}` : `/quotes/${q.id}`;
-  const stage = stageLabel(q, true);
+  const stage = stageLabel(q, Boolean(r.takeoff));
   // Options not chosen yet: from the cheapest. Once signed, the total is the one chosen.
   const from = q.options?.length && !SIGNED.includes(q.status) ? lowestOption(q) : null;
-  const measured = r.takeoff ? measuredSummary(r.takeoff) : { lead: r.sqft ? `${formatNumber(r.sqft)} sq ft` : "Calculator", more: r.sqft ? " · calculator" : "" };
+  const measured = r.takeoff ? measuredSummary(r.takeoff) : !r.priced ? { lead: "Not measured yet", more: "" } : { lead: r.sqft ? `${formatNumber(r.sqft)} sq ft` : "Calculator", more: r.sqft ? " · calculator" : "" };
   const where = q.property ? addressLine(q.property) : null;
   return (
     <InboxRow
-      to={href}
+      to={`/paving/${q.id}`}
       title={q.title}
       number={q.number}
       avatar={q.client?.display_name ?? q.title}
@@ -237,9 +252,9 @@ function measuredSummary(r: TakeoffRow): { lead: string; more: string } {
 }
 
 /**
- * The paving services in the price list, as one quiet line under the projects: each takeoff item
- * prices from a service with a formula (sealcoat from sealcoat_sqft, striping from stripe_ft), and
- * this adds the standard ones the price list is missing.
+ * The paving services a price list is missing, as one quiet line under the projects: each takeoff
+ * item prices from a service with a formula (sealcoat from sealcoat_sqft, striping from stripe_ft),
+ * and this adds the standard ones. Nothing shows once the price list has them all.
  */
 function PriceBook() {
   const { company } = useSession();
@@ -255,28 +270,19 @@ function PriceBook() {
     mutationFn: () => api.post<{ added: string[] }>("/paving/services"),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["services"] }),
   });
-  if (!services.data) return null;
+  if (!services.data || !missing.length) return null;
   const names = missing.slice(0, 3).map((m) => m.name).join(", ") + (missing.length > 3 ? ` and ${missing.length - 3} more` : "");
   return (
     <div className={styles.nudge} role="group" aria-label="Price book">
       <Icon name="book" size={15} />
-      {missing.length > 0 ? (
-        <>
-          <span className={styles.nudgeText} title="Each takeoff item prices from a service in your price list with a formula, like sealcoat from sealcoat_sqft or striping from stripe_ft.">
-            Your price list is missing {missing.length} standard paving {missing.length === 1 ? "service" : "services"}: {names}.
-          </span>
-          <button type="button" className={styles.nudgeAction} disabled={add.isPending} aria-busy={add.isPending || undefined} onClick={() => add.mutate()}>
-            {add.isPending && <span className="spinner" style={{ width: 12, height: 12 }} aria-hidden="true" />}
-            Add {missing.length === 1 ? "it" : "them"}
-          </button>
-          <Link className={styles.nudgeLink} to="/settings?tab=prices">Price list</Link>
-        </>
-      ) : (
-        <>
-          <span className={styles.nudgeText}>Your price list has every standard paving service.</span>
-          <Link className={styles.nudgeAction} to="/settings?tab=prices">Open the price list</Link>
-        </>
-      )}
+      <span className={styles.nudgeText} title="Each takeoff item prices from a service in your price list with a formula, like sealcoat from sealcoat_sqft or striping from stripe_ft.">
+        Your price list is missing {missing.length} standard paving {missing.length === 1 ? "service" : "services"}: {names}.
+      </span>
+      <button type="button" className={styles.nudgeAction} disabled={add.isPending} aria-busy={add.isPending || undefined} onClick={() => add.mutate()}>
+        {add.isPending && <span className="spinner" style={{ width: 12, height: 12 }} aria-hidden="true" />}
+        Add {missing.length === 1 ? "it" : "them"}
+      </button>
+      <Link className={styles.nudgeLink} to="/settings?tab=prices">Price list</Link>
     </div>
   );
 }

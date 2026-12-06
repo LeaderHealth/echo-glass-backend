@@ -360,6 +360,41 @@ describe("a price range in the Client Hub", () => {
     expect((await again.json()).error).toBe("This price range isn't waiting for an answer.");
   });
 
+  it("takes a yes only to the range on their screen", async () => {
+    state.rpcs.accept_hub_range = () => ({ data: "2026-10-23T14:00:00Z", error: null });
+    // The office sent a new range since the page loaded.
+    const stale = await hub({ t: "quote", id: QUOTE }, "/accept-range", { low: 17000, high: 19000 });
+    expect(stale.status).toBe(409);
+    expect((await stale.json()).error).toBe("The price range changed since you opened this page. Please look it over again.");
+    expect(state.calls.some((c) => c.name === "accept_hub_range")).toBe(false);
+    expect((await hub({ t: "quote", id: QUOTE }, "/accept-range", { low: 18300, high: 21050 })).status).toBe(200);
+  });
+
+  it("lists what the range was priced from, not work added to the estimate since", async () => {
+    // Sent with the roof and the tear-off; the drip edge, boots and chimney went on afterwards.
+    roofer({ range_lines: [
+      { id: "l1", option_id: null, service_id: S.roof, name: "Architectural shingle roof", quantity: 22.4, unit: "square", unit_price: 560, unit_cost: 330, taxable: true, formula: "squares", total: 12544 },
+      { id: "l2", option_id: null, service_id: S.tear, name: "Tear-off and disposal", quantity: 20.4, unit: "square", unit_price: 85, unit_cost: 45, taxable: true, formula: "roof_squares", total: 1734 },
+    ] });
+    const body = await (await hub({ t: "quote", id: QUOTE })).json();
+    expect(body.quote.range.included).toEqual(["Architectural shingle roof", "Tear-off and disposal"]);
+    expect(JSON.stringify(body)).not.toContain("unit_cost");
+  });
+
+  it("says a roof typed in from a report came from one, with the report's own area", async () => {
+    // 20 squares at 6/12, saved as the roof seen from above (1,788.85 sq ft) the way a drawing is.
+    state.tables.measurements = [{
+      id: "m-report", company_id: ROOFER, quote_id: QUOTE, title: "Roof measurements from a report", provider: "report", show_on_quote: true, snapshot_path: null, view: null,
+      sections: [{ label: "Roof (from a report)", kind: "Area", value: 1788.85, unit: "sq ft", pitch: "6/12" }, { label: "Eaves", kind: "Length", value: 100, unit: "ft", edge: "eave" }],
+      total_area_sqft: 1788.85, total_length_ft: 100, roofing_squares: 22, roof_pitch: "6/12", waste_pct: 10, created_at: "2026-10-20T00:00:00Z", updated_at: "2026-10-20T00:00:00Z",
+    }];
+    const body = await (await hub({ t: "quote", id: QUOTE })).json();
+    expect(body.drawings ?? body.quote.drawings).toEqual([expect.objectContaining({
+      from_report: true, waste_pct: 10, roofing_squares: 22,
+      sections: [{ label: "Roof area", kind: "Area", value: 2000, unit: "sq ft", pitch: "6/12" }, { label: "Eaves", kind: "Length", value: 100, unit: "ft" }],
+    })]);
+  });
+
   it("sends nothing from a preview", async () => {
     const res = await hub({ t: "quote", id: QUOTE, pv: 1 }, "/accept-range", {});
     expect(res.status).toBe(400);
@@ -1430,6 +1465,19 @@ describe("hub helpers", () => {
       [],
     );
     expect(details).toEqual({ included: ["Metal roof"], maybe: [] });
+  });
+
+  it("prices another layer at the business's own second-layer item, where its package has one", () => {
+    const lines = [
+      { service_id: S.roof, name: "Architectural shingle roof", unit: "square", unit_price: 485, formula: "squares", optional: false, selected: true },
+      { service_id: "tear", name: "Tear-off and disposal", unit: "square", unit_price: 85, formula: "roof_squares", optional: false, selected: true },
+    ];
+    const second = { service_id: "second", name: "Tear-off, second layer", unit: "square", unit_price: 45 };
+    expect(rangeDetails(lines, [second]).maybe).toEqual([{ name: "Another layer of old shingles", price: 45, per: "square" }]);
+    // No item of its own: each layer costs what the tear-off does.
+    expect(rangeDetails(lines, []).maybe).toEqual([{ name: "Another layer of old shingles", price: 85, per: "square" }]);
+    // Nothing is torn off, so there's no layer to find.
+    expect(rangeDetails(lines.slice(0, 1), [second]).maybe).toEqual([]);
   });
 });
 

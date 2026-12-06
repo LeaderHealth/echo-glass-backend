@@ -2,7 +2,7 @@
  * One roofing project, start to finish, on one page: the roof measured on the map, the estimate
  * priced from its package (with the range the homeowner will see beside it), the range going out
  * and the homeowner's yes, the site visit on the iPad and the signed estimate, then the job and the
- * invoices. Six steps (ROOF_STEPS); the page opens wherever the project is. A roof the map can't
+ * invoices. Six steps (ROOF_STEPS; five for someone who can't see invoices); the page opens wherever the project is. A roof the map can't
  * measure goes to a salesperson to measure on site (flow/MeasureOnSite.tsx), and one measured by a
  * report (EagleView, Hover) has its numbers typed in instead of being drawn (flow/RoofReport.tsx).
  *
@@ -17,7 +17,7 @@
  */
 import { isReportRoof } from "@crewtavo/core/roofing";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { DetailColumns, DetailHeader } from "@/components/ui/DetailPage";
 import { Icon } from "@/components/ui/Icon";
 import { BackLink } from "@/components/ui/PageHeader";
@@ -28,10 +28,10 @@ import { addressLine, formatMoney, timeAgo } from "@/lib/format";
 import { can, hasRole, useSession } from "@/lib/session";
 import { readApproval } from "../documents/data";
 import { usePictures } from "../measure/drawings";
-import { FlowProgress, InvoiceStepBody, invoiceStatus, measureLinkFor, StepCard, useJobInvoices, useScrollToHash, type FlowTrade } from "../paving/ProjectFlow";
-import { ROOF_STEPS, roofStep, type RoofStepId } from "./data";
+import { FlowProgress, InvoiceStepBody, invoiceStatus, measureLinkFor, StepCard, stepsFor, useJobInvoices, useScrollToHash, type FlowTrade } from "../paving/ProjectFlow";
+import { isRoofingCompany, ROOF_STEPS, roofStep, toSchedule, type RoofStepId } from "./data";
 import { counts, firstName, useEstimateQuote } from "./estimate";
-import { blankTab, useFreshEstimate, useOpenPreview, useRefreshProject, useRoofProject, useTeam, useWatchProject } from "./flow/data";
+import { blankTab, useFreshEstimate, useOpenPreview, useRefreshProject, useRoofProject, useSiteVisitWhen, useTeam, useWatchProject } from "./flow/data";
 import { EstimateStep } from "./flow/EstimateStep";
 import { CantMeasureButton, MeasureOnSiteCard } from "./flow/MeasureOnSite";
 import { RoofReportButton } from "./flow/RoofReport";
@@ -69,6 +69,9 @@ export const ROOFING: FlowTrade<RoofStepId> = {
 /** Roof estimates are for the people who price work. */
 export function RoofingProjectPage() {
   const session = useSession();
+  const { id = "" } = useParams();
+  // Without Roofing installed there's no project page: its quote is still under Quotes.
+  if (!isRoofingCompany(session.company)) return <Navigate to={`/quotes/${id}`} replace />;
   if (!(hasRole(session, "admin", "office", "estimator") && can(session, "sales"))) {
     return (
       <>
@@ -93,6 +96,7 @@ function RoofProject() {
   const seesInvoices = hasRole(session, "admin", "office");
   const invoices = useJobInvoices(project.data?.jobs[0] ?? null, seesInvoices);
   const pictures = usePictures([estimate.data?.takeoff?.snapshot_path]);
+  const visitWhen = useSiteVisitWhen(id);
   useScrollToHash(Boolean(estimate.data && project.data));
   // Out with the homeowner, or out on the roof: their answer shows here when it comes.
   const awaiting = estimate.data ? ["waiting", "accepted", "exact"].includes(rangeState(estimate.data.quote)) : false;
@@ -118,15 +122,19 @@ function RoofProject() {
   const { quote, takeoff } = estimate.data;
   const extras = project.data;
   const tz = session.company.timezone;
-  const step = roofStep({ ...quote, jobs: extras.jobs }, takeoff, invoices.data ?? []);
-  const stage = projectStage({ ...quote, jobs: extras.jobs }, Boolean(takeoff));
+  const { steps, step } = stepsFor(ROOF_STEPS, roofStep({ ...quote, jobs: extras.jobs }, takeoff, invoices.data ?? []), seesInvoices);
+  // With the job's invoices, so a finished job with one unsent or unpaid doesn't read "Done".
+  const stage = projectStage({ ...quote, jobs: extras.jobs.map((j, i) => (i === 0 ? { ...j, invoices: invoices.data } : j)) }, Boolean(takeoff));
   const at = (s: RoofStepId) => ROOF_STEPS.findIndex((x) => x.id === s);
   const done = (s: RoofStepId) => step === "done" || at(step) > at(s);
   const reached = (s: RoofStepId) => step === "done" || at(step) >= at(s);
   const label = (s: RoofStepId) => ROOF_STEPS[at(s)]!.label;
   const measureLink = measureLinkFor(ROOFING, quote, takeoff);
   // Who goes out: the one booked, else whoever signed for the business.
-  const salesperson = personName(team.data, quote.salesperson_id) ?? readApproval(quote.approval)?.company?.name ?? null;
+  const approval = readApproval(quote.approval);
+  const salesperson = personName(team.data, quote.salesperson_id) ?? approval?.company?.name ?? null;
+  // The homeowner signed it themselves before it was archived: the quote keeps it as the record.
+  const signedThenArchived = quote.status === "archived" && Boolean(approval && approval.method !== "manual" && (approval.signature || approval.name));
   // The lines the option shown is made of (with options), else the estimate's.
   const lineCount = quote.lines.filter((l) => counts(l, quote.option_id)).length;
   const estimateStatus = quote.options.length
@@ -167,11 +175,15 @@ function RoofProject() {
         ]}
       />
 
-      <FlowProgress steps={ROOF_STEPS} step={step} />
+      <FlowProgress steps={steps} step={step} />
       {(quote.status === "lost" || quote.status === "archived") && (
         <div className="callout callout-danger" role="status">
           <Icon name="alert" size={16} />
-          <span className="grow">This estimate was marked {quote.status === "lost" ? "lost" : "archived"}. <Link to={`/quotes/${quote.id}`}>Reopen it from the quote</Link> to pick it up again.</span>
+          {signedThenArchived ? (
+            <span className="grow">This estimate was signed, then archived. It stays as it was signed: <Link to={`/quotes/${quote.id}`}>copy it as a new draft from the quote</Link> to pick the work up again.</span>
+          ) : (
+            <span className="grow">This estimate was marked {quote.status === "lost" ? "lost" : "archived"}. <Link to={`/quotes/${quote.id}`}>Reopen it from the quote</Link> to pick it up again.</span>
+          )}
         </div>
       )}
 
@@ -229,17 +241,19 @@ function RoofProject() {
           <RangeStep quote={quote} salesperson={salesperson} canSell refresh={refresh} onSend={send} />
         </StepCard>
 
-        <StepCard id="visit" n={4} title={label("visit")} status={visitStepStatus({ ...quote, sent_at: extras.sent_at, approval: readApproval(quote.approval) }, quote.client?.display_name, tz)} done={done("visit")} current={step === "visit"}>
+        <StepCard id="visit" n={4} title={label("visit")} status={visitStepStatus({ ...quote, sent_at: extras.sent_at, approval: readApproval(quote.approval) }, quote.client?.display_name, tz, undefined, visitWhen)} done={done("visit")} current={step === "visit"}>
           <VisitStep quote={quote} extras={extras} salesperson={salesperson} current={step === "visit"} canSell onSend={send} />
         </StepCard>
 
-        <StepCard id="schedule" n={5} title={label("schedule")} status={job ? `Job #${job.number}` : quote.status === "approved" ? "Ready to schedule" : "After it's signed"} done={Boolean(job)} current={step === "schedule"}>
+        <StepCard id="schedule" n={5} title={label("schedule")} status={job ? `Job #${job.number}${toSchedule(job) ? ", nothing scheduled yet" : ""}` : quote.status === "approved" ? "Ready to schedule" : "After it's signed"} done={Boolean(job) && !toSchedule(job)} current={step === "schedule"}>
           <RoofSchedule quote={quote} extras={extras} invoices={invoices.data} canSell current={step === "schedule"} refresh={refresh} />
         </StepCard>
 
-        <StepCard id="invoice" n={6} title={label("invoice")} status={invoiceStatus(job, invoices.data)} done={step === "done"} current={step === "invoice"}>
-          <InvoiceStepBody job={job} seesInvoices={seesInvoices} invoices={invoices.data} primary={step === "invoice"} />
-        </StepCard>
+        {seesInvoices && (
+          <StepCard id="invoice" n={6} title={label("invoice")} status={invoiceStatus(job, invoices.data)} done={step === "done"} current={step === "invoice"}>
+            <InvoiceStepBody job={job} invoices={invoices.data} primary={step === "invoice"} />
+          </StepCard>
+        )}
       </DetailColumns>
 
       {sending && (

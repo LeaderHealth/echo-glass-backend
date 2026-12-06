@@ -24,6 +24,9 @@
 /* No packages yet: the callout's first line is its heading. */
 .calloutTitle { margin: 0; font-size: inherit; font-weight: 600; letter-spacing: normal; line-height: inherit; }
 
+/* A roof's size and pitch are short and read whole; the package name beside them takes the cut. */
+:global(.il-meta) > .fact { flex: none; }
+
 /* A row's quiet line on a phone: the roof and its package, not how long ago (Mobile-Apps, Roofing). */
 @media (max-width: 900px) {
   .age, :global(.meta-dot):has(+ .age) { display: none !important; }

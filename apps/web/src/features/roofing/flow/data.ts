@@ -7,10 +7,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { api, supabase, unwrap, unwrapOne } from "@/lib/api";
+import { companyCountry } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import { useSession } from "@/lib/session";
 import { estimateKey, notesKey, refreshEstimateAfterEdits, type EstimateData } from "../estimate";
-import { isSignedCopy, type TeamMember } from "./model";
+import { isSignedCopy, siteVisitWhen, type SiteVisit, type TeamMember } from "./model";
 
 export interface RoofProjectExtras {
   id: string;
@@ -21,7 +22,8 @@ export interface RoofProjectExtras {
   created_at: string;
   promo: { code: string } | null;
   package: { name: string } | null;
-  jobs: Array<{ id: string; number: number | null; status: string }>;
+  /** Its job, with where it stands on the schedule (public.job_state: "unscheduled" while no visit has a day). */
+  jobs: Array<{ id: string; number: number | null; status: string; job_state: string | null }>;
   /** The business's own fields on it: the ones marked to print go on the document. */
   custom_fields: unknown;
 }
@@ -29,7 +31,7 @@ export interface RoofProjectExtras {
 export const projectKey = (quoteId: string) => ["roofing-project", quoteId];
 
 const EXTRA_FIELDS =
-  "id, sent_at, valid_until, deposit_amount, message, created_at, custom_fields, promo:promo_codes(code), package:roof_packages!quotes_roof_package_fkey(name), jobs!jobs_company_id_quote_id_fkey(id, number, status)";
+  "id, sent_at, valid_until, deposit_amount, message, created_at, custom_fields, promo:promo_codes(code), package:roof_packages!quotes_roof_package_fkey(name), jobs!jobs_company_id_quote_id_fkey(id, number, status, job_state)";
 
 /** What the project page shows beyond the estimate itself. Loaded fresh each time the page opens. */
 export function useRoofProject(quoteId: string) {
@@ -42,6 +44,39 @@ export function useRoofProject(quoteId: string) {
       return { ...row, deposit_amount: Number(row.deposit_amount ?? 0), jobs: row.jobs ?? [] };
     },
   });
+}
+
+export const siteVisitKey = (quoteId: string) => [...projectKey(quoteId), "site-visit"];
+
+/**
+ * The site visit on the schedule for this estimate (booked from the site visit step): the newest
+ * one that isn't cancelled, or null. Its own query, quiet when it fails, so the page never waits on it.
+ */
+export function useSiteVisit(quoteId: string) {
+  return useQuery({
+    queryKey: siteVisitKey(quoteId),
+    enabled: Boolean(quoteId),
+    meta: { silent: true },
+    queryFn: async () => {
+      const rows = unwrap(
+        await supabase()
+          .from("visits")
+          .select("id, title, kind, status, scheduled_on, starts_at, ends_at, crew_id, notes, assignees:visit_assignees(user_id)")
+          .eq("quote_id", quoteId)
+          .neq("status", "cancelled")
+          .order("created_at", { ascending: false })
+          .limit(1),
+      ) as SiteVisit[];
+      return rows[0] ?? null;
+    },
+  });
+}
+
+/** When the estimate's site visit is, in words ("Tue, Dec 9, 10:00 to 11:00 AM"); null when none is booked. */
+export function useSiteVisitWhen(quoteId: string): string | null {
+  const { company } = useSession();
+  const visit = useSiteVisit(quoteId).data;
+  return visit ? siteVisitWhen(visit, company.timezone, companyCountry()) : null;
 }
 
 /**

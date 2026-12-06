@@ -74,14 +74,15 @@ a.takeoffPicture:focus-visible { outline: 2px solid var(--green); outline-offset
 .place { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: var(--fs-13); color: var(--text-3); }
 .place :global(.segmented) { max-width: 100%; }
 .services { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--row-divider); }
-.service { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 9px 0; border-bottom: 1px solid var(--row-divider); font-size: var(--fs-13); cursor: pointer; }
-.service:has(input:disabled) { cursor: default; }
-.service input { flex: none; margin: 0; }
+/* A service not on the estimate yet: the whole row adds it. */
+.service { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 9px 0; border: 0; border-bottom: 1px solid var(--row-divider); background: none; color: inherit; font: inherit; font-size: var(--fs-13); text-align: left; cursor: pointer; }
+.service:disabled { cursor: default; }
+.service > svg { flex: none; color: var(--quiet); }
+.service:hover:not(:disabled) > svg { color: var(--ink); }
 .serviceText { display: grid; flex: 1; gap: 1px; min-width: 0; }
 .serviceName { font-weight: 600; color: var(--ink); }
 .serviceSub { font-size: var(--fs-12); color: var(--text-3); }
 .serviceAmount { flex: none; color: var(--text-3); font-variant-numeric: tabular-nums; }
-.service[data-on] .serviceAmount { font-weight: 600; color: var(--ink); }
 .lines { display: grid; gap: 14px; min-width: 0; }
 .estimate td { vertical-align: top; }
 .estimate :is(th, td):first-child { padding-left: 0; }
@@ -91,6 +92,9 @@ a.takeoffPicture:focus-visible { outline: 2px solid var(--green); outline-offset
 .estimate tr[data-optional] .estimateName { color: var(--text-2); }
 .lines :global(.tag) { margin-left: 8px; vertical-align: 1px; }
 .lineNote { display: block; margin-top: 1px; font-size: var(--fs-12); color: var(--text-3); }
+/* The × that takes a line off: a narrow last column, level with the line's name. */
+.lineOff { width: 28px; padding-left: 4px; text-align: right; }
+td.lineOff { padding-block: 4px; vertical-align: middle; }
 
 /* The proposal's switch: its words in ink and a quiet line under them. */
 .switchRow { display: flex; align-items: flex-start; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--row-divider); cursor: pointer; }
@@ -127,7 +131,7 @@ a.takeoffPicture:focus-visible { outline: 2px solid var(--green); outline-offset
  * phone the estimate follows the sections, and its total and way forward are pinned over the tab bar.
  */
 .calc { max-width: 1440px; display: grid; grid-template-columns: minmax(0, 1fr) clamp(280px, 24vw, 320px); gap: 36px; align-items: start; }
-.calcMain { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; min-width: 0; }
+.calcMain { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; min-width: 0; container-type: inline-size; }
 .unit { font-size: var(--fs-13); color: var(--text-3); white-space: nowrap; }
 .grow { flex: 1; min-width: 0; }
 .addLink { display: inline-flex; align-items: center; gap: 5px; justify-self: start; padding: 0; border: 0; background: none; color: var(--green); font: inherit; font-size: var(--fs-13); font-weight: 600; cursor: pointer; }
@@ -211,8 +215,19 @@ a.takeoffPicture:focus-visible { outline: 2px solid var(--green); outline-offset
 .barTotal strong { font-size: var(--fs-20); font-weight: 700; letter-spacing: -0.01em; color: var(--ink); font-variant-numeric: tabular-nums; }
 .property { display: grid; gap: 8px; }
 
-@media (max-width: 1100px) {
+/*
+ * A line's columns go by the width of the bid's own column, not the window's: beside an open sidebar
+ * a laptop's column is as narrow as a phone's, where the fixed columns would leave the name none.
+ * So there it stacks the way it does on a phone.
+ */
+@container (max-width: 640px) {
   .line, .lineHead { grid-template-columns: minmax(0, 1fr) 130px 150px 84px; }
+}
+@container (max-width: 540px) {
+  .lineHead { display: none; }
+  .line { position: relative; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: 10px; padding: 14px 0; }
+  .lineWhat { grid-column: 1 / -1; padding-right: 96px; }
+  .line > .lineTotal { position: absolute; top: 14px; right: 0; line-height: 1.5; }
 }
 @media (max-width: 900px) {
   .calc { grid-template-columns: minmax(0, 1fr); gap: 28px; }

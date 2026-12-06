@@ -22,6 +22,7 @@ import {
   measureFirst,
   packageWork,
   pricedLines,
+  everyJobLines,
   putQuotePackage,
   saveFollowedPrices,
   showMeasurement,
@@ -164,7 +165,13 @@ export async function addOptions(
   const measured = Boolean(measurement) && priced.some((p) => p.measured);
 
   if (!existing.length && !convert && ids.length === 1) {
-    if (!(await putPackage(db, quote, packages[0]!, built[0]?.lines ?? null, body.replace))) throw new HttpError(409, CHANGED);
+    // Starting over keeps the estimate's "Add to every job" lines (a trip charge), as choosing a
+    // package on the quote does (roofPackages.ts applyPackage): the database only adds them to a
+    // quote's first lines.
+    const own = built[0]?.lines ?? null;
+    const before = own && body.replace ? must(await db.from("quote_line_items").select("service_id, name, description, quantity, unit, unit_price, unit_cost, taxable, formula").eq("quote_id", quoteId).eq("company_id", companyId).order("sort")) : [];
+    const lines = own && before.length ? [...own, ...(await everyJobLines(db, companyId, before, own))] : own;
+    if (!(await putPackage(db, quote, packages[0]!, lines, body.replace))) throw new HttpError(409, CHANGED);
     await saveFollowedPrices(db, companyId, priced);
     if (measured) await showMeasurement(db, companyId, quoteId, measurement!.id);
     return { options: [], skipped, ...(await depositAfter(db, companyId, quoteId)) };
@@ -336,22 +343,42 @@ export async function removeOption(db: Db, companyId: string, quoteId: string, o
   return { options: toOptions(data) };
 }
 
+/** What a copied quote's takeoff keeps: the drawing and its numbers, not its picture or whose it was. */
+const TAKEOFF_COPIED = ["property_id", "title", "provider", "geojson", "sections", "roof_pitch", "waste_pct", "total_area_sqft", "total_area_sqyd", "total_length_ft", "roofing_squares", "view", "show_on_quote"] as const;
+
 /**
  * "Copy as new draft" (POST /quotes/:id/duplicate): a new draft for the same client with the same
  * lines, its options copied with new ids and the same option shown, and how often it repeats.
- * Returns the copy's id.
+ * The takeoff its lines were measured from goes with it (the same property), so a roof or a lot
+ * copied to do the work after all arrives measured; the map's picture doesn't (that file is the
+ * first drawing's, and saving the copy's drawing makes its own). Returns the copy's id.
  */
 export async function duplicateQuote(db: Db, companyId: string, quoteId: string): Promise<{ id: string }> {
-  const { recurrence_rule, active_months, starts_on, ends_on } = must(
-    await db.from("quotes").select("id, recurrence_rule, active_months, starts_on, ends_on").eq("id", quoteId).eq("company_id", companyId).maybeSingle(),
+  const { recurrence_rule, active_months, starts_on, ends_on, work_kind } = must(
+    await db.from("quotes").select("id, recurrence_rule, active_months, starts_on, ends_on, work_kind").eq("id", quoteId).eq("company_id", companyId).maybeSingle(),
     QUOTE_NOT_FOUND,
   );
   const { data, error } = await db.rpc("duplicate_quote", { p_quote: quoteId });
   if (error) throw dbError(error);
   if (!data) throw new HttpError(404, QUOTE_NOT_FOUND);
-  if (recurrence_rule) {
-    const copied = await db.from("quotes").update({ recurrence_rule, active_months, starts_on, ends_on }).eq("id", data);
+  // What the database's copy leaves behind: how often it repeats, and which app's project it is
+  // (a roof estimate's copy is a roof estimate, in Roofing's list before it's measured too).
+  if (recurrence_rule || work_kind) {
+    const copied = await db.from("quotes").update({ ...(recurrence_rule ? { recurrence_rule, active_months, starts_on, ends_on } : {}), ...(work_kind ? { work_kind } : {}) }).eq("id", data);
     if (copied.error) throw dbError(copied.error);
+  }
+  // The copy is made by now, so a takeoff that can't be copied leaves it to measure again, not an error.
+  const takeoffs = await db
+    .from("measurements")
+    .select(TAKEOFF_COPIED.join(", "))
+    .eq("company_id", companyId)
+    .eq("quote_id", quoteId)
+    .is("invoice_id", null)
+    .order("created_at");
+  const found = (takeoffs.data ?? []) as unknown as Array<Record<string, unknown>>;
+  if (found.length) {
+    const rows = found.map((m) => ({ ...Object.fromEntries(TAKEOFF_COPIED.map((k) => [k, m[k]])), company_id: companyId, quote_id: data }));
+    await db.from("measurements").insert(rows as never);
   }
   return { id: data };
 }

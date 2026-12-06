@@ -18,7 +18,7 @@ import { postedId } from "../services/contracts";
 import { addMissingServices } from "../services/presetServices";
 import { applyPackage, markRangeAccepted, pricePackages, sendRange, setSitePrice, setupRoofing } from "../services/roofPackages";
 import { sendSchema, type SalesScope } from "../services/sales";
-import { saveLeftOut, sendCheck } from "../services/sendCheck";
+import { saveLeftOut, sendCheck, updateFromRoof } from "../services/sendCheck";
 
 export const roofing = new Hono<AppEnv>();
 
@@ -71,10 +71,19 @@ roofing.put("/roofing/:id/left-out", requireUser, requireCompany(SALES, "sales")
   return c.json({ items: await saveLeftOut(c.var.db, c.var.companyId, c.var.userId, param(c, "id"), body.shown) });
 });
 
+/**
+ * "Update from the roof", after it was measured again: the measured lines worked out from it, and
+ * the lines its packages left off for want of roof edges put on now that they're marked.
+ */
+roofing.post("/roofing/:id/update-from-roof", requireUser, requireCompany(SALES, "sales"), async (c) => {
+  return c.json(await updateFromRoof(c.var.db, c.var.companyId, param(c, "id")));
+});
+
 /** Send the homeowner the estimate as a price range, by email or text (or just make the link). */
 roofing.post("/roofing/:id/send-range", requireUser, requireCompany(SALES, "sales"), async (c) => {
   const id = param(c, "id");
-  const body = await readJson(c, sendSchema);
+  // keep_range: only a fresh link to the range that's already out (Copy link beside it), never a new range.
+  const body = await readJson(c, sendSchema.extend({ keep_range: z.boolean().optional() }));
   const result = await sendRange(scope(c), id, body);
   kickAutomations(c, c.var.companyId);
   return c.json(result);

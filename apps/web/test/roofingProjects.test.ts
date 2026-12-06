@@ -51,10 +51,36 @@ describe("which group a roofing project is in", () => {
     expect(projectGroup(quote({ status: "changes_requested" }), true)).toBe("changes");
     expect(projectGroup(quote({ status: "approved" }), true)).toBe("signed");
     expect(projectGroup(quote({ status: "converted", jobs: [{ id: "j", status: "scheduled" }] }), true)).toBe("scheduled");
+    // A job made with nothing on the schedule waits with the signed estimates, and says so.
+    const unscheduled = quote({ status: "converted", jobs: [{ id: "j", status: "active", job_state: "unscheduled" }] });
+    expect(projectGroup(unscheduled, true)).toBe("signed");
+    expect(projectStage(unscheduled, true)).toEqual({ label: "To schedule", tone: "warning" });
+    expect(stageNote({ quote: unscheduled, takeoff: null })).toBe("To schedule");
+    expect(stageNote({ quote: quote({ status: "approved" }), takeoff: null })).toBeNull();
+    expect(projectGroup(quote({ status: "converted", jobs: [{ id: "j", status: "active", job_state: "upcoming" }] }), true)).toBe("scheduled");
     expect(projectGroup(quote({ status: "converted", jobs: [{ id: "j", status: "requires_invoicing" }] }), true)).toBe("invoice");
     expect(projectGroup(quote({ status: "converted", jobs: [{ id: "j", status: "completed" }] }), true)).toBe("done");
     expect(projectGroup(quote({ status: "lost" }), true)).toBe("lost");
     expect(projectGroup(quote({ status: "archived" }), true)).toBe("archived");
+  });
+
+  it("sends a draft reopened after a yes back to be sent, not out on a visit", () => {
+    const reopened = quote({ status: "draft", range_low: 18300, range_high: 21050, range_accepted_at: "2026-11-21T12:00:00Z" });
+    expect(projectGroup(reopened, true)).toBe("send");
+    expect(projectStage(reopened, true).label).toBe("Ready to send");
+  });
+
+  it("isn't done while a finished job has an invoice to send or to be paid", () => {
+    const finished = (invoices: Array<{ status: string }>) => quote({ status: "converted", jobs: [{ id: "j", status: "completed", invoices }] });
+    expect(projectGroup(finished([{ status: "draft" }]), true)).toBe("invoice");
+    expect(projectStage(finished([{ status: "draft" }]), true).label).toBe("To invoice");
+    expect(projectGroup(finished([{ status: "sent" }]), true)).toBe("unpaid");
+    expect(projectStage(finished([{ status: "sent" }]), true)).toEqual({ label: "Awaiting payment", tone: "info" });
+    expect(projectGroup(finished([{ status: "paid" }]), true)).toBe("done");
+    for (const invoices of [[{ status: "draft" }], [{ status: "sent" }]]) expect(isOpenProject(finished(invoices))).toBe(true);
+    expect(isOpenProject(finished([{ status: "paid" }]))).toBe(false);
+    // A job put away is closed, whatever it billed.
+    expect(isOpenProject(quote({ status: "converted", jobs: [{ id: "j", status: "archived" }] }))).toBe(false);
   });
 
   it("lists what needs doing first, keeps each group's order, and leaves empty groups out", () => {

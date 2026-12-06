@@ -69,6 +69,8 @@ export const newVisitInput = z.object({
   kind: z.enum(["job", "assessment", "task", "event"]).default("job"),
   job_id: uuid.nullable().optional(),
   request_id: uuid.nullable().optional(),
+  /** The estimate a site visit is for (Roofing → Book a time). */
+  quote_id: uuid.nullable().optional(),
   property_id: uuid.nullable().optional(),
   /** Where it is when there's no client property (a task at the supply yard). */
   address: z.string().trim().max(300).nullable().optional(),
@@ -119,6 +121,7 @@ export async function createVisits(s: Scope, body: z.infer<typeof newVisitInput>
       kind: body.kind,
       job_id: body.job_id ?? null,
       request_id: body.request_id ?? null,
+      ...(body.quote_id ? { quote_id: body.quote_id } : {}),
       property_id: body.property_id ?? null,
       address: body.address || null,
       crew_id: body.crew_id ?? null,

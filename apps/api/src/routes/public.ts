@@ -8,13 +8,14 @@ import { lateFeeCouldApply, lateFeeSettings } from "@crewtavo/core/billing";
 import { contractValues, fillIn } from "@crewtavo/core/contracts";
 import { shownCustomFields } from "@crewtavo/core/customFields";
 import { pickTemplate, templateSettings, type TemplateSettings } from "@crewtavo/core/documents";
-import { hidesExactPrice, inRangeMode, isSiteAdjustment, notIncluded, optionsRange, priceRange, rangeSettings } from "@crewtavo/core/estimates";
+import { hidesExactPrice, inRangeMode, isSiteAdjustment, notIncluded, optionsRange, priceRange, rangeSettings, rangeWithin, sentRangeLines } from "@crewtavo/core/estimates";
 import { clientAnswers, inServiceArea, type ClientChecklist } from "@crewtavo/core/forms";
 import { marketingOn, referralSettings, referralsReady, referrerDisclosure, referrerLine } from "@crewtavo/core/marketing";
-import { chosenTotals, countsOn, optionBaseTotal, optionTotals, scheduleRows, type OptionLine } from "@crewtavo/core/money";
+import { chosenTotals, countsOn, optionBaseTotal, optionTotals, scheduleRows } from "@crewtavo/core/money";
 import { isPackagePicturePath, packagePictureSrc } from "@crewtavo/core/presets";
 import { privacyUrl } from "@crewtavo/core/privacyPolicy";
 import { quotePromoRule } from "@crewtavo/core/promos";
+import { isReportRoof, roofReportOf } from "@crewtavo/core/roofing";
 import { brandColor } from "@crewtavo/core/social";
 import { changeableOnline, openSlots, SLOT_DAYS, SLOT_LEAD_DAYS, slotStep, workdays, type OpenSlot } from "@crewtavo/core/slots";
 import { addDays, arrivalWindowMin, localDate, zonedTimeToUtc } from "@crewtavo/core/time";
@@ -322,7 +323,9 @@ const perUnit = (unit: string) => (/^(ea|each|lump ?sum|job|flat)$/i.test(unit.t
  * What the client sees with a price range: what's included (the lines on the estimate, without a
  * price set on site; with options, the shared lines and the shown option's), and up to three things
  * that could move the price: the package's quick adds for rotten decking and chimneys that aren't on
- * it already, and another layer of old shingles at the tear-off's price a square.
+ * it already, and another layer of old shingles: at the business's own price for one where the
+ * package has a quick add for it ("Tear-off, second layer", the price + on the tear-off adds on the
+ * iPad too), else at the tear-off's price a square.
  */
 export function rangeDetails(lines: readonly RangeLine[], quickAdds: readonly RangeQuickAdd[], shownOptionId: string | null = null) {
   const counted = lines.filter((l) => countsOn(l, shownOptionId) && !isSiteAdjustment(l));
@@ -332,7 +335,8 @@ export function rangeDetails(lines: readonly RangeLine[], quickAdds: readonly Ra
   const decking = offered.filter((q) => /deck/i.test(q.name)).map((q) => item(q.name, q.unit_price, q.unit));
   const chimney = offered.filter((q) => /chimney/i.test(q.name)).map((q) => item(q.name, q.unit_price, q.unit));
   const tearOff = counted.find((l) => l.formula && TEAR_OFF.test(l.name) && Number(l.unit_price) > 0);
-  const layer = tearOff ? [item("Another layer of old shingles", tearOff.unit_price, tearOff.unit)] : [];
+  const extraLayer = quickAdds.find((q) => /layer/i.test(q.name) && TEAR_OFF.test(q.name) && Number(q.unit_price) > 0) ?? tearOff;
+  const layer = tearOff && extraLayer ? [item("Another layer of old shingles", extraLayer.unit_price, extraLayer.unit)] : [];
   return {
     included: [...new Set(counted.map((l) => l.name.trim()).filter(Boolean))],
     maybe: [...decking.slice(0, 1), ...layer, ...decking.slice(1), ...chimney].slice(0, 3),
@@ -350,26 +354,6 @@ async function packageQuickAdds(admin: ReturnType<typeof adminClient>, companyId
     const s = byId.get(id);
     return s ? [{ service_id: s.id, name: s.name, unit: s.unit, unit_price: Number(s.unit_price) }] : [];
   });
-}
-
-/**
- * The lines a range was sent with (quotes.range_lines, core estimates.ts snapshotLines), as lines an
- * option's total is worked out from: the shared lines and each option's required lines, all counted.
- * Null when the range was sent before the lines were kept with it.
- */
-function sentRangeLines(raw: unknown): OptionLine[] | null {
-  if (!Array.isArray(raw)) return null;
-  return raw.flatMap((s) => {
-    if (!s || typeof s !== "object") return [];
-    const line = s as Record<string, unknown>;
-    return [{ option_id: typeof line.option_id === "string" ? line.option_id : null, quantity: Number(line.quantity ?? 0), unit_price: Number(line.unit_price ?? 0), taxable: line.taxable !== false, optional: false, selected: true }];
-  });
-}
-
-/** A range kept inside another: an option's own range inside the range the homeowner was sent. */
-function within(range: { low: number; high: number }, outer: { low: number; high: number }) {
-  const low = Math.min(Math.max(range.low, outer.low), outer.high);
-  return { low, high: Math.max(Math.min(range.high, outer.high), low) };
 }
 
 /** An option's card as it was signed (approval.option), with its picture where the Client Hub loads it. */
@@ -402,17 +386,25 @@ async function businessSignature(admin: ReturnType<typeof adminClient>, companyI
 async function hubDrawings(admin: ReturnType<typeof adminClient>, companyId: string, on: "quote_id" | "invoice_id", id: string) {
   const { data } = await admin
     .from("measurements")
-    .select("id, title, sections, total_area_sqft, total_length_ft, roofing_squares, roof_pitch, snapshot_path, view, updated_at")
+    .select("id, title, sections, total_area_sqft, total_length_ft, roofing_squares, roof_pitch, waste_pct, provider, snapshot_path, view, updated_at")
     .eq("company_id", companyId)
     .eq(on, id)
     .eq(on === "quote_id" ? "show_on_quote" : "show_on_invoice", true)
     .order("created_at");
-  return (data ?? []).map((m) => ({
+  return (data ?? []).map((m) => {
+    // Typed in from a report: its one area is saved as the roof seen from above (worked back from the
+    // report's surface, core roofReportCollection), a number the report never gave. The homeowner
+    // reads the report's own: the roof's surface.
+    const report = isReportRoof(m) ? roofReportOf(m) : null;
+    return {
     id: m.id,
     title: m.title,
     has_picture: Boolean(m.snapshot_path),
+    from_report: Boolean(report),
+    // The waste the squares below already carry, so the page can say they do.
+    waste_pct: Number(m.waste_pct) || 0,
     // A roof section's pitch, so one at another pitch (a porch) can say so.
-    sections: ((m.sections ?? []) as Array<{ label: string; kind: string; value: number; unit: string; pitch?: string | null }>).map((s) => ({ label: s.label, kind: s.kind, value: s.value, unit: s.unit, ...(s.kind === "Area" && s.pitch ? { pitch: s.pitch } : {}) })),
+    sections: ((m.sections ?? []) as Array<{ label: string; kind: string; value: number; unit: string; pitch?: string | null }>).map((s) => ({ label: report && s.kind === "Area" ? "Roof area" : s.label, kind: s.kind, value: report && s.kind === "Area" ? Math.round(report.squares * 100) : s.value, unit: s.unit, ...(s.kind === "Area" && s.pitch ? { pitch: s.pitch } : {}) })),
     total_area_sqft: m.total_area_sqft,
     total_length_ft: m.total_length_ft,
     roofing_squares: m.roofing_squares,
@@ -420,7 +412,8 @@ async function hubDrawings(admin: ReturnType<typeof adminClient>, companyId: str
     imagery: ((m.view ?? {}) as { attribution?: string }).attribution ?? null,
     // When the roof was last measured, for "Measured from aerial photos on …".
     measured_at: m.updated_at,
-  }));
+    };
+  });
 }
 
 /**
@@ -548,7 +541,21 @@ publicRoutes.get("/hub/:token", async (c) => {
     if (inRangeMode(quote) || previewRange) {
       between = previewRange ? (options.length ? optionsRange(priced, settings) : priceRange(quote.total, settings)) : { low: Number(quote.range_low), high: Number(quote.range_high) };
       const quickAdds = quote.roof_package_id ? await packageQuickAdds(admin, l.c, quote.roof_package_id) : [];
-      range = { ...between, sent_at: quote.range_sent_at, accepted_at: quote.range_accepted_at, ...rangeDetails(lines, quickAdds, shown) };
+      // What's included is what the range was priced from: the lines it went out with, so work added
+      // to the estimate since isn't listed under a range that doesn't cover it (a new range says so).
+      const sentLines: RangeLine[] | null = !previewRange && Array.isArray(quote.range_lines)
+        ? (quote.range_lines as unknown as Array<Record<string, unknown>>).filter((s) => s && typeof s === "object").map((s) => ({
+            service_id: typeof s.service_id === "string" ? s.service_id : null,
+            option_id: typeof s.option_id === "string" ? s.option_id : null,
+            name: String(s.name ?? ""),
+            unit: String(s.unit ?? ""),
+            unit_price: Number(s.unit_price ?? 0),
+            formula: typeof s.formula === "string" ? s.formula : null,
+            optional: false,
+            selected: true,
+          }))
+        : null;
+      range = { ...between, sent_at: quote.range_sent_at, accepted_at: quote.range_accepted_at, ...rangeDetails(sentLines ?? lines, quickAdds, shown) };
     }
     // Each option's own range. A range that was sent keeps the lines it was sent with, so editing the
     // estimate after doesn't move an option's range away from the range the homeowner got (an option
@@ -557,7 +564,7 @@ publicRoutes.get("/hub/:token", async (c) => {
     const optionRange = (id: string) => {
       const base = sentWith ? optionBaseTotal(sentWith, id, money) : (bases.get(id) ?? null);
       if (!between || base === null) return null;
-      return previewRange ? priceRange(base, settings) : within(priceRange(base, settings), between);
+      return previewRange ? priceRange(base, settings) : rangeWithin(priceRange(base, settings), between);
     };
     // A range marked lost or archived no longer shows the range, but its exact price stays hidden too:
     // the client never saw one.
@@ -930,9 +937,16 @@ publicRoutes.post("/hub/:token/accept-range", async (c) => {
   if (l.t !== "quote") throw new HttpError(400, "Only an estimate has a price range.");
   if (l.pv) throw new HttpError(400, "This is a preview, so nothing was sent.");
   // The option they're leaning toward, when the estimate offers options.
-  const body = await readJson(c, z.object({ option_id: postedId.optional() }));
+  // low and high: the range on their screen, so a yes is never taken against a newer range they haven't seen.
+  const body = await readJson(c, z.object({ option_id: postedId.optional(), low: z.number().min(0).optional(), high: z.number().min(0).optional() }));
   if (!(await allow(c.env, `hub-range:${clientIp(c)}`, 20, 60 * 60))) throw new HttpError(429, "Too many tries. Try again later, or call us.");
   const admin = adminClient(c.env);
+  if (body.low !== undefined && body.high !== undefined) {
+    const { data: now } = await admin.from("quotes").select("range_low, range_high").eq("id", l.id).eq("company_id", l.c).maybeSingle();
+    if (now && now.range_low !== null && now.range_high !== null && (Math.round(Number(now.range_low) * 100) !== Math.round(body.low * 100) || Math.round(Number(now.range_high) * 100) !== Math.round(body.high * 100))) {
+      throw new HttpError(409, "The price range changed since you opened this page. Please look it over again.");
+    }
+  }
   if (body.option_id && !(await loadOptions(admin, l.c, l.id)).some((o) => o.id === body.option_id)) {
     throw new HttpError(409, "The options on this estimate changed. Please look it over again.");
   }

@@ -9,10 +9,10 @@
 import { STARTER_NOTE } from "@crewtavo/core/contracts";
 import { formulaVariables } from "@crewtavo/core/formulas";
 import { isExampleWarranty, PACKAGE_LIMITS } from "@crewtavo/core/presets";
-import { ROOFING_VARIABLE_NAMES, isRoofDrawing } from "@crewtavo/core/roofing";
+import { ROOFING_VARIABLE_NAMES, isRoofDrawing, savedRoofingQuantities } from "@crewtavo/core/roofing";
 import { featureOn } from "@/components/shell/nav";
 import { statusText } from "@/components/ui/StatusPill";
-import { invoicesSettled, sectionsOf, type FlowStep, type TakeoffRow } from "../paving/data";
+import { invoicesSettled, jobClosed, owed, sectionsOf, type FlowStep, type TakeoffRow } from "../paving/data";
 
 /** A roofing project's steps: measure, price, send the range, check and sign on site, then the job. */
 export type RoofStepId = "takeoff" | "estimate" | "range" | "visit" | "schedule" | "invoice";
@@ -30,7 +30,7 @@ export const ROOF_STEPS: Array<FlowStep<RoofStepId>> = [
 export interface RoofStepQuote {
   status: string;
   lines: readonly unknown[];
-  jobs: ReadonlyArray<{ status: string }>;
+  jobs: ReadonlyArray<{ status: string; job_state?: string | null }>;
   range_low?: number | null;
   range_accepted_at?: string | null;
   priced_on_site_at?: string | null;
@@ -43,11 +43,15 @@ export interface RoofStepQuote {
  * they say yes (or the exact price went out instead, or it was priced on site) it's the site visit;
  * once signed, the job and its invoices.
  */
+/** A job made with nothing on the schedule: the Jobs list's "Unscheduled" (public.job_state). False where its state wasn't loaded. */
+export const toSchedule = (job: { job_state?: string | null } | null | undefined) => job?.job_state === "unscheduled";
+
 export function roofStep(q: RoofStepQuote | null, takeoff: unknown, invoices: ReadonlyArray<{ status: string }> = []): RoofStepId | "done" {
   if (!takeoff) return "takeoff";
   if (!q || !q.lines.length) return "estimate";
   if (q.status === "approved" || q.status === "converted") {
-    if (q.status === "approved" || !q.jobs.length) return "schedule";
+    // A job with no visit on the schedule is still to schedule: making the job isn't the end of the step.
+    if (q.status === "approved" || !q.jobs.length || toSchedule(q.jobs[0])) return "schedule";
     return invoicesSettled(invoices) ? "done" : "invoice";
   }
   if (q.priced_on_site_at || q.exact_sent_at) return "visit";
@@ -104,10 +108,15 @@ export function firstChoice<T extends { price: number }>(choices: T[]): T | unde
   return sorted.length === 3 ? sorted[1] : sorted[0];
 }
 
-/** "28.4 squares · 6/12" for the project list, or the plan area when the roof has no pitch. */
-export function roofSummary(m: Pick<TakeoffRow, "roofing_squares" | "roof_pitch" | "total_area_sqft">, format: (n: number, digits?: number) => string): string {
+/**
+ * "28.4 squares · 6/12" for the project list, or the plan area when the roof has no pitch. The
+ * squares are the roof's own, before waste, as the project page says them (RoofCard): what's saved
+ * (roofing_squares) has the waste in it, which is what to order, not how big the roof is.
+ */
+export function roofSummary(m: Pick<TakeoffRow, "roofing_squares" | "roof_pitch" | "total_area_sqft" | "sections">, format: (n: number, digits?: number) => string): string {
   if (m.roofing_squares == null) return `${format(Number(m.total_area_sqft))} sq ft from above`;
-  return [`${format(Number(m.roofing_squares), 1)} squares`, m.roof_pitch ? (m.roof_pitch === "0/12" ? "flat" : m.roof_pitch) : "mixed pitches"].join(" · ");
+  const squares = savedRoofingQuantities(sectionsOf(m), m.roof_pitch, 0).roof_squares ?? Number(m.roofing_squares);
+  return [`${format(squares, 1)} squares`, m.roof_pitch ? (m.roof_pitch === "0/12" ? "flat" : m.roof_pitch) : "mixed pitches"].join(" · ");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -118,7 +127,8 @@ export function roofSummary(m: Pick<TakeoffRow, "roofing_squares" | "roof_pitch"
 export interface RoofStageQuote {
   status: string;
   lines?: unknown[];
-  jobs?: Array<{ status: string }>;
+  /** Its job, with its invoices' statuses where the list or the page loaded them. */
+  jobs?: Array<{ status: string; job_state?: string | null; invoices?: ReadonlyArray<{ status: string }> | null }>;
   range_low?: number | null;
   range_accepted_at?: string | null;
   priced_on_site_at?: string | null;
@@ -140,8 +150,13 @@ export function roofStage(q: RoofStageQuote, hasTakeoff: boolean): { label: stri
   if (q.status === "archived") return { label: statusText("quote", q.status), tone: "muted" };
   if (q.status === "converted") {
     const job = q.jobs?.[0];
-    if (job?.status === "completed" || job?.status === "archived") return { label: "Done", tone: "good" };
-    if (job?.status === "requires_invoicing") return { label: "To invoice", tone: "info" };
+    // Finished isn't done while there's an invoice to make, to send or to be paid.
+    const due = owed(job);
+    if (due === "invoice") return { label: "To invoice", tone: "info" };
+    if (due === "unsent") return { label: "Invoice not sent", tone: "info" };
+    if (due === "unpaid") return { label: "Awaiting payment", tone: "info" };
+    if (jobClosed(job)) return { label: "Done", tone: "good" };
+    if (toSchedule(job)) return { label: "To schedule", tone: "warning" };
     return { label: "Scheduled", tone: "good" };
   }
   if (q.status === "approved") return { label: "Signed", tone: "good" };
@@ -149,7 +164,7 @@ export function roofStage(q: RoofStageQuote, hasTakeoff: boolean): { label: stri
   if (!q.lines?.length) return { label: "Pricing", tone: "muted" };
   if (q.status === "changes_requested") return { label: statusText("quote", q.status), tone: "warning" };
   const ranged = q.range_low !== null && q.range_low !== undefined;
-  if (ranged && !q.priced_on_site_at && !q.exact_sent_at && q.range_accepted_at) return { label: "Wants a visit", tone: "warning" };
+  if (ranged && q.status !== "draft" && !q.priced_on_site_at && !q.exact_sent_at && q.range_accepted_at) return { label: "Wants a visit", tone: "warning" };
   if (q.priced_on_site_at) return { label: "Priced on site", tone: "info" };
   if (q.exact_sent_at) return { label: "Exact price sent", tone: "info" };
   if (q.status === "sent") return { label: ranged ? "Range sent" : "Proposal sent", tone: "info" };

@@ -198,17 +198,18 @@ export async function applyMeasurement(db: Db, companyId: string, quoteId: strin
   // The drawing's own depth, whatever was sent.
   const drawn = measurementVariables(m as MeasurementValues).depth_in;
 
-  let query = db.from("quote_line_items").select("id, name, formula, service:services(formula_target, default_depth_in)").eq("quote_id", quoteId);
+  let query = db.from("quote_line_items").select("id, name, formula, formula_target, service:services(formula_target, default_depth_in)").eq("quote_id", quoteId);
   if (lineIds) query = query.in("id", [...lineIds]);
   const lines = must(await query);
   const results: AppliedLine[] = [];
-  for (const line of lines as Array<{ id: string; name: string; formula: string | null; service: { formula_target: string; default_depth_in: number | null } | null }>) {
+  for (const line of lines as Array<{ id: string; name: string; formula: string | null; formula_target: string; service: { formula_target: string; default_depth_in: number | null } | null }>) {
     if (!line.formula) continue;
     const deep = usesDepth(line.formula);
     const depth = deep ? lineDepth(line, { depthIn, ...more }, drawn) : vars.depth_in;
     try {
       const value = formulaValue(line.formula, { ...vars, depth_in: depth });
-      const field = line.service?.formula_target === "unit_price" ? "unit_price" : "quantity";
+      // Its price-list item says which field the formula fills; once the item is deleted, the line's own word for it.
+      const field = (line.service?.formula_target ?? line.formula_target) === "unit_price" ? "unit_price" : "quantity";
       const change = field === "unit_price" ? { unit_price: Math.round(value * 100) / 100 } : { quantity: value };
       const { error } = await db.from("quote_line_items").update(change).eq("id", line.id);
       if (error) throw dbError(error);

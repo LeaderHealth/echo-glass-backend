@@ -16,6 +16,9 @@
  * A quote can offer two or three options (quotes/options.ts): the estimate shows one at a time with
  * the shared lines, its cost and margin counted the way the database counts it (core countsOn and
  * optionTotals), and it becomes a job once it's approved for the option chosen.
+ *
+ * A paving job priced on the calculator has no takeoff (data.ts currentStep): its first step says so
+ * and offers the map, and its estimate is its worksheet and lines.
  */
 import type { LineMaterials } from "@crewtavo/core/materials";
 import { countsOn, optionLabels, type TotalsPromo } from "@crewtavo/core/money";
@@ -69,7 +72,7 @@ export interface Quote {
   lines: Line[];
   /** The options it offers, in order; none for a single estimate. */
   options: QuoteOptionRow[];
-  jobs: Array<{ id: string; number: number | null; status: string }>;
+  jobs: Array<{ id: string; number: number | null; status: string; invoices?: Array<{ status: string }> }>;
 }
 export interface Service { id: string; name: string; unit: string; unit_price: number; unit_cost: number | null; taxable: boolean; formula: string | null; formula_target: string; category: string | null; default_depth_in: number | null }
 export const SERVICE_FIELDS = "id, name, unit, unit_price, unit_cost, taxable, formula, formula_target, category, default_depth_in";
@@ -101,7 +104,11 @@ export interface FlowTrade<Id extends string = StepId> {
 
 export interface TakeoffProps { takeoff: TakeoffRow; picture?: string; editLink: string | null }
 /** `current`: the estimate is the step the project is at, so its way forward is the page's green button. */
-export interface EstimateProps { quote: Quote; takeoff: TakeoffRow; editable: boolean; onChanged: () => void; current?: boolean }
+/** `takeoff`: null for a job priced on the calculator, which has lines and nothing measured. */
+export interface EstimateProps { quote: Quote; takeoff: TakeoffRow | null; editable: boolean; onChanged: () => void; current?: boolean }
+
+/** An amount on an estimate: whole when it is one (49 stalls, 26,380 sq ft), else to the hundredth (1.5 tons). */
+export const formatAmount = (n: number) => formatNumber(n, Number.isInteger(n) || n >= 100 ? 0 : 2);
 
 /** Glides to a step's section, or jumps there for someone who prefers less motion. */
 export const scrollToStep = (id: string) => {
@@ -155,7 +162,7 @@ export function ProjectFlow({ trade, takeoffView, estimateView }: { trade: FlowT
         db
           .from("quotes")
           .select(
-            `id, number, title, status, subtotal, discount_amount, tax_rate, tax_amount, total, promo:promo_codes(kind, value), option_id, roof_package_id, priced_on_site_at, sent_at, approved_at, approval, client:clients(id, display_name, email, phone), property:properties(id, line1, city, region, postal_code), lines:quote_line_items(id, option_id, name, quantity, unit, unit_price, unit_cost, taxable, formula, service_id, optional, selected, option_group, sort, materials, material_cost), ${QUOTE_OPTIONS_EMBED}, jobs!jobs_company_id_quote_id_fkey(id, number, status)`,
+            `id, number, title, status, subtotal, discount_amount, tax_rate, tax_amount, total, promo:promo_codes(kind, value), option_id, roof_package_id, priced_on_site_at, sent_at, approved_at, approval, client:clients(id, display_name, email, phone), property:properties(id, line1, city, region, postal_code), lines:quote_line_items(id, option_id, name, quantity, unit, unit_price, unit_cost, taxable, formula, service_id, optional, selected, option_group, sort, materials, material_cost), ${QUOTE_OPTIONS_EMBED}, jobs!jobs_company_id_quote_id_fkey(id, number, status, invoices!invoices_company_id_job_id_fkey(status))`,
           )
           .eq("id", id)
           .maybeSingle(),
@@ -192,8 +199,7 @@ export function ProjectFlow({ trade, takeoffView, estimateView }: { trade: FlowT
     );
   }
   const { quote: q, takeoff } = project.data;
-  const steps = trade.steps;
-  const step = (trade.current ?? currentStep)(q, takeoff, invoices.data ?? []);
+  const { steps, step } = stepsFor(trade.steps, (trade.current ?? currentStep)(q, takeoff, invoices.data ?? []), seesInvoices);
   const reached = (s: StepId) => step === "done" || steps.findIndex((x) => x.id === s) <= steps.findIndex((x) => x.id === step);
   const measureLink = measureLinkFor(trade, q, takeoff);
   const label = (s: StepId) => steps.find((x) => x.id === s)!.label;
@@ -203,6 +209,8 @@ export function ProjectFlow({ trade, takeoffView, estimateView }: { trade: FlowT
   // Not chosen yet: from its cheapest option. Once signed, the total is the one chosen.
   const from = q.options.length && !signed ? lowestOption(q) : null;
   const asphalt = takeoff ? pavingQuantities(sectionsOf(takeoff)).asphalt_sqft ?? 0 : 0;
+  // Priced on the calculator: there are lines, and no takeoff was needed for them.
+  const unmeasured = !takeoff && q.lines.length > 0;
 
   return (
     <>
@@ -249,12 +257,16 @@ export function ProjectFlow({ trade, takeoffView, estimateView }: { trade: FlowT
           id="takeoff"
           n={1}
           title={label("takeoff")}
-          status={takeoff ? `Updated ${timeAgo(takeoff.updated_at)}` : "Not measured yet"}
-          done={Boolean(takeoff)}
+          status={takeoff ? `Updated ${timeAgo(takeoff.updated_at)}` : unmeasured ? "Priced without one" : "Not measured yet"}
+          done={Boolean(takeoff) || unmeasured}
           current={step === "takeoff"}
           action={takeoff && canSell && <Link to={measureLink}><Icon name="edit" size={14} />Edit the takeoff</Link>}
         >
-          {!takeoff ? (
+          {unmeasured ? (
+            <p className="paving-step-note">
+              Priced on the calculator, so it didn't need one.{canSell && <> <Link to={measureLink}>{trade.takeoff.start}</Link> to put the lot's sheet on the proposal.</>}
+            </p>
+          ) : !takeoff ? (
             <TakeoffEmpty trade={trade} measureLink={canSell ? measureLink : null} primary />
           ) : (
             takeoffView({ takeoff, picture: takeoff.snapshot_path ? pictures.data?.[takeoff.snapshot_path] : undefined, editLink: canSell ? measureLink : null })
@@ -270,7 +282,7 @@ export function ProjectFlow({ trade, takeoffView, estimateView }: { trade: FlowT
           current={step === "estimate"}
           action={q.lines.length > 0 && <Link to={`/quotes/${q.id}`}>Adjust on the quote</Link>}
         >
-          {!takeoff ? (
+          {!takeoff && !unmeasured ? (
             <p className="paving-step-note">{trade.takeoff.first}</p>
           ) : (
             estimateView({ quote: q, takeoff, editable, onChanged: refresh, current: step === "estimate" })
@@ -289,12 +301,23 @@ export function ProjectFlow({ trade, takeoffView, estimateView }: { trade: FlowT
           <Schedule quote={q} job={job} canSell={canSell} onChanged={refresh} />
         </StepCard>
 
-        <StepCard id="invoice" n={5} title={label("invoice")} status={invoiceStatus(job, invoices.data)} done={step === "done"} current={step === "invoice"}>
-          <InvoiceStepBody job={job} seesInvoices={seesInvoices} invoices={invoices.data} primary={step === "invoice"} />
-        </StepCard>
+        {seesInvoices && (
+          <StepCard id="invoice" n={5} title={label("invoice")} status={invoiceStatus(job, invoices.data)} done={step === "done"} current={step === "invoice"}>
+            <InvoiceStepBody job={job} invoices={invoices.data} primary={step === "invoice"} />
+          </StepCard>
+        )}
       </DetailColumns>
     </>
   );
+}
+
+/**
+ * The steps someone is shown, and the one they're at. Billing is the office's: someone who can't see
+ * invoices has no invoice step, so their last one is the job and a project past it reads done.
+ */
+export function stepsFor<Id extends string>(steps: ReadonlyArray<FlowStep<Id>>, step: Id | "done", seesInvoices: boolean): { steps: ReadonlyArray<FlowStep<Id>>; step: Id | "done" } {
+  if (seesInvoices) return { steps, step };
+  return { steps: steps.filter((s) => s.id !== "invoice"), step: step === "invoice" ? "done" : step };
 }
 
 /**
@@ -348,11 +371,9 @@ export function TakeoffEmpty({ trade, measureLink, primary }: { trade: Pick<Flow
 export const invoiceStatus = (job: unknown, invoices: readonly unknown[] | undefined) =>
   invoices?.length ? `${invoices.length} ${invoices.length === 1 ? "invoice" : "invoices"}` : job ? "Not billed yet" : "After the job";
 
-/** The last step: the job's invoices, and making the next one. */
-/** The invoice step: the job's invoices, then one way to make the next. `primary`: the step the project is at, so it's the green button. */
-export function InvoiceStepBody({ job, seesInvoices, invoices, primary }: { job: { id: string } | null; seesInvoices: boolean; invoices: FlowInvoice[] | undefined; primary?: boolean }) {
+/** The invoice step: the job's invoices, then one way to make the next. `primary`: the step the project is at, so it's the green button. Shown to those who see invoices. */
+export function InvoiceStepBody({ job, invoices, primary }: { job: { id: string } | null; invoices: FlowInvoice[] | undefined; primary?: boolean }) {
   if (!job) return <p className="paving-step-note">Bill the deposit and the rest once there's a job.</p>;
-  if (!seesInvoices) return <p className="paving-step-note">The office bills this job.</p>;
   return (
     <div className="paving-step-body">
       {invoices && invoices.length > 0 && (
@@ -364,7 +385,7 @@ export function InvoiceStepBody({ job, seesInvoices, invoices, primary }: { job:
               lead={<span className="rel-icon"><Icon name="invoice" size={15} /></span>}
               title={`Invoice #${inv.number}`}
               detail={inv.kind !== "standard" ? inv.kind : undefined}
-              end={<><EntityStatus kind="invoice" status={inv.status} /><b>{formatMoney(inv.total)}</b></>}
+              end={<><EntityStatus kind="invoice" status={inv.status} /><b>{formatMoneyCents(inv.total)}</b></>}
             />
           ))}
         </RelatedList>
@@ -411,9 +432,11 @@ export function StepCard({ id, n, title, status, done, current, action, children
 /**
  * The estimate's lines with their cost, price and margin, then the totals. With options, the option
  * looked at (`optionId`, called `optionLabel`) and the shared lines, priced as that option (data.ts
- * estimateSums).
+ * estimateSums). `onRemove` puts a quiet × on each line from the price list, so what's on the
+ * estimate is listed once and taken off where it's listed; a shared line says it's on every option,
+ * since taking it off takes it off them all.
  */
-export function EstimateLines({ quote, optionId = null, optionLabel = null }: { quote: Quote; optionId?: string | null; optionLabel?: string | null }) {
+export function EstimateLines({ quote, optionId = null, optionLabel = null, onRemove, busy }: { quote: Quote; optionId?: string | null; optionLabel?: string | null; onRemove?: (line: Line) => void; busy?: boolean }) {
   const lines = viewedLines(quote.lines, optionId);
   const counted = (l: Line) => countsOn(l, optionId);
   // Materials priced at the supplier (Roofing → Materials), for the lines that count.
@@ -430,7 +453,7 @@ export function EstimateLines({ quote, optionId = null, optionLabel = null }: { 
   return (
     <div className={styles.lines}>
       <table className={cx("table", styles.estimate)}>
-        <thead><tr><th>On the estimate</th><th className="num">Qty</th><th className={cx("num", styles.wide)}>Price</th>{anyCost && <th className={cx("num", styles.wide)}>Cost</th>}<th className="num">Total</th>{anyCost && <th className={cx("num", styles.wide)}>Margin</th>}</tr></thead>
+        <thead><tr><th>On the estimate</th><th className="num">Qty</th><th className={cx("num", styles.wide)}>Price</th>{anyCost && <th className={cx("num", styles.wide)}>Cost</th>}<th className="num">Total</th>{anyCost && <th className={cx("num", styles.wide)}>Margin</th>}{onRemove && <th className={styles.lineOff}><span className="sr-only">Take off</span></th>}</tr></thead>
         <tbody ref={linesRef}>
           {lines.map((l) => {
             const lineTotal = Number(l.quantity) * Number(l.unit_price);
@@ -442,12 +465,22 @@ export function EstimateLines({ quote, optionId = null, optionLabel = null }: { 
                   <span className={styles.estimateName}>{l.name}</span>
                   {choice && <span className="tag">{choice}</span>}
                   {l.optional && <span className={styles.lineNote}>{choice ? choiceNote(l.selected) : "Optional"}</span>}
+                  {onRemove && optionLabel && l.option_id === null && <span className={styles.lineNote}>On every option</span>}
                 </td>
-                <td className="num nowrap">{formatNumber(Number(l.quantity), Number(l.quantity) < 100 ? 2 : 0)} {l.unit}</td>
+                <td className="num nowrap">{formatAmount(Number(l.quantity))} {l.unit}</td>
                 <td className={cx("num", styles.wide)}>{formatMoneyCents(l.unit_price)}</td>
                 {anyCost && <td className={cx("num", styles.wide)}>{lineCost === null ? "" : formatMoney(lineCost)}</td>}
                 <td className="num strong">{formatMoney(lineTotal)}</td>
                 {anyCost && <td className={cx("num", styles.wide)}>{lineCost === null || !lineTotal ? "" : `${Math.round(((lineTotal - lineCost) / lineTotal) * 100)}%`}</td>}
+                {onRemove && (
+                  <td className={styles.lineOff}>
+                    {l.service_id && (
+                      <button type="button" className="btn btn-icon btn-sm btn-ghost" disabled={busy} onClick={() => onRemove(l)} aria-label={`Take ${l.name} off ${!optionLabel ? "the estimate" : l.option_id === null ? "every option" : optionLabel}`} title="Take it off">
+                        <Icon name="x" size={15} />
+                      </button>
+                    )}
+                  </td>
+                )}
               </tr>
             );
           })}

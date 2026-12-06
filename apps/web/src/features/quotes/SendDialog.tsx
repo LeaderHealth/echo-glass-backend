@@ -11,7 +11,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { useEmailTypo } from "@/components/ui/EmailTypo";
 import { Field, FormChecks, FormError } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { companyCountry } from "@/lib/format";
 import { useSession } from "@/lib/session";
@@ -107,7 +107,14 @@ export function SendDialog({
 
   const send = useMutation({
     meta: { inline: true },
-    mutationFn: () => api.post<Sent>(`/${kind}s/${id}/send`, { ...sendPayload({ channel, list, subject, message }), ...(channel === "email" && copyMe ? { copy: true } : {}) }),
+    mutationFn: async () => {
+      const result = await api.post<Sent>(`/${kind}s/${id}/send`, { ...sendPayload({ channel, list, subject, message }), ...(channel === "email" && copyMe ? { copy: true } : {}) });
+      // It reached nobody (email isn't set up, the provider is down): nothing was sent and it isn't
+      // marked sent, so its link shows the client nothing yet. The form stays, to try again or to
+      // take the link from "Copy link", which makes it theirs to open.
+      if (!result.sent && channel !== "link") throw new ApiError([result.reason ? translateError(getLocale(), result.reason) : "", t("Copy the link and send it yourself.")].filter(Boolean).join(" "), 409);
+      return result;
+    },
     onSuccess: (r) => {
       onSent?.();
       if (channel === "link") copyText(r.link, t("Link copied. Paste it into a message to your client."));
@@ -132,9 +139,7 @@ export function SendDialog({
               {done.copy?.sent && <span className="muted small">{t("A copy went to {who}.", { who: done.copy.to })}</span>}
               {config.features.devMail && <span className="muted small">{t("Development mode: it's in the local Mailpit inbox.")}</span>}
             </div>
-          ) : (
-            done.reason && done.reason !== "Link only" && <div className="callout callout-warning"><Icon name="alert" size={16} /><div className="grow">{translateError(getLocale(), done.reason)} {t("Copy the link and send it yourself.")}</div></div>
-          )}
+          ) : null}
           {done.not_sent?.map((missed) => (
             <div key={missed.to} className="callout callout-warning"><Icon name="alert" size={16} /><div className="grow">{t("It didn't reach {who}.", { who: missed.to })} <span style={{ fontWeight: 400 }}>{translateError(getLocale(), missed.reason)}</span></div></div>
           ))}

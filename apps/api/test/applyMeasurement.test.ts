@@ -95,6 +95,24 @@ describe("filling a roof estimate's lines from the roof", () => {
     expect(lineWrites().map((w) => w.id)).toEqual([SHIELD, VENT, TEAR_OFF]);
   });
 
+  it("fills the price where the formula sets the price, by the item while it's there and by the line once it's deleted", async () => {
+    roof();
+    state.lines = [
+      // Its item is gone: the line's own word for it.
+      { id: SHIELD, name: "Steep charge", formula: "area_sqft / 100 * 65", formula_target: "unit_price", service: null },
+      // Its item still says: the item's word wins over an old one on the line.
+      { id: VENT, name: "Ridge vent", formula: "area_sqft / 100", formula_target: "unit_price", service: { formula_target: "quantity", default_depth_in: null } },
+      { id: TEAR_OFF, name: "Tear-off, priced by size", formula: "area_sqft / 100 * 85", formula_target: "quantity", service: { formula_target: "unit_price", default_depth_in: null } },
+    ];
+    const res = await post(`/quotes/${QUOTE}/apply-measurement`, { measurement_id: MEASUREMENT });
+    expect(res.status).toBe(200);
+    expect(lineWrites().map((w) => [w.id, w.row])).toEqual([
+      [SHIELD, { unit_price: 1300 }],
+      [VENT, { quantity: 20 }],
+      [TEAR_OFF, { unit_price: 1700 }],
+    ]);
+  });
+
   it("turns away a list that isn't line ids", async () => {
     roof();
     for (const line_ids of [[], ["line-1"], "all"]) {

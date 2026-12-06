@@ -8,7 +8,7 @@ import { contours, guessPolygons, opened } from "../src/features/measure/maskOut
 import { pickMask, pixelValues, SAM_SIZE } from "../src/features/measure/samLocal";
 import { areasAndCutouts, combine, lawnShape, padBox, tidy, withoutBuildings, withoutScraps } from "../src/features/measure/TapOutline";
 import { feetPerPixel, scaleLength } from "../src/features/measure/takeoffSheet";
-import { currentStep, estimateSums, formulaValue, groupProjects, pavesAsphalt, projectGroup, serviceKind, stageLabel, takeoffVariables, usesDepth, viewedLines, type SumsLine, type TakeoffRow } from "../src/features/paving/data";
+import { currentStep, estimateSums, formulaValue, groupProjects, isOpenProject, owed, pavesAsphalt, pricedOnce, projectGroup, serviceKind, stageLabel, stallPricing, takeoffVariables, usesDepth, viewedLines, type SumsLine, type TakeoffRow } from "../src/features/paving/data";
 import { lineDestination } from "../src/features/roofing/estimate/rows";
 
 /** A cells × cells grid with the given rectangles filled ([x0, y0, x1, y1], end exclusive). */
@@ -339,6 +339,68 @@ describe("the paving flow", () => {
     expect(stageLabel({ status: "draft", lines: [] }, true).label).toBe("Estimate");
     // A lost proposal is quiet, as a lost quote is everywhere else.
     expect(stageLabel({ status: "lost", lines: [{}] }, true).tone).toBe("muted");
+    // And it stopped at the proposal: scheduling isn't what's next.
+    expect(currentStep({ status: "lost", lines: [{}], jobs: [] }, m)).toBe("proposal");
+    expect(currentStep({ status: "archived", lines: [{}], jobs: [] }, m)).toBe("proposal");
+  });
+
+  it("takes a job priced on the calculator past the takeoff it never needed", () => {
+    // Started and nothing more: still to measure.
+    expect(currentStep({ status: "draft", lines: [], jobs: [] }, null)).toBe("takeoff");
+    expect(stageLabel({ status: "draft", lines: [] }, false).label).toBe("Takeoff");
+    // One line from the calculator, no takeoff: it's ready to send, and goes on from there.
+    expect(currentStep({ status: "draft", lines: [{}], jobs: [] }, null)).toBe("proposal");
+    expect(currentStep({ status: "approved", lines: [{}], jobs: [] }, null)).toBe("schedule");
+    expect(stageLabel({ status: "draft", lines: [{}] }, false).label).toBe("Ready to send");
+  });
+
+  it("says when a job is waiting to be invoiced, and that an archived one is done", () => {
+    const job = (status: string) => ({ status: "converted", lines: [{}], jobs: [{ status }] });
+    expect([projectGroup(job("requires_invoicing")), stageLabel(job("requires_invoicing"), true).label]).toEqual(["invoice", "To invoice"]);
+    expect([projectGroup(job("archived")), stageLabel(job("archived"), true).label]).toEqual(["done", "Done"]);
+    expect([projectGroup(job("active")), stageLabel(job("active"), true).label]).toEqual(["job", "Job"]);
+    // To invoice comes before the proposals still out, with the other things to act on.
+    const groups = groupProjects([{ quote: job("active") }, { quote: { status: "sent", lines: [{}], jobs: [] } }, { quote: job("requires_invoicing") }]);
+    expect(groups.map((g) => g.key)).toEqual(["invoice", "sent", "job"]);
+  });
+
+  it("keeps a finished job open until its invoices are sent and paid", () => {
+    const billed = (...invoices: string[]) => ({ status: "converted", lines: [{}], jobs: [{ status: "completed", invoices: invoices.map((status) => ({ status })) }] });
+    const reads = (q: ReturnType<typeof billed>) => [projectGroup(q), stageLabel(q, true).label, isOpenProject(q)];
+    // An invoice made and never sent still has to go out, even beside a deposit that's paid.
+    expect(reads(billed("draft"))).toEqual(["invoice", "Invoice not sent", true]);
+    expect(reads(billed("paid", "draft"))).toEqual(["invoice", "Invoice not sent", true]);
+    // Sent, part paid or overdue: waiting on the client.
+    expect(reads(billed("sent"))).toEqual(["unpaid", "Awaiting payment", true]);
+    expect(reads(billed("paid", "partially_paid"))).toEqual(["unpaid", "Awaiting payment", true]);
+    expect(reads(billed("overdue"))).toEqual(["unpaid", "Awaiting payment", true]);
+    // Paid, voided or written off: nothing left to collect.
+    expect(reads(billed("paid", "void", "written_off"))).toEqual(["done", "Done", false]);
+    // No invoices came back (closed without one, or someone who can't see invoices): done, as before.
+    expect(reads(billed())).toEqual(["done", "Done", false]);
+    expect(owed({ status: "completed" })).toBeNull();
+    // A job put away is done whatever its invoices say; one still running isn't asked about them yet.
+    expect(owed({ status: "archived", invoices: [{ status: "sent" }] })).toBeNull();
+    expect(owed({ status: "active", invoices: [{ status: "draft" }] })).toBeNull();
+    expect(owed({ status: "requires_invoicing", invoices: [] })).toBe("invoice");
+    // Waiting to be paid sits with the proposals still out, after the things to act on.
+    const groups = groupProjects([{ quote: billed("sent") }, { quote: { status: "sent", lines: [{}], jobs: [] } }, { quote: billed("draft") }, { quote: billed("paid") }]);
+    expect(groups.map((g) => g.key)).toEqual(["invoice", "sent", "unpaid", "done"]);
+    // Lost and archived proposals aren't open either.
+    expect([isOpenProject({ status: "lost", lines: [{}] }), isOpenProject({ status: "draft", lines: [] })]).toEqual([false, true]);
+  });
+
+  it("knows the two ways a price list prices a row of stalls, and what goes on an estimate once", () => {
+    // A stall row's lines are in stripe_ft and its stalls in stalls: one of each prices it twice.
+    expect([stallPricing("stripe_ft"), stallPricing("stripe_white_ft * 1.1"), stallPricing("stalls"), stallPricing("stalls - ada_stalls")]).toEqual(["foot", "foot", "stall", "stall"]);
+    expect([stallPricing("ada_stalls"), stallPricing("crack_ft"), stallPricing(null), stallPricing("stripe_ft +")]).toEqual([null, null, null, null]);
+    // Mobilization has no formula and is charged once, so the estimate offers it; a per-foot one with no formula has no amount to offer.
+    expect(pricedOnce({ formula: null, unit: "ea", category: "Paving" })).toBe(true);
+    expect(pricedOnce({ formula: null, unit: "sq ft", category: "Paving" })).toBe(false);
+    expect(pricedOnce({ formula: "wheel_stops", unit: "ea", category: "Curb and site" })).toBe(false);
+    // Another trade's flat charge on the same price list stays off a lot's estimate.
+    expect(pricedOnce({ formula: null, unit: "ea", category: "Gutters" })).toBe(false);
+    expect(pricedOnce({ formula: null, unit: "ea", category: null })).toBe(false);
   });
 
   it("groups the project list by what needs doing first, in the list's order, and skips empty groups", () => {

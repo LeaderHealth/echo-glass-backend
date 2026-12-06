@@ -100,16 +100,30 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"assistant_messages": {
+                },"assistant_connections": {
                   Row: {
-                    "changes": Json,"chat_id": string,"context": Json | null,"created_at": string,"current": boolean,"id": string,"model": string | null,"note": string | null,"pending": Json | null,"reply_to": string | null,"role": string,"state": string,"steps": Json,"text": string,"transcript": Json
+                    "areas": (string)[],"client_id": string,"level": string,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "changes"?: Json,"chat_id": string,"context"?: Json | null,"created_at"?: string,"current"?: boolean,"id"?: string,"model"?: string | null,"note"?: string | null,"pending"?: Json | null,"reply_to"?: string | null,"role": string,"state"?: string,"steps"?: Json,"text"?: string,"transcript"?: Json
+                    "areas"?: (string)[],"client_id": string,"level"?: string,"updated_at"?: string,"user_id"?: string
                   }
                   Update: {
-                    "changes"?: Json,"chat_id"?: string,"context"?: Json | null,"created_at"?: string,"current"?: boolean,"id"?: string,"model"?: string | null,"note"?: string | null,"pending"?: Json | null,"reply_to"?: string | null,"role"?: string,"state"?: string,"steps"?: Json,"text"?: string,"transcript"?: Json
+                    "areas"?: (string)[],"client_id"?: string,"level"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"assistant_messages": {
+                  Row: {
+                    "changes": NonNullable<Json>,"chat_id": string,"context": Json | null,"created_at": string,"current": boolean,"files": NonNullable<Json>,"id": string,"model": string | null,"note": string | null,"pending": Json | null,"reply_to": string | null,"role": string,"state": string,"steps": NonNullable<Json>,"text": string,"thought": Json | null,"transcript": NonNullable<Json>
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "changes"?: NonNullable<Json>,"chat_id": string,"context"?: Json | null,"created_at"?: string,"current"?: boolean,"files"?: NonNullable<Json>,"id"?: string,"model"?: string | null,"note"?: string | null,"pending"?: Json | null,"reply_to"?: string | null,"role": string,"state"?: string,"steps"?: NonNullable<Json>,"text"?: string,"thought"?: Json | null,"transcript"?: NonNullable<Json>
+                  }
+                  Update: {
+                    "changes"?: NonNullable<Json>,"chat_id"?: string,"context"?: Json | null,"created_at"?: string,"current"?: boolean,"files"?: NonNullable<Json>,"id"?: string,"model"?: string | null,"note"?: string | null,"pending"?: Json | null,"reply_to"?: string | null,"role"?: string,"state"?: string,"steps"?: NonNullable<Json>,"text"?: string,"thought"?: Json | null,"transcript"?: NonNullable<Json>
                   }
                   Relationships: [
                     {
@@ -125,20 +139,6 @@ isOneToOne: false
       referencedRelation: "assistant_messages"
       referencedColumns: ["id"]
     }
-                  ]
-                },"assistant_connections": {
-                  Row: {
-                    "areas": (string)[],"client_id": string,"level": string,"updated_at": string,"user_id": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "areas"?: (string)[],"client_id": string,"level"?: string,"updated_at"?: string,"user_id"?: string
-                  }
-                  Update: {
-                    "areas"?: (string)[],"client_id"?: string,"level"?: string,"updated_at"?: string,"user_id"?: string
-                  }
-                  Relationships: [
-                    
                   ]
                 },"attachments": {
                   Row: {
@@ -2754,14 +2754,14 @@ isOneToOne: false
                   ]
                 },"quote_line_items": {
                   Row: {
-                    "company_id": string,"description": string | null,"formula": string | null,"id": string,"material_cost": number | null,"materials": Json | null,"name": string,"option_group": string | null,"option_id": string | null,"optional": boolean,"parts": Json | null,"quantity": number,"quote_id": string,"selected": boolean,"service_id": string | null,"sort": number,"taxable": boolean,"unit": string,"unit_cost": number | null,"unit_labor_cost": number | null,"unit_price": number
+                    "company_id": string,"description": string | null,"formula": string | null,"formula_target": string,"id": string,"material_cost": number | null,"materials": Json | null,"name": string,"option_group": string | null,"option_id": string | null,"optional": boolean,"parts": Json | null,"quantity": number,"quote_id": string,"selected": boolean,"service_id": string | null,"sort": number,"taxable": boolean,"unit": string,"unit_cost": number | null,"unit_labor_cost": number | null,"unit_price": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "company_id": string,"description"?: string | null,"formula"?: string | null,"id"?: string,"material_cost"?: number | null,"materials"?: Json | null,"name": string,"option_group"?: string | null,"option_id"?: string | null,"optional"?: boolean,"parts"?: Json | null,"quantity"?: number,"quote_id": string,"selected"?: boolean,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
+                    "company_id": string,"description"?: string | null,"formula"?: string | null,"formula_target"?: string,"id"?: string,"material_cost"?: number | null,"materials"?: Json | null,"name": string,"option_group"?: string | null,"option_id"?: string | null,"optional"?: boolean,"parts"?: Json | null,"quantity"?: number,"quote_id": string,"selected"?: boolean,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
                   }
                   Update: {
-                    "company_id"?: string,"description"?: string | null,"formula"?: string | null,"id"?: string,"material_cost"?: number | null,"materials"?: Json | null,"name"?: string,"option_group"?: string | null,"option_id"?: string | null,"optional"?: boolean,"parts"?: Json | null,"quantity"?: number,"quote_id"?: string,"selected"?: boolean,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
+                    "company_id"?: string,"description"?: string | null,"formula"?: string | null,"formula_target"?: string,"id"?: string,"material_cost"?: number | null,"materials"?: Json | null,"name"?: string,"option_group"?: string | null,"option_id"?: string | null,"optional"?: boolean,"parts"?: Json | null,"quantity"?: number,"quote_id"?: string,"selected"?: boolean,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
                   }
                   Relationships: [
                     {
@@ -4344,14 +4344,14 @@ isOneToOne: false
                   ]
                 },"visits": {
                   Row: {
-                    "address": string | null,"company_id": string,"completed_at": string | null,"completed_by": string | null,"created_at": string,"crew_id": string | null,"ends_at": string | null,"eta_at": string | null,"hold_reason": string | null,"id": string,"invoice_id": string | null,"job_id": string | null,"kind": string,"notes": string | null,"price": number | null,"price_note": string | null,"property_id": string | null,"recurrence_key": string | null,"request_id": string | null,"route_order": number | null,"scheduled_on": string | null,"series_day": number | null,"series_id": string | null,"series_total": number | null,"starts_at": string | null,"status": string,"time_fixed": boolean,"title": string,"updated_at": string
+                    "address": string | null,"company_id": string,"completed_at": string | null,"completed_by": string | null,"created_at": string,"crew_id": string | null,"ends_at": string | null,"eta_at": string | null,"hold_reason": string | null,"id": string,"invoice_id": string | null,"job_id": string | null,"kind": string,"notes": string | null,"price": number | null,"price_note": string | null,"property_id": string | null,"quote_id": string | null,"recurrence_key": string | null,"request_id": string | null,"route_order": number | null,"scheduled_on": string | null,"series_day": number | null,"series_id": string | null,"series_total": number | null,"starts_at": string | null,"status": string,"time_fixed": boolean,"title": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "address"?: string | null,"company_id": string,"completed_at"?: string | null,"completed_by"?: string | null,"created_at"?: string,"crew_id"?: string | null,"ends_at"?: string | null,"eta_at"?: string | null,"hold_reason"?: string | null,"id"?: string,"invoice_id"?: string | null,"job_id"?: string | null,"kind"?: string,"notes"?: string | null,"price"?: number | null,"price_note"?: string | null,"property_id"?: string | null,"recurrence_key"?: string | null,"request_id"?: string | null,"route_order"?: number | null,"scheduled_on"?: string | null,"series_day"?: number | null,"series_id"?: string | null,"series_total"?: number | null,"starts_at"?: string | null,"status"?: string,"time_fixed"?: boolean,"title": string,"updated_at"?: string
+                    "address"?: string | null,"company_id": string,"completed_at"?: string | null,"completed_by"?: string | null,"created_at"?: string,"crew_id"?: string | null,"ends_at"?: string | null,"eta_at"?: string | null,"hold_reason"?: string | null,"id"?: string,"invoice_id"?: string | null,"job_id"?: string | null,"kind"?: string,"notes"?: string | null,"price"?: number | null,"price_note"?: string | null,"property_id"?: string | null,"quote_id"?: string | null,"recurrence_key"?: string | null,"request_id"?: string | null,"route_order"?: number | null,"scheduled_on"?: string | null,"series_day"?: number | null,"series_id"?: string | null,"series_total"?: number | null,"starts_at"?: string | null,"status"?: string,"time_fixed"?: boolean,"title": string,"updated_at"?: string
                   }
                   Update: {
-                    "address"?: string | null,"company_id"?: string,"completed_at"?: string | null,"completed_by"?: string | null,"created_at"?: string,"crew_id"?: string | null,"ends_at"?: string | null,"eta_at"?: string | null,"hold_reason"?: string | null,"id"?: string,"invoice_id"?: string | null,"job_id"?: string | null,"kind"?: string,"notes"?: string | null,"price"?: number | null,"price_note"?: string | null,"property_id"?: string | null,"recurrence_key"?: string | null,"request_id"?: string | null,"route_order"?: number | null,"scheduled_on"?: string | null,"series_day"?: number | null,"series_id"?: string | null,"series_total"?: number | null,"starts_at"?: string | null,"status"?: string,"time_fixed"?: boolean,"title"?: string,"updated_at"?: string
+                    "address"?: string | null,"company_id"?: string,"completed_at"?: string | null,"completed_by"?: string | null,"created_at"?: string,"crew_id"?: string | null,"ends_at"?: string | null,"eta_at"?: string | null,"hold_reason"?: string | null,"id"?: string,"invoice_id"?: string | null,"job_id"?: string | null,"kind"?: string,"notes"?: string | null,"price"?: number | null,"price_note"?: string | null,"property_id"?: string | null,"quote_id"?: string | null,"recurrence_key"?: string | null,"request_id"?: string | null,"route_order"?: number | null,"scheduled_on"?: string | null,"series_day"?: number | null,"series_id"?: string | null,"series_total"?: number | null,"starts_at"?: string | null,"status"?: string,"time_fixed"?: boolean,"title"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -4389,6 +4389,12 @@ isOneToOne: false
       columns: ["company_id","invoice_id"]
 isOneToOne: false
       referencedRelation: "invoices"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "visits_quote_fkey"
+      columns: ["company_id","quote_id"]
+isOneToOne: false
+      referencedRelation: "quotes"
       referencedColumns: ["company_id","id"]
     }
                   ]
@@ -4597,7 +4603,7 @@ isOneToOne: false
                            },
 "ai_spend_this_month":
 { Args: { "p_company": string,"p_user"?: string }; Returns: {
-              "spent": number,"user_id": string | null
+              "spent": number,"user_id": string
             }[]
                            },
 "answer_sub_offer":
@@ -6164,6 +6170,11 @@ isOneToOne: false
 { Args: { "p_company": string,"p_id": string }; Returns: Json
                            },
 "unrecorded_files":
+{ Args: { "p_limit"?: number }; Returns: {
+              "company_id": string,"paths": (string)[]
+            }[]
+                           },
+"unused_ai_chat_files":
 { Args: { "p_limit"?: number }; Returns: {
               "company_id": string,"paths": (string)[]
             }[]

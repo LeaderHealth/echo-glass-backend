@@ -124,6 +124,13 @@ export const baseName = (name: string) => name.replace(/ \(\d+ layers\)$/, "");
 export const MAX_LAYERS = 3;
 
 /**
+ * A price-list item for a layer of old roof past the first ("Tear-off, second layer"), which a
+ * business prices lower than the first tear-off. Where its package offers one, another layer is
+ * that item, so it costs the same from the quick add, from + on the tear-off, and on the homeowner's page.
+ */
+export const isExtraLayerService = (s: { name: string; formula: string | null }) => /layer/i.test(s.name) && roofServiceKind(s.formula, s.name) === "tearoff";
+
+/**
  * - roof: the roof itself, by the square. It stays (change the package to change it).
  * - layers: tearing off the old roof; −/+ change the layers.
  * - measured: worked out from the roof (drip edge, ridge vent); − takes it off.

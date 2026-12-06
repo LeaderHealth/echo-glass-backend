@@ -6,7 +6,7 @@
  * salesperson sets on site.
  */
 import { evaluateFormula, FORMULA_VARIABLES, FormulaError, type FormulaVariable } from "./formulas";
-import { countsOn, discountSplit, inOptionBase, lineTotal, toCents, type Amount, type TotalsLine } from "./money";
+import { countsOn, discountSplit, inOptionBase, lineTotal, optionBaseTotal, toCents, type Amount, type OptionLine, type TotalsLine, type TotalsOptions } from "./money";
 
 // ---------------------------------------------------------------------------------------------
 // The price range
@@ -53,6 +53,38 @@ export function optionsRange(totals: readonly Amount[], settings: RangeSettings 
   const priced = totals.filter((t) => toCents(t) > 0).sort((a, b) => toCents(a) - toCents(b));
   if (!priced.length) return priceRange(0, settings);
   return { low: priceRange(priced[0], settings).low, high: priceRange(priced[priced.length - 1], settings).high };
+}
+
+/**
+ * The lines a range was sent with (quotes.range_lines, snapshotLines), as lines an option's total is
+ * worked out from: the shared lines and each option's required lines, all counted. Null when the
+ * range was sent before the lines were kept with it.
+ */
+export function sentRangeLines(raw: unknown): OptionLine[] | null {
+  if (!Array.isArray(raw)) return null;
+  return raw.flatMap((s) => {
+    if (!s || typeof s !== "object") return [];
+    const line = s as Record<string, unknown>;
+    return [{ option_id: typeof line.option_id === "string" ? line.option_id : null, quantity: Number(line.quantity ?? 0), unit_price: Number(line.unit_price ?? 0), taxable: line.taxable !== false, optional: false, selected: true }];
+  });
+}
+
+/** A range kept inside another: an option's own range inside the range the homeowner was sent. */
+export function rangeWithin(range: { low: number; high: number }, outer: { low: number; high: number }): { low: number; high: number } {
+  const low = Math.min(Math.max(range.low, outer.low), outer.high);
+  return { low, high: Math.max(Math.min(range.high, outer.high), low) };
+}
+
+/**
+ * One option's own range as the homeowner was sent it: from the lines the range went out with, kept
+ * inside the range across the options (`sent`). It's what a price for that option is held against on
+ * site and once signed, not the whole span from the cheapest option to the priciest. Null when the
+ * range was sent before its lines were kept, or the option had no price then (added since).
+ */
+export function optionSentRange(rangeLines: unknown, optionId: string, sent: { low: number; high: number }, opts: TotalsOptions, settings: RangeSettings = DEFAULT_RANGE): { low: number; high: number } | null {
+  const lines = sentRangeLines(rangeLines);
+  const base = lines ? optionBaseTotal(lines, optionId, opts) : null;
+  return base === null ? null : rangeWithin(priceRange(base, settings), sent);
 }
 
 /**
@@ -408,6 +440,16 @@ export function rangeIntroText(low: string, high: string, optionCount = 0): stri
   return optionCount >= 2
     ? `Thanks for having us look at your roof. From our measurements, your new roof will cost between ${low} and ${high}, depending on the option you pick. You can see the options and let us know when you'd like us to come out:`
     : `Thanks for having us look at your roof. From our measurements, your new roof will cost between ${low} and ${high}. You can see what's included and let us know when you'd like us to come out:`;
+}
+
+/**
+ * The message a quote goes out with at its exact price unless the office writes its own, with
+ * `amount` already formatted ("$18,304.00", or "$120.00 per visit"). The server's email
+ * (services/sales.ts deliver) uses it, and the roof estimate's send dialog shows it where the
+ * message would go, so what's shown is what's sent.
+ */
+export function quoteIntroText(amount: string): string {
+  return `Thanks for the opportunity. Here's your quote (${amount}). You can review the details, choose any options and approve it online:`;
 }
 
 /**

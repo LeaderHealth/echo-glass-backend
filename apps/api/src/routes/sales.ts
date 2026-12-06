@@ -120,6 +120,20 @@ sales.get("/:kind{quotes|invoices}/:id/recipients", requireUser, requireCompany(
 // month (its first day): a monthly job's invoice for that month, once.
 sales.post("/jobs/:id/invoice", requireUser, requireCompany(OFFICE, "invoices"), async (c) => {
   const body = await readJson(c, z.object({ kind: z.enum(["standard", "deposit", "progress", "visits", "retainage"]).default("standard"), amount: z.number().positive().max(100_000_000).optional(), month: isoDate.optional() }));
+  // A one-off job's final invoice bills everything that's left, so a deposit or progress invoice
+  // after it would bill the same work twice (the database only counts those against each other).
+  if (body.kind === "deposit" || body.kind === "progress") {
+    const jobId = param(c, "id");
+    const [job, final] = await Promise.all([
+      c.var.db.from("jobs").select("kind").eq("id", jobId).maybeSingle(),
+      c.var.db.from("invoices").select("number").eq("job_id", jobId).eq("kind", "standard").neq("status", "void").order("number").limit(1),
+    ]);
+    if (job.error) throw dbError(job.error);
+    if (final.error) throw dbError(final.error);
+    if (job.data && job.data.kind !== "recurring" && final.data?.length) {
+      throw new HttpError(400, `This job already has its final invoice (#${final.data[0]!.number}), which bills everything that was left. Void it first to bill ${body.kind === "deposit" ? "a deposit" : "part of the job"}.`);
+    }
+  }
   const { data, error } = await c.var.db.rpc("create_invoice_for_job", { p_job: param(c, "id"), p_kind: body.kind, ...(body.amount ? { p_amount: body.amount } : {}), ...(body.month ? { p_month: body.month } : {}) });
   if (error) throw dbError(error);
   return c.json({ invoice_id: data }, 201);

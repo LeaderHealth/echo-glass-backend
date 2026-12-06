@@ -38,6 +38,8 @@ export interface VisitInput {
   id?: string;
   job_id?: string | null;
   request_id?: string | null;
+  /** The estimate a site visit is for (Roofing → Book a time). */
+  quote_id?: string | null;
   property_id?: string | null;
   title: string;
   kind?: string;
@@ -103,7 +105,7 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
   const [title, setTitle] = useState(visit.title);
   const [kind, setKind] = useState(visit.kind ?? (visit.job_id ? "job" : "task"));
   // A new visit from the schedule can be for any active job: pick it here.
-  const pickJob = isNew && !visit.job_id && !visit.request_id;
+  const pickJob = isNew && !visit.job_id && !visit.request_id && !visit.quote_id;
   const [job, setJob] = useState<PickedJob | null>(null);
   const [date, setDate] = useState(startDate);
   const [anytime, setAnytime] = useState(visit.anytime ?? (!visit.starts_at && !isNew ? true : !visit.starts_at && Boolean(visit.job_id)));
@@ -272,6 +274,7 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
         ...fields,
         job_id: visit.job_id ?? (kind === "job" ? job?.id ?? null : null),
         request_id: visit.request_id ?? null,
+        ...(visit.quote_id ? { quote_id: visit.quote_id } : {}),
         property_id: visit.property_id ?? (kind === "job" ? job?.property_id ?? null : null),
         kind: kind === "job" && !visit.job_id && !job ? "task" : kind,
         days: unscheduled ? 1 : days,
@@ -298,7 +301,7 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
     },
   });
 
-  const heading = isNew ? (kind === "assessment" ? "Schedule an assessment" : kind === "job" ? "Schedule a visit" : kind === "event" ? "New event" : "New task") : series ? `Edit visit · day ${series.day} of ${series.total}` : "Edit visit";
+  const heading = isNew ? (kind === "assessment" ? (visit.quote_id ? "Schedule the site visit" : "Schedule an assessment") : kind === "job" ? "Schedule a visit" : kind === "event" ? "New event" : "New task") : series ? `Edit visit · day ${series.day} of ${series.total}` : "Edit visit";
 
   return (
     <Dialog open onClose={onClose} title={heading} description={visit.context ? <Link to={visit.context.to}>{visit.context.label}</Link> : undefined} size="lg">

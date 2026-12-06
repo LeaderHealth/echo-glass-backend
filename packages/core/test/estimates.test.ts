@@ -12,9 +12,12 @@ import {
   notIncludedText,
   packageFigures,
   optionsIntroText,
+  optionSentRange,
   optionsRange,
   priceRange,
+  quoteIntroText,
   rangeIntroText,
+  rangeWithin,
   rangeSettings,
   SITE_ADJUSTMENT_NAME,
   siteAdjustmentLines,
@@ -195,6 +198,20 @@ describe("a range for an estimate with options", () => {
   const range = snapshotLines(lines);
   /** The lines as the database keeps them with `option` shown: its required lines on, its add-ons off. */
   const show = (option: string) => lines.map((l) => (l.option_id == null ? l : { ...l, selected: l.option_id === option && !l.optional }));
+
+  it("holds a price on site against the chosen option's own part of the range, not the whole span", () => {
+    // Architectural $17,250, designer $22,500, metal $39,000, each with the dumpster.
+    const sent = optionsRange([17250, 22500, 39000]);
+    const none = { taxRate: 0, discountAmount: 0, promo: null };
+    expect(optionSentRange(range, "a", sent, none)).toEqual(priceRange(17250));
+    expect(optionSentRange(range, "c", sent, none)).toEqual(priceRange(39000));
+    // An option added since the range went out has no part of it; nor has a range sent before its lines were kept.
+    expect(optionSentRange(range, "d", sent, none)).toBeNull();
+    expect(optionSentRange(null, "a", sent, none)).toBeNull();
+    // Never outside what the homeowner was sent.
+    expect(rangeWithin({ low: 10, high: 50 }, { low: 20, high: 40 })).toEqual({ low: 20, high: 40 });
+    expect(rangeWithin({ low: 60, high: 70 }, { low: 20, high: 40 })).toEqual({ low: 40, high: 40 });
+  });
 
   it("saves what the range was priced from: the shared lines and every option's own, without add-ons", () => {
     expect(range.map((s) => [s.id, s.option_id])).toEqual([["dump", null], ["arch", "a"], ["designer", "b"], ["metal", "c"]]);
@@ -414,6 +431,12 @@ describe("rangeIntroText", () => {
     const words = "Thanks for having us look at your roof. From our measurements, your new roof will cost between $17,550 and $45,250, depending on the option you pick. You can see the options and let us know when you'd like us to come out:";
     expect(rangeIntroText("$17,550", "$45,250", 2)).toBe(words);
     expect(rangeIntroText("$17,550", "$45,250", 3)).toBe(words);
+  });
+});
+
+describe("quoteIntroText", () => {
+  it("says the exact price in the words the email goes out with", () => {
+    expect(quoteIntroText("$18,304.00")).toBe("Thanks for the opportunity. Here's your quote ($18,304.00). You can review the details, choose any options and approve it online:");
   });
 });
 

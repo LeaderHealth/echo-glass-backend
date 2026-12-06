@@ -136,6 +136,30 @@ export function pavesAsphalt(formula: string | null, name = ""): boolean {
 }
 export { usesDepth };
 
+/**
+ * How a service prices a row of stalls: its painted lines by the foot, or each stall. A stall row
+ * counts both ways (core pavingQuantities: its lines are in stripe_ft, its stalls in stalls), so one
+ * of each on an estimate prices the same paint twice.
+ */
+export function stallPricing(formula: string | null): "foot" | "stall" | null {
+  if (!formula) return null;
+  try {
+    const names = formulaVariables(formula);
+    return names.has("stalls") ? "stall" : names.has("stripe_ft") || names.has("stripe_white_ft") ? "foot" : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Where Paving's standard setup files its services: Paving, Striping and the rest. */
+const PAVING_CATEGORIES = new Set(getPreset("paving").services.map((s) => s.category));
+/**
+ * Whether a service with no formula goes on a lot's estimate once, as it is: mobilization, a permit.
+ * One priced by the foot or the ton needs an amount nobody measured, so that's added on the quote.
+ */
+export const pricedOnce = (s: { formula: string | null; unit: string; category: string | null }) =>
+  !s.formula && (s.unit === "ea" || s.unit === "job") && Boolean(s.category && PAVING_CATEGORIES.has(s.category));
+
 export interface QuoteForFlow {
   status: string;
   lines: Array<unknown>;
@@ -144,35 +168,62 @@ export interface QuoteForFlow {
 
 /** Where a project is: the first step not done yet ("done" once the last invoice is paid). */
 export function currentStep(q: QuoteForFlow | null, takeoff: TakeoffRow | null, invoices: Array<{ status: string }> = []): StepId | "done" {
-  if (!takeoff) return "takeoff";
+  // Priced on the calculator without a takeoff, a project is past its first step.
+  if (!takeoff && !q?.lines.length) return "takeoff";
   if (!q || !q.lines.length) return "estimate";
-  if (["draft", "sent", "changes_requested"].includes(q.status)) return "proposal";
+  // A lost or archived proposal stopped there: nothing after it is next.
+  if (["draft", "sent", "changes_requested"].includes(q.status) || (["lost", "archived"].includes(q.status) && !q.jobs.length)) return "proposal";
   if (q.status === "approved" || !q.jobs.length) return "schedule";
   if (!invoicesSettled(invoices)) return "invoice";
   return "done";
 }
 
 /** A short word for the project list. A lost proposal is quiet, as a lost quote is everywhere else. */
-export function stageLabel(q: { status: string; lines?: unknown[]; jobs?: Array<{ status: string }> }, hasTakeoff: boolean): { label: string; tone: "muted" | "info" | "warning" | "good" | "danger" } {
+export function stageLabel(q: StageQuote, hasTakeoff: boolean): { label: string; tone: "muted" | "info" | "warning" | "good" | "danger" } {
   if (q.status === "lost") return { label: statusText("quote", q.status), tone: "muted" };
   if (q.status === "archived") return { label: statusText("quote", q.status), tone: "muted" };
-  if (!hasTakeoff) return { label: "Takeoff", tone: "muted" };
-  if (!q.lines?.length) return { label: "Estimate", tone: "muted" };
+  if (!q.lines?.length) return { label: hasTakeoff ? "Estimate" : "Takeoff", tone: "muted" };
   if (q.status === "draft") return { label: "Ready to send", tone: "info" };
   if (q.status === "sent") return { label: "Proposal sent", tone: "info" };
   if (q.status === "changes_requested") return { label: statusText("quote", q.status), tone: "warning" };
   if (q.status === "approved") return { label: "Won", tone: "good" };
   const job = q.jobs?.[0];
-  if (job?.status === "completed") return { label: "Done", tone: "good" };
+  const due = owed(job);
+  if (due === "invoice") return { label: "To invoice", tone: "good" };
+  if (due === "unsent") return { label: "Invoice not sent", tone: "good" };
+  if (due === "unpaid") return { label: "Awaiting payment", tone: "info" };
+  if (jobClosed(job)) return { label: "Done", tone: "good" };
   return { label: "Job", tone: "good" };
+}
+
+/** A project's job, with its invoices where the list or the page loaded them. */
+export type StageJob = { status: string; invoices?: ReadonlyArray<{ status: string }> | null };
+/** What a project's stage and group are read from. */
+export type StageQuote = { status: string; lines?: unknown[]; jobs?: StageJob[] };
+
+/** A job that's finished or put away. Its project is done once nothing on it is still owed. */
+export const jobClosed = (job: { status: string } | null | undefined) => job?.status === "completed" || job?.status === "archived";
+
+/**
+ * What a finished job still has to bill or collect: an invoice to make, one made and never sent, or
+ * one sent and not paid. Null once every invoice is settled, and for a job put away. Someone who
+ * can't see invoices gets none back, so their finished jobs read "Done" as they always did.
+ */
+export function owed(job: StageJob | null | undefined): "invoice" | "unsent" | "unpaid" | null {
+  if (job?.status === "requires_invoicing") return "invoice";
+  if (job?.status !== "completed" || !job.invoices?.length) return null;
+  if (job.invoices.some((i) => i.status === "draft")) return "unsent";
+  return invoicesSettled(job.invoices) ? null : "unpaid";
 }
 
 /** The project list's groups, in the order they're shown: what someone must act on first. */
 export const PROJECT_GROUPS = [
   { key: "changes", label: "Changes requested", tone: "warning", icon: "alert" },
   { key: "won", label: "Signed: ready to schedule", tone: "good", icon: "check" },
+  { key: "invoice", label: "To invoice", tone: "good", icon: "invoice" },
   { key: "ready", label: "Ready to send" },
   { key: "sent", label: "Proposal sent" },
+  { key: "unpaid", label: "Awaiting payment" },
   { key: "working", label: "Takeoff and estimate" },
   { key: "job", label: "In progress" },
   { key: "done", label: "Done" },
@@ -181,18 +232,25 @@ export const PROJECT_GROUPS = [
 export type ProjectGroupKey = (typeof PROJECT_GROUPS)[number]["key"];
 
 /** Which group a project is in: the same reading as stageLabel, so a row's group and its words agree. */
-export function projectGroup(q: { status: string; lines?: unknown[]; jobs?: Array<{ status: string }> }): ProjectGroupKey {
+export function projectGroup(q: StageQuote): ProjectGroupKey {
   if (q.status === "lost" || q.status === "archived") return "closed";
   if (!q.lines?.length) return "working";
   if (q.status === "changes_requested") return "changes";
   if (q.status === "draft") return "ready";
   if (q.status === "sent") return "sent";
   if (q.status === "approved") return "won";
-  return q.jobs?.[0]?.status === "completed" ? "done" : "job";
+  const job = q.jobs?.[0];
+  const due = owed(job);
+  // An invoice made and never sent is still one to send, so it sits with the jobs to invoice.
+  if (due) return due === "unpaid" ? "unpaid" : "invoice";
+  return jobClosed(job) ? "done" : "job";
 }
 
+/** Whether a project still needs someone: not lost or put away, and not finished and paid. */
+export const isOpenProject = (q: StageQuote) => !["done", "closed"].includes(projectGroup(q));
+
 /** Projects in their groups (PROJECT_GROUPS' order, each in the list's order), without the empty ones. */
-export function groupProjects<R extends { quote: { status: string; lines?: unknown[]; jobs?: Array<{ status: string }> } }>(rows: readonly R[]) {
+export function groupProjects<R extends { quote: StageQuote }>(rows: readonly R[]) {
   return PROJECT_GROUPS.map((g) => ({ ...g, rows: rows.filter((r) => projectGroup(r.quote) === g.key) })).filter((g) => g.rows.length > 0);
 }
 

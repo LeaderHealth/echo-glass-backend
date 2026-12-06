@@ -32,6 +32,8 @@ import { can, hasRole, useSession } from "@/lib/session";
 import { AbcPicture } from "../../materials/AbcPicture";
 import { CATALOG_CATEGORIES, priceKey, uomWord, useAllMaterials, useCardLooks, useCardPrices, useSupplier, type CardPrice, type CatalogCategory, type CatalogItem, type ServiceMaterial, type Supplier, type UsualItem } from "../../materials/data";
 import { canSeePackages, usePriceList, useRoofPackages } from "../packages";
+import { isRoofingCompany } from "../data";
+import { RoofingNotInstalled } from "../RoofingPage";
 import { RoofingTabs } from "../RoofingTabs";
 import { CatalogItemDialog } from "./CatalogItemDialog";
 import styles from "./catalog.module.css";
@@ -51,6 +53,7 @@ export function RoofCatalogPage() {
       <RoofingTabs />
     </>
   );
+  if (!isRoofingCompany(session.company)) return <RoofingNotInstalled />;
   if (!canSeePackages(session)) return <NoAccess title="Roofing" />;
   if (supplier.isPending) {
     return (

@@ -142,6 +142,7 @@ vi.mock("../src/lib/supabase", () => {
         limit: (n: number) => ((cap = n), builder),
         eq: (column: string, value: unknown) => (filters.push((row) => row[column] === value), builder),
         in: (column: string, values: unknown[]) => (filters.push((row) => values.includes(row[column])), builder),
+        is: (column: string, value: unknown) => (filters.push((row) => (row[column] ?? null) === value), builder),
         insert: (values: Row | Row[]) => {
           state.writes.push(`insert ${table}`);
           inserted = [values].flat().map((row) => ({ id: crypto.randomUUID(), ...row }));
@@ -670,5 +671,31 @@ describe("copying a quote", () => {
     quote().company_id = OTHER;
     expect((await send(`/quotes/${QUOTE}/duplicate`)).status).toBe(404);
     expect(state.rpcs).toEqual([]);
+  });
+
+  it("takes the roof's takeoff with it, without the map's picture or a drawing made for an invoice", async () => {
+    roofer({ status: "archived" });
+    const roof = { company_id: CO, quote_id: QUOTE, invoice_id: null, property_id: "p1", title: "Roof", provider: "report", geojson: { type: "FeatureCollection", features: [] }, sections: [], roof_pitch: "8/12", waste_pct: 15, total_area_sqft: 1997, total_area_sqyd: 221.9, total_length_ft: 275, roofing_squares: 27.6, view: null, show_on_quote: true };
+    state.tables.measurements = [
+      { id: "m1", created_at: "2026-12-01T00:00:00Z", snapshot_path: `${CO}/measurements/${QUOTE}.jpg`, ...roof },
+      { id: "m2", created_at: "2026-12-02T00:00:00Z", ...roof, invoice_id: "inv1" },
+      { id: "m3", created_at: "2026-12-03T00:00:00Z", ...roof, company_id: OTHER },
+    ];
+    expect((await send(`/quotes/${QUOTE}/duplicate`)).status).toBe(201);
+    const copied = rows("measurements").filter((m) => m.quote_id === COPY);
+    expect(copied).toHaveLength(1);
+    const { invoice_id: _made, ...kept } = roof;
+    expect(copied[0]).toMatchObject({ ...kept, quote_id: COPY });
+    expect(copied[0]!.invoice_id).toBeUndefined();
+    expect(copied[0]!.snapshot_path).toBeUndefined();
+    expect(copied[0]!.id).not.toBe("m1");
+  });
+
+  it("keeps which app's project it is", async () => {
+    roofer();
+    quote().work_kind = "roofing";
+    state.tables.quotes!.push({ id: COPY, company_id: CO, status: "draft", work_kind: null });
+    expect((await send(`/quotes/${QUOTE}/duplicate`)).status).toBe(201);
+    expect(rows("quotes").find((q) => q.id === COPY)!.work_kind).toBe("roofing");
   });
 });

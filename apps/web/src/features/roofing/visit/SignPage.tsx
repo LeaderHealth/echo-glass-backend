@@ -125,6 +125,22 @@ function SignScreen({ quote, takeoff }: { quote: EstimateQuote; takeoff: Takeoff
   const option = options.find((o) => o.id === details.data?.optionId) ?? null;
   const promo = details.data?.promo ?? null;
   const totals = signingTotals(quote, lines, option?.id ?? null, promo);
+  // A signature is for the option and the price on the paper when it was drawn. When either changes
+  // under it (a line edited in the office, the paper loaded again), it comes off and they sign again.
+  const paperKey = `${option?.id ?? ""}:${Math.round(totals.total * 100)}`;
+  const signedFor = useRef<string | null>(null);
+  const [signAgain, setSignAgain] = useState(false);
+  const draw = (image: string | null) => {
+    signedFor.current = image ? paperKey : null;
+    if (image) setSignAgain(false);
+    setSignature(image);
+  };
+  useEffect(() => {
+    if (signedFor.current === null || signedFor.current === paperKey) return;
+    signedFor.current = null;
+    setSignature(null);
+    setSignAgain(true);
+  }, [paperKey]);
   // The tier word as the Client Hub and the signed copy say it ("Better").
   const choice = option ? { name: option.name, tier: optionTiers(options, lines, { taxRate: quote.tax_rate, discountAmount: quote.discount_amount, promo }).get(option.id) ?? option.tier ?? null } : null;
   const tier = choice?.tier ?? null;
@@ -245,6 +261,10 @@ function SignScreen({ quote, takeoff }: { quote: EstimateQuote; takeoff: Takeoff
   // template and the terms again, and signing waits until they're in.
   const checkAgain = () => {
     sign.reset();
+    // What they signed under changed: they sign again, under what the paper says now.
+    if (signature) setSignAgain(true);
+    signedFor.current = null;
+    setSignature(null);
     setChecking(true);
     void checkSigningAgain(queryClient, quote.id, session.company.id).finally(() => setChecking(false));
   };
@@ -382,7 +402,8 @@ function SignScreen({ quote, takeoff }: { quote: EstimateQuote; takeoff: Takeoff
 
             <div className={styles.padBlock}>
               <span className={styles.padLabel}>Your signature <span className={styles.padHint}>· with your finger</span></span>
-              <Pad value={signature} onChange={setSignature} label="Sign here with your finger" height={170} />
+              <Pad value={signature} onChange={draw} label="Sign here with your finger" height={170} />
+              {signAgain && !signature && <p className={styles.smallNote} role="status">The price or the option changed, so please sign again.</p>}
             </div>
 
             {companyRow &&

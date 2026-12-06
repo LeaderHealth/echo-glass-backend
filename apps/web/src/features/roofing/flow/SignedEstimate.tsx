@@ -8,11 +8,11 @@ import { useId, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
-import { companyCountry, dateIn, todayIn } from "@/lib/format";
+import { companyCountry } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useCustomFields } from "../../customFields/CustomFields";
 import { DocumentSheet } from "../../documents/EstimateDocument";
-import { documentCompany, quoteDocument, readApproval, useLetterhead, useQuoteTemplate } from "../../documents/data";
+import { documentCompany, quoteDate, quoteDocument, readApproval, useLetterhead, useQuoteTemplate } from "../../documents/data";
 import { firstName, type EstimateQuote } from "../estimate";
 import type { RoofProjectExtras } from "./data";
 import { QuotePrint, useQuotePrint } from "./QuotePrint";
@@ -34,8 +34,9 @@ export function useEstimateDocument(quote: EstimateQuote, extras: RoofProjectExt
         // The business's fields marked to print, as the quote's own PDF prints them.
         { ...quote, sent_at: extras.sent_at, valid_until: extras.valid_until, deposit_amount: extras.deposit_amount, message: extras.message, created_at: extras.created_at, promo: extras.promo, pdf_fields: shownCustomFields(fields, extras.custom_fields, "pdf", companyCountry()) },
         quote.lines,
-        // Dated the day it went out where the business is, like the homeowner's copy.
-        { date: extras.sent_at ? dateIn(extras.sent_at, tz) : todayIn(tz) },
+        // Dated the day it went out where the business is, like the homeowner's copy; one signed on
+        // the iPad without being sent, the day it was made (quoteDate), not whatever day this is opened.
+        { date: quoteDate({ sent_at: extras.sent_at, created_at: extras.created_at }, tz) },
       ),
     [quote, extras, fields, tz],
   );

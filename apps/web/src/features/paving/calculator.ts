@@ -287,6 +287,19 @@ export function calculate(setup: CalcSetup, input: CalcInput, overrides: Overrid
   };
 }
 
+/**
+ * What a bid with a price still leaves out, to say before it goes on a quote: the crew's days, the
+ * profit, or both. Null when it's whole. Profit taken in the prices ("none") is left out on purpose.
+ */
+export function leftOut(setup: CalcSetup, input: CalcInput, calc: Calc): string | null {
+  if (!calc.total) return null;
+  const noCrew = calc.crewDays === 0 && setup.items.some((i) => i.basis === "days" && i.crew);
+  const noProfit = input.profit.by !== "none" && calc.profit === 0;
+  if (noCrew && noProfit) return "No crew days yet, so this price has no crew time and no profit in it.";
+  if (noCrew) return "No crew days yet, so this price has no crew time in it.";
+  return noProfit ? "This price has no profit in it." : null;
+}
+
 /** A fresh job: the first job type picked, trucking and mobilization on when they have prices, nothing else filled in. */
 export const newInput = (setup: CalcSetup): CalcInput =>
   applyJob(

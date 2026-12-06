@@ -7,6 +7,7 @@ import {
   jobFrom,
   keptOverrides,
   laborOf,
+  leftOut,
   newInput,
   parseSetup,
   parseWorksheet,
@@ -192,5 +193,23 @@ describe("Paving calculator", () => {
     expect(parseSetup(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
     const calc = calculate(saved, at(saved, { top: 2, "item-1": 1, intermediate: 3 }, { sqft: 9000 }));
     expect(pavingWorkOn([{ parts: partsOf(calc) }])).toEqual(["asphalt", "sealcoat"]);
+  });
+
+  it("says when a price has no crew time or no profit in it, before it goes on a quote", () => {
+    const said = (input: CalcInput, setup = DEFAULT_SETUP) => leftOut(setup, input, calculate(setup, input));
+    // Nothing priced yet: nothing to say.
+    expect(said(at(DEFAULT_SETUP, {}, { sqft: 0 }))).toBeNull();
+    // A job type picked and an area typed is already a price, with no crew days and so no profit by the day.
+    expect(said(at(DEFAULT_SETUP, { mill: 2, top: 2 }, { sqft: 12_000 }))).toBe("No crew days yet, so this price has no crew time and no profit in it.");
+    // The whole bid.
+    expect(said(SHEET_1)).toBeNull();
+    // Profit in the prices is on purpose; no crew days still isn't.
+    expect(said(SHEET_2, SHEET_2_SETUP)).toBeNull();
+    expect(said({ ...SHEET_2, values: { ...SHEET_2.values, fullCrew: 0 } }, SHEET_2_SETUP)).toBe("No crew days yet, so this price has no crew time in it.");
+    // Crew days and a percent of nothing.
+    expect(said({ ...SHEET_1, profit: { by: "percent", amount: 0 } })).toBe("This price has no profit in it.");
+    // A business that subs the labor out has no crew items: nothing to miss.
+    const subbed: CalcSetup = { ...DEFAULT_SETUP, items: DEFAULT_SETUP.items.filter((i) => !i.crew), profit: { by: "percent", amount: 20 } };
+    expect(said(at(subbed, { top: 2 }, { sqft: 9000, profit: subbed.profit }), subbed)).toBeNull();
   });
 });

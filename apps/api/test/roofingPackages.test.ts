@@ -114,6 +114,7 @@ vi.mock("../src/lib/supabase", () => {
         order: (column: string, options?: { ascending?: boolean }) => (orders.push([column, options?.ascending !== false]), builder),
         limit: (n: number) => ((cap = n), builder),
         eq: (column: string, value: unknown) => (filters.push((row) => row[column] === value), builder),
+        neq: (column: string, value: unknown) => (filters.push((row) => row[column] !== value), builder),
         is: (column: string, value: unknown) => (filters.push((row) => (row[column] ?? null) === value), builder),
         in: (column: string, values: unknown[]) => (filters.push((row) => values.includes(row[column])), builder),
         match: (values: Row) => (filters.push((row) => Object.entries(values).every(([k, v]) => row[k] === v)), builder),
@@ -584,6 +585,57 @@ describe("the price range", () => {
     roofer();
     const empty = await send(`/roofing/${QUOTE}/send-range`, { channel: "link" });
     expect(empty.status).toBe(400);
+  });
+
+  // The range the homeowner was sent, and what they said to it.
+  const out = (patch: Row = {}) => {
+    roofer({ lines, status: "sent" });
+    Object.assign(quote(), { range_low: 18300, range_high: 21050, range_sent_at: "2026-10-22T13:20:00Z", range_lines: [], range_accepted_at: null, priced_on_site_at: null, exact_sent_at: null }, patch);
+  };
+
+  it("changes nothing when the email doesn't go out", async () => {
+    // No email set up here: the send comes back unsent.
+    out({ range_low: 17000, range_high: 19000, range_accepted_at: "2026-10-23T15:00:00Z" });
+    const body = await (await send(`/roofing/${QUOTE}/send-range`, { channel: "email" })).json();
+    expect(body.sent).toBe(false);
+    expect(quote()).toMatchObject({ range_low: 17000, range_high: 19000, range_sent_at: "2026-10-22T13:20:00Z", range_accepted_at: "2026-10-23T15:00:00Z" });
+
+    roofer({ lines });
+    expect((await (await send(`/roofing/${QUOTE}/send-range`, { channel: "email" })).json()).sent).toBe(false);
+    expect(quote().status).toBe("draft");
+    expect(quote().range_low).toBeUndefined();
+  });
+
+  it("hands out a fresh link to the range that's out without touching it or their yes", async () => {
+    out({ range_accepted_at: "2026-10-23T15:00:00Z" });
+    const same = await (await send(`/roofing/${QUOTE}/send-range`, { channel: "link" })).json();
+    expect(same).toMatchObject({ sent: false, range: { low: 18300, high: 21050 } });
+    expect(same.link).toMatch(/^https:\/\/ops\.example\.com\//);
+    expect(quote()).toMatchObject({ range_sent_at: "2026-10-22T13:20:00Z", range_accepted_at: "2026-10-23T15:00:00Z" });
+
+    // Copy link beside a range the estimate has moved on from: still the range they have.
+    out({ range_low: 17000, range_high: 19000, range_accepted_at: "2026-10-23T15:00:00Z" });
+    const kept = await (await send(`/roofing/${QUOTE}/send-range`, { channel: "link", keep_range: true })).json();
+    expect(kept.range).toEqual({ low: 17000, high: 19000 });
+    expect(quote()).toMatchObject({ range_low: 17000, range_high: 19000, range_accepted_at: "2026-10-23T15:00:00Z" });
+
+    // Without it, taking the link for the new range sends the new range.
+    await send(`/roofing/${QUOTE}/send-range`, { channel: "link" });
+    expect(quote()).toMatchObject({ range_low: 18300, range_high: 21050, range_accepted_at: null });
+  });
+
+  it("won't send again a range they already said yes to", async () => {
+    out({ range_accepted_at: "2026-10-23T15:00:00Z" });
+    env.MAILPIT_URL = "http://mailpit.local";
+    try {
+      const res = await send(`/roofing/${QUOTE}/send-range`, { channel: "email" });
+      expect(res.status).toBe(409);
+      expect((await res.json()).error).toBe("Dana already said yes to this range. Book the visit, or send the exact price.");
+    } finally {
+      delete env.MAILPIT_URL;
+    }
+    expect(fetcher.mock.calls.some(([url]) => String(url).includes("mailpit"))).toBe(false);
+    expect(quote().range_accepted_at).toBe("2026-10-23T15:00:00Z");
   });
 });
 
@@ -1183,6 +1235,27 @@ describe("automations about an estimate", () => {
   });
 });
 
+describe("a deposit after the job's final invoice", () => {
+  const JOB = "00000000-0000-4000-8000-0000000000a1";
+  it("is refused, since the final invoice already bills everything that was left", async () => {
+    roofer({ role: "office" });
+    state.tables.jobs = [{ id: JOB, company_id: ROOFER, kind: "one_off" }];
+    state.tables.invoices = [{ id: "inv-1", company_id: ROOFER, job_id: JOB, kind: "standard", status: "draft", number: 21 }];
+    for (const [kind, words] of [["deposit", "a deposit"], ["progress", "part of the job"]]) {
+      const res = await send(`/jobs/${JOB}/invoice`, { kind, amount: 1000 });
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe(`This job already has its final invoice (#21), which bills everything that was left. Void it first to bill ${words}.`);
+    }
+    expect(state.rpcs.some((r) => r.name === "create_invoice_for_job")).toBe(false);
+    // Once it's voided the deposit can be billed; a recurring job's invoices are each their own.
+    rows("invoices")[0]!.status = "void";
+    expect((await send(`/jobs/${JOB}/invoice`, { kind: "deposit", amount: 1000 })).status).toBe(201);
+    Object.assign(rows("invoices")[0]!, { status: "sent" });
+    rows("jobs")[0]!.kind = "recurring";
+    expect((await send(`/jobs/${JOB}/invoice`, { kind: "progress", amount: 1000 })).status).toBe(201);
+  });
+});
+
 describe("before a roof estimate goes out", () => {
   // The roof drawn without its edges, with a porch too low for shingles; the estimate has the roof and the tear-off.
   const unmarked = (lines: Row[] = []) => {
@@ -1200,9 +1273,33 @@ describe("before a roof estimate goes out", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       // Drip edge came to nothing because no edge is marked; the steep charge is simply none on a 6/12 roof.
-      items: [{ service_id: EDGE, option_id: null, option: null, name: "Drip edge", reason: "No eaves or rakes marked on the roof", shown: false }],
+      items: [{ service_id: EDGE, option_id: null, option: null, name: "Drip edge", reason: "No eaves or rakes marked on the roof", shown: false, promised: null }],
       low_slope: [{ label: "Porch", pitch: "1.5/12", tooLow: true }],
     });
+  });
+
+  it("starts a line the option's card promises as shown, and says what the card says", async () => {
+    unmarked();
+    Object.assign(quote(), { roof_package_id: null, option_id: GOOD });
+    state.tables.quote_options = [{ id: GOOD, company_id: ROOFER, quote_id: QUOTE, name: "Architectural shingle", package_id: PKG, highlights: ["Old roof torn off down to the deck", "New drip edge, ridge cap and pipe boots"], sort: 0 }];
+    const promised = { service_id: EDGE, option_id: GOOD, option: "Architectural shingle", name: "Drip edge", reason: "No eaves or rakes marked on the roof", shown: true, promised: "New drip edge, ridge cap and pipe boots" };
+    expect((await (await send(`/roofing/${QUOTE}/send-check`)).json()).items).toEqual([promised]);
+    // Kept office only once the office says so.
+    await send(`/roofing/${QUOTE}/left-out`, { shown: [] }, "PUT");
+    expect((await (await send(`/roofing/${QUOTE}/send-check`)).json()).items).toEqual([{ ...promised, shown: false }]);
+  });
+
+  it("puts on what the package left off once the roof's edges are marked (Update from the roof)", async () => {
+    unmarked();
+    // Measured again, with the eaves and rakes marked this time.
+    rows("measurements")[1]!.sections = SECTIONS;
+    const res = await send(`/roofing/${QUOTE}/update-from-roof`, {});
+    expect(res.status).toBe(200);
+    expect((await res.json()).added).toEqual(["Drip edge"]);
+    expect(rows("quote_line_items").filter((l) => l.service_id === EDGE)).toEqual([expect.objectContaining({ quote_id: QUOTE, name: "Drip edge", quantity: 150, unit_price: 3.5 })]);
+    // Again adds nothing more.
+    expect((await (await send(`/roofing/${QUOTE}/update-from-roof`, {})).json()).added).toEqual([]);
+    expect(rows("quote_line_items").filter((l) => l.service_id === EDGE)).toHaveLength(1);
   });
 
   it("doesn't ask about a line that's on the estimate anyway", async () => {

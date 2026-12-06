@@ -418,7 +418,7 @@ export async function applyPackage(db: Db, companyId: string, quoteId: string, p
  * The estimate's "Add to every job" lines (a trip charge), kept when it starts over from a package,
  * after the package's: the database only adds them to a quote's first lines. Not one the package has.
  */
-async function everyJobLines(db: Db, companyId: string, lines: ReadonlyArray<Omit<PackageLine, "service_id" | "sort"> & { service_id: string | null; description: string | null }>, built: readonly PackageLine[]): Promise<PackageLine[]> {
+export async function everyJobLines(db: Db, companyId: string, lines: ReadonlyArray<Omit<PackageLine, "service_id" | "sort"> & { service_id: string | null; description: string | null }>, built: readonly PackageLine[]): Promise<PackageLine[]> {
   const ids = lines.flatMap((l) => (l.service_id && !built.some((b) => b.service_id === l.service_id) ? [l.service_id] : []));
   if (!ids.length) return [];
   const every = new Set(must(await db.from("services").select("id").eq("company_id", companyId).eq("add_to_every_job", true).in("id", ids)).map((s) => s.id));
@@ -496,7 +496,7 @@ async function markSent(db: Db, companyId: string, quoteId: string) {
 }
 
 /** Send the homeowner a price range instead of the exact price (rangeOf), by email or text, or just make their link. */
-export async function sendRange(s: SalesScope, quoteId: string, body: SendBody) {
+export async function sendRange(s: SalesScope, quoteId: string, body: SendBody & { keep_range?: boolean }) {
   const [quote, company, kept] = await Promise.all([
     rangeQuote(s.db, s.companyId, quoteId),
     adminClient(s.env).from("companies").select("name, currency, settings").eq("id", s.companyId).maybeSingle().then((r) => must(r)),
@@ -507,10 +507,29 @@ export async function sendRange(s: SalesScope, quoteId: string, body: SendBody) 
   if (body.channel === "email" && !isEmail(body.to || quote.client?.email)) throw new HttpError(400, "Add a valid email address for this client first.");
   if (body.channel === "sms" && !(body.to || quote.client?.phone)) throw new HttpError(400, "This client has no phone number.");
 
-  await saveRange(s.db, s.companyId, quote, range);
+  // The range the homeowner has now: out, with nothing priced on site or sent at the exact price since.
+  const out = quote.status !== "draft" && quote.range_low !== null && quote.range_high !== null && quote.priced_on_site_at === null && !quote.exact_sent_at;
+  const same = out && toCents(quote.range_low) === toCents(range.low) && toCents(quote.range_high) === toCents(range.high);
+  // A fresh link to the range they have (Copy link beside it) changes nothing they see: not the
+  // range, not when it went out, and not their yes to it.
+  if (body.channel === "link" && out && (same || body.keep_range)) {
+    const result = await deliver(s, "quote", quote, body);
+    return { ...result, range: { low: Number(quote.range_low), high: Number(quote.range_high) } };
+  }
+  // They said yes to this very range: sending it again would ask them all over and take their yes
+  // off (a screen that hadn't caught up with their answer may still offer Resend).
+  if (same && quote.range_accepted_at) {
+    throw new HttpError(409, `${quote.client?.display_name?.trim().split(/\s+/)[0] || "They"} already said yes to this range. Book the visit, or send the exact price.`);
+  }
+
   const result = await deliver(s, "quote", quote, body, rangeMessage(company, range.low, range.high, options));
-  // Sent, or the office took the link to share themselves: the range is now with the client.
-  if (result.sent || body.channel === "link") await markSent(s.db, s.companyId, quoteId);
+  // Sent, or the office took the link to share themselves: the range is now with the client. One
+  // that didn't go out (a number that texted STOP, the provider down) changes nothing: the range
+  // they were sent before, and their answer to it, stay as they are.
+  if (result.sent || body.channel === "link") {
+    await saveRange(s.db, s.companyId, quote, range);
+    await markSent(s.db, s.companyId, quoteId);
+  }
   return { ...result, range };
 }
 

@@ -33,7 +33,8 @@ export function RoofSchedule({ quote, extras, invoices, canSell, current, refres
   const deposit = Number(extras.deposit_amount);
   // Billing is the office's (POST /jobs/:id/invoice).
   const canBill = hasRole(session, "admin", "office") && can(session, "invoices");
-  const billed = (invoices ?? []).some((i) => i.kind === "deposit" && i.status !== "void");
+  // Billed already, or the final invoice is out: it bills everything that was left, the deposit included.
+  const billed = (invoices ?? []).some((i) => (i.kind === "deposit" || i.kind === "standard") && i.status !== "void");
 
   const convert = useMutation({
     meta: { success: "Job created", tone: "job" },

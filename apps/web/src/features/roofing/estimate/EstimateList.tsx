@@ -21,8 +21,9 @@ import { EmptyState } from "@/components/ui/States";
 import { formatNumber } from "@/lib/format";
 import { useListAnimation } from "@/lib/motion";
 import { takeoffVariables, type TakeoffRow } from "../../paving/data";
+import { layersOf } from "../data";
 import type { EstimateEditor } from "./data";
-import { counts, destinationText, estimateRows, isPendingLine, lineDestination, money, ownServices, quickAddPrice, searchServices, serviceDetail, type EstimateRow, type LinePlace, type RowTag } from "./rows";
+import { counts, destinationText, estimateRows, isExtraLayerService, isPendingLine, lineDestination, MAX_LAYERS, money, ownServices, quickAddPrice, searchServices, serviceDetail, type EstimateRow, type LinePlace, type RowTag } from "./rows";
 import type { EstimateLine, EstimateQuote, EstimateService, QuickAddService } from "./types";
 import styles from "./estimate.module.css";
 
@@ -94,6 +95,15 @@ export function EstimateList({ quote, changes, size = "regular", editable, edito
   const own = useMemo(() => (view ? ownServices(view.own, view.optionId, [...(quote.range_lines ?? []), ...(removed ?? [])]) : NO_SERVICES), [view, quote.range_lines, removed]);
   const whereTo = (s: EstimateService, from: "quick" | "search") => lineDestination(s, optionId, { own, lines: quote.lines, place: from === "search" ? picks : "every" });
   const onlyHere = (s: EstimateService, from: "quick" | "search") => (view && whereTo(s, from) ? destinationText(optionId, view.label) : null);
+  // The business's own price for a layer past the first: + on the tear-off adds that item (or one
+  // more layer of it), not another layer at the first tear-off's price.
+  const extraLayer = quickAdds.find(isExtraLayerService) ?? null;
+  const extraLine = extraLayer ? quote.lines.find((l) => l.service_id === extraLayer.id && counts(l, optionId)) ?? null : null;
+  const moreLayer = (row: EstimateRow): MoreStep | null => {
+    if (!editor || !extraLayer || row.kind !== "layers" || !row.line || row.line.service_id === extraLayer.id) return null;
+    if (extraLine) return { label: "One more layer", enabled: 1 + layersOf(extraLine.formula) < MAX_LAYERS, run: () => editor.inc(extraLine) };
+    return { label: `Add ${extraLayer.name}, ${quickAddPrice(extraLayer, vars)}`, enabled: !editor.adding.includes(extraLayer.id), run: () => editor.addService(extraLayer, extraLayer.quantity, whereTo(extraLayer, "quick")) };
+  };
   const squares = vars?.roof_squares ?? null;
   const pitch = takeoff?.roof_pitch ? (takeoff.roof_pitch === "0/12" ? "flat" : `at ${takeoff.roof_pitch}`) : null;
   const roofTitle = size === "large" && squares ? `The roof · ${formatNumber(squares, 1)} squares${pitch ? ` ${pitch}` : ""}` : "The roof · from the measurements";
@@ -106,8 +116,8 @@ export function EstimateList({ quote, changes, size = "regular", editable, edito
         </span>
       )}
       {!roof.length && !other.length && <EmptyState inline title="Nothing on the estimate yet">{canEdit ? "Add something below." : null}</EmptyState>}
-      {roof.length > 0 && <Section title={roofTitle} rows={roof} canEdit={canEdit} editor={editor} onEdit={onEdit} />}
-      {other.length > 0 && <Section title="Everything else" rows={other} canEdit={canEdit} editor={editor} onEdit={onEdit} />}
+      {roof.length > 0 && <Section title={roofTitle} rows={roof} canEdit={canEdit} editor={editor} onEdit={onEdit} moreOf={moreLayer} />}
+      {other.length > 0 && <Section title="Everything else" rows={other} canEdit={canEdit} editor={editor} onEdit={onEdit} moreOf={moreLayer} />}
 
       {canEdit && editor && (
         <div className={styles.add}>
@@ -158,20 +168,23 @@ export function EstimateList({ quote, changes, size = "regular", editable, edito
   );
 }
 
-function Section({ title, rows, canEdit, editor, onEdit }: { title: string; rows: EstimateRow[]; canEdit: boolean; editor?: EstimateEditor | null; onEdit?: (line: EstimateLine) => void }) {
+/** What + does on a row when it isn't the row's own step (another layer of tear-off, as its own item). */
+interface MoreStep { label: string; enabled: boolean; run: () => void }
+
+function Section({ title, rows, canEdit, editor, onEdit, moreOf }: { title: string; rows: EstimateRow[]; canEdit: boolean; editor?: EstimateEditor | null; onEdit?: (line: EstimateLine) => void; moreOf: (row: EstimateRow) => MoreStep | null }) {
   const id = useId();
   const rowsRef = useListAnimation<HTMLUListElement>();
   return (
     <section className={styles.section} aria-labelledby={id}>
       <h3 id={id} className={styles.sectionTitle}>{title}</h3>
       <ul ref={rowsRef} className={styles.rows}>
-        {rows.map((row) => <Row key={row.key} row={row} editor={canEdit ? editor : null} onEdit={canEdit ? onEdit : undefined} />)}
+        {rows.map((row) => <Row key={row.key} row={row} editor={canEdit ? editor : null} onEdit={canEdit ? onEdit : undefined} more={canEdit ? moreOf(row) : null} />)}
       </ul>
     </section>
   );
 }
 
-function Row({ row, editor, onEdit }: { row: EstimateRow; editor?: EstimateEditor | null; onEdit?: (line: EstimateLine) => void }) {
+function Row({ row, editor, onEdit, more }: { row: EstimateRow; editor?: EstimateEditor | null; onEdit?: (line: EstimateLine) => void; more: MoreStep | null }) {
   const removed = row.tag === "removed";
   const line = row.line;
   // Still saving (just put back or added): its buttons work once it's saved.
@@ -205,7 +218,7 @@ function Row({ row, editor, onEdit }: { row: EstimateRow; editor?: EstimateEdito
         )}
         {editor && line && row.quantity !== null && <span className={styles.qty} aria-live="polite">{row.quantity}</span>}
         {editor && line && (row.kind === "count" || row.kind === "layers") && (
-          <button type="button" className={styles.round} aria-label={row.moreLabel} disabled={saving || !row.more} onClick={() => editor.inc(line)}>
+          <button type="button" className={styles.round} aria-label={more?.label ?? row.moreLabel} disabled={saving || !(more ? more.enabled : row.more)} onClick={() => (more ? more.run() : editor.inc(line))}>
             <Icon name="plus" size={16} />
           </button>
         )}

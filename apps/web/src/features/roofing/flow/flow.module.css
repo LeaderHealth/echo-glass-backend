@@ -137,6 +137,9 @@
 /* ---------- The range and site visit steps ---------- */
 .stepBody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
 .stepLead { margin: 0; font-size: var(--fs-13); line-height: 1.5; color: var(--ink); }
+/* The site visit's time on the schedule, and the way to change it. */
+.booked { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 0; font-size: var(--fs-13); line-height: 1.5; color: var(--ink); }
+.booked > svg { flex: none; color: var(--quiet); }
 .stepLead strong { font-weight: 600; }
 
 /* ---------- Signed ---------- */

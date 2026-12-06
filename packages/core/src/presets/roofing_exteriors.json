@@ -265,7 +265,7 @@
     },
     {
       "name": "Gutter length",
-      "formula": "length_ft"
+      "formula": "length_ft - rake_ft - ridge_ft - hip_ft - valley_ft"
     },
     {
       "name": "Siding area",

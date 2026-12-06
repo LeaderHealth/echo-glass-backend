@@ -248,7 +248,7 @@ export interface OptionLine extends TotalsLine {
   optional?: boolean | null;
 }
 
-type TotalsOptions = Parameters<typeof quoteTotals>[1];
+export type TotalsOptions = Parameters<typeof quoteTotals>[1];
 
 /**
  * Whether a line counts while `shownOptionId` is the option shown: it's on every option or on that

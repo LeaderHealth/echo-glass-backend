@@ -392,6 +392,7 @@ export default {
   "Fixed time": "Hora fija",
   "Gate": "Portón",
   "Open job": "Abrir trabajo",
+  "Open estimate": "Abrir estimado",
   "Open visit": "Abrir visita",
   "Make a showcase": "Hacer una muestra del trabajo",
   "Someone": "Alguien",

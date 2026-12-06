@@ -17,6 +17,7 @@ import {
   hasFilledLines,
   homeownerName,
   isSignedCopy,
+  heldRange,
   jobLinesText,
   lowestOption,
   notesTitle,
@@ -39,6 +40,7 @@ import {
   sendWords,
   signedHeadline,
   signedSentence,
+  siteVisitWhen,
   visitStepStatus,
   type RangeQuote,
   type TeamMember,
@@ -98,6 +100,9 @@ describe("the roofing project's steps", () => {
   it("schedules once signed, then invoices, then it's done", () => {
     expect(roofStep(roofQuote({ status: "approved" }), takeoff)).toBe("schedule");
     expect(roofStep(roofQuote({ status: "converted", jobs: [] }), takeoff)).toBe("schedule");
+    // The job's made and nothing is on the schedule yet: still to schedule, deposit billed or not.
+    expect(roofStep(roofQuote({ status: "converted", jobs: [{ status: "active", job_state: "unscheduled" }] }), takeoff, [{ status: "draft" }])).toBe("schedule");
+    expect(roofStep(roofQuote({ status: "converted", jobs: [{ status: "active", job_state: "upcoming" }] }), takeoff)).toBe("invoice");
     expect(roofStep(roofQuote({ status: "converted", jobs: [{ status: "active" }] }), takeoff)).toBe("invoice");
     expect(roofStep(roofQuote({ status: "converted", jobs: [{ status: "active" }] }), takeoff, [{ status: "sent" }])).toBe("invoice");
     expect(roofStep(roofQuote({ status: "converted", jobs: [{ status: "completed" }] }), takeoff, [{ status: "paid" }, { status: "void" }])).toBe("done");
@@ -351,6 +356,14 @@ describe("the site visit step", () => {
     expect(visitStepStatus(visit({ status: "draft", range_low: null, range_high: null }), "Dana Whitfield", TZ, NOW)).toBe("After the range");
     expect(visitStepStatus(visit(), "Dana Whitfield", TZ, NOW)).toBe("After Dana says yes");
     expect(visitStepStatus(visit({ range_accepted_at: "2026-10-23T23:41:00Z" }), "Dana Whitfield", TZ, NOW)).toBe("Ready to book");
+    // A time on the schedule (the site visit booked from this step) says when, until it's priced on site.
+    const booked = siteVisitWhen({ scheduled_on: "2026-10-27", starts_at: "2026-10-27T14:00:00Z", ends_at: "2026-10-27T15:00:00Z" }, TZ, "US");
+    expect(booked).toBe("Tue, Oct 27, 10:00 to 11:00 AM");
+    expect(visitStepStatus(visit({ range_accepted_at: "2026-10-23T23:41:00Z" }), "Dana Whitfield", TZ, NOW, booked)).toBe("Booked Tue, Oct 27, 10:00 to 11:00 AM");
+    expect(visitStepStatus(visit({ priced_on_site_at: "2026-10-24T18:00:00Z" }), "Dana Whitfield", TZ, NOW, booked)).toBe("Priced on site Oct 24");
+    // The list's short form, and a visit with a day and no time.
+    expect(siteVisitWhen({ scheduled_on: "2026-10-27", starts_at: "2026-10-27T14:00:00Z", ends_at: "2026-10-27T15:00:00Z" }, TZ, "US", true)).toBe("Tue, Oct 27, 10:00 AM");
+    expect(siteVisitWhen({ scheduled_on: null, starts_at: null, ends_at: null }, TZ, "US")).toBeNull();
     expect(visitStepStatus(visit({ range_low: null, range_high: null }), "Dana Whitfield", TZ, NOW)).toBe("Sent Oct 22, waiting on Dana");
     expect(visitStepStatus(visit({ priced_on_site_at: "2026-10-24T18:00:00Z" }), "Dana Whitfield", TZ, NOW)).toBe("Priced on site Oct 24");
     // Sent from the office instead of the range: nobody priced it on site.
@@ -388,6 +401,22 @@ describe("signed", () => {
     expect(onWhen("2026-10-20T18:14:00Z", TZ, NOW)).toBe("on Oct 20 at 2:14 PM");
   });
 
+  it("holds the signed price against the chosen option's own part of the range", () => {
+    const settings = { pct: 15, round: 50 };
+    // Sent across two options: the shingle roof at $17,250 and the metal one at $39,000.
+    const range_lines = [
+      { id: "a", option_id: "good", quantity: 30, unit_price: 575, taxable: true },
+      { id: "c", option_id: "best", quantity: 30, unit_price: 1300, taxable: true },
+    ];
+    const q = { range_low: 17250, range_high: 44850, range_lines, option_id: "good", tax_rate: 0, discount_amount: 0 };
+    expect(heldRange(q, settings)).toEqual({ low: 17250, high: 19850 });
+    expect(heldRange({ ...q, option_id: "best" }, settings)).toEqual({ low: 39000, high: 44850 });
+    // Without options, or from before the lines were kept with the range, it's the range that went out.
+    expect(heldRange({ ...q, option_id: null }, settings)).toEqual({ low: 17250, high: 44850 });
+    expect(heldRange({ ...q, range_lines: null }, settings)).toEqual({ low: 17250, high: 44850 });
+    expect(heldRange({ ...q, range_low: null }, settings)).toBeNull();
+  });
+
   it("finds the signed copies that went out", () => {
     expect(isSignedCopy({ channel: "email", subject: "Your signed estimate from Ridgeline Roofing" })).toBe(true);
     expect(isSignedCopy({ channel: "sms", subject: "Signed estimate #1042" })).toBe(true);
@@ -404,6 +433,8 @@ describe("the job", () => {
     expect(depositLabel(5857.2, 19524)).toBe("Bill the 30% deposit, $5,857.20");
     expect(depositLabel(5000, 20000)).toBe("Bill the 25% deposit, $5,000");
     expect(depositLabel(1000, 0)).toBe("Bill the deposit, $1,000");
+    // A dollar amount that only rounds to a percent isn't called one.
+    expect(depositLabel(5000, 22303.59)).toBe("Bill the deposit, $5,000");
   });
 
   it("says which lines come along to the job: every one, or the option chosen and the ones on every option", () => {

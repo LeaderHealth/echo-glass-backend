@@ -19,24 +19,45 @@ import { InboxSkeleton, Loading, Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { FilterTabs, SearchField, Toolbar } from "@/components/ui/Toolbar";
 import { formatMoney, formatNumber, timeAgo } from "@/lib/format";
-import { hasRole, useSession } from "@/lib/session";
+import { can, hasRole, useSession } from "@/lib/session";
 import { NewTakeoffDialog } from "../paving/NewTakeoffDialog";
-import { roofSummary } from "./data";
+import { isRoofingCompany, roofSummary } from "./data";
 import { lowestOption, SIGNED } from "./flow/model";
-import { groupRoofProjects, isOpenProject, matchesProject, projectPrice, stageNote, useRoofingProjects, type ProjectRow } from "./flow/projects";
+import { groupRoofProjects, isOpenProject, matchesProject, projectPrice, stageNote, useRoofingProjects, useSiteVisits, type ProjectRow } from "./flow/projects";
 import styles from "./flow/projects.module.css";
 import { canSetUpRoofing, packagesKey, setUpRoofing, setupMessage, useRoofPackages } from "./packages";
 import { RoofingTabs } from "./RoofingTabs";
 
 type Which = "open" | "all";
 
+/** Roofing's list, or how to get it for a business that hasn't installed Roofing (the page still opens by its address). */
 export function RoofingPage() {
+  const session = useSession();
+  return isRoofingCompany(session.company) ? <RoofingList /> : <RoofingNotInstalled />;
+}
+
+/** What a Roofing page shows a business that hasn't installed Roofing. */
+export function RoofingNotInstalled() {
+  const session = useSession();
+  const canInstall = hasRole(session, "admin") && can(session, "apps");
+  return (
+    <>
+      <PageHeader title="Roofing" />
+      <EmptyState icon="roofing" title="Roofing isn't installed" action={canInstall && <Link className="btn btn-primary" to="/apps/roofing">Install Roofing</Link>}>
+        {canInstall ? "Measure a roof, price it from a package and send the homeowner a range. Install it to bring back any roof estimates you had." : "Ask an owner or admin to install Roofing from Apps."}
+      </EmptyState>
+    </>
+  );
+}
+
+function RoofingList() {
   const session = useSession();
   const [params, setParams] = useSearchParams();
   const [which, setWhich] = useState<Which>("open");
   const [search, setSearch] = useState("");
   const canSell = hasRole(session, "admin", "office", "estimator");
   const projects = useRoofingProjects();
+  const visits = useSiteVisits().data;
 
   const all = projects.data ?? [];
   const open = all.filter((r) => isOpenProject(r.quote));
@@ -112,7 +133,7 @@ export function RoofingPage() {
             >
               {groups.map((g) => (
                 <InboxGroup key={g.key} label={g.label} count={g.rows.length} tone={g.tone} icon={g.icon}>
-                  {g.rows.map((r) => <ProjectRowView key={r.quote.id} row={r} />)}
+                  {g.rows.map((r) => <ProjectRowView key={r.quote.id} row={r} visit={g.key === "visit" ? visits?.get(r.quote.id) : undefined} />)}
                 </InboxGroup>
               ))}
             </InboxList>
@@ -125,7 +146,7 @@ export function RoofingPage() {
 }
 
 /** One project: the client and estimate number, the estimate and its street, the roof and package, and its price. */
-function ProjectRowView({ row }: { row: ProjectRow }) {
+function ProjectRowView({ row, visit }: { row: ProjectRow; visit?: string }) {
   const q = row.quote;
   const street = q.property?.line1?.trim();
   const subject = street && !q.title.toLowerCase().includes(street.toLowerCase()) ? `${q.title}, ${street}` : q.title;
@@ -140,9 +161,11 @@ function ProjectRowView({ row }: { row: ProjectRow }) {
       subject={q.client ? subject : street}
       square
       meta={[
-        stageNote(row),
-        // "28.4 squares", "6/12": each its own part, so the dots between them all match.
-        ...(row.takeoff ? roofSummary(row.takeoff, formatNumber).split(" · ") : [q.measure_on_site_at ? "Not from the air" : "Not measured yet"]),
+        // A homeowner who wants a visit, with one booked: when it is.
+        visit ? <span key="visit" className={styles.fact}>Visit {visit}</span> : stageNote(row),
+        // "28.4 squares", "6/12": each its own part, so the dots between them all match. Kept whole on a
+        // narrow row: the package's name after them is what gets cut short.
+        ...(row.takeoff ? roofSummary(row.takeoff, formatNumber).split(" · ").map((fact) => <span key={fact} className={styles.fact}>{fact}</span>) : [q.measure_on_site_at ? "Not from the air" : "Not measured yet"]),
         q.options?.length ? `${q.options.length} options` : q.package?.name,
         // How long since it was measured (or flagged), on a desktop: a phone's line keeps to the roof and its package.
         (row.takeoff?.updated_at ?? q.measure_on_site_at) && <span className={styles.age}>{timeAgo((row.takeoff?.updated_at ?? q.measure_on_site_at)!)}</span>,

@@ -5,11 +5,12 @@
  * button, who can go out on a site visit, the words the range and the options are sent with, and the
  * strip under the address on the estimate document.
  */
-import { optionsIntroText, optionsRange, priceRange, rangeIntroText, type RangeSettings } from "@crewtavo/core/estimates";
+import { optionSentRange, optionsIntroText, optionsRange, priceRange, rangeIntroText, type RangeSettings } from "@crewtavo/core/estimates";
 import { optionBaseTotal, optionTierLabels, toCents, type Amount, type OptionLine, type TotalsPromo } from "@crewtavo/core/money";
 import { SALES, type Role } from "@crewtavo/core/roles";
+import { bookingSpan } from "@crewtavo/core/slots";
 import { statusText } from "@/components/ui/StatusPill";
-import { dateLocale, formatMoney } from "@/lib/format";
+import { dateLocale, formatDate, formatMoney } from "@/lib/format";
 import type { QuoteApproval } from "../../documents/build";
 import { firstName, money, rangePosition, whenText } from "../estimate/rows";
 
@@ -160,6 +161,21 @@ export function estimateShare(total: number, high: number): number {
   return Math.min(1, Math.max(0, total / high));
 }
 
+/**
+ * The range a set or signed price is held against: the range that went out, and on an estimate with
+ * options the chosen option's own part of it (core optionSentRange), as the homeowner's page showed
+ * it. The whole span from the cheapest option to the priciest would call nearly any price "inside".
+ */
+export function heldRange(
+  q: { range_low: Amount; range_high: Amount; range_lines?: unknown; option_id?: string | null; tax_rate: Amount; discount_amount: Amount; promo?: TotalsPromo | null },
+  settings: RangeSettings,
+): { low: number; high: number } | null {
+  if (q.range_low === null || q.range_low === undefined || q.range_high === null || q.range_high === undefined) return null;
+  const sent = { low: Number(q.range_low), high: Number(q.range_high) };
+  const own = q.option_id ? optionSentRange(q.range_lines, q.option_id, sent, { taxRate: q.tax_rate, discountAmount: q.discount_amount, promo: q.promo ?? null }, settings) : null;
+  return own ?? sent;
+}
+
 /** Where a signed price sits on the range it was sent at. */
 export function rangePill(price: number, range: { low: number; high: number }): { label: string; tone: "good" | "warning" | "info" } {
   const where = rangePosition(range.low, range.high, price).where;
@@ -281,7 +297,7 @@ export interface VisitQuote extends RangeQuote {
 }
 
 /** "Signed Oct 24 by Dana Whitfield", "Priced on site Oct 24", "After Dana says yes". */
-export function visitStepStatus(q: VisitQuote, clientName: string | null | undefined, timeZone: string, now: Date = new Date()): string {
+export function visitStepStatus(q: VisitQuote, clientName: string | null | undefined, timeZone: string, now: Date = new Date(), booked: string | null = null): string {
   const who = homeownerName(clientName);
   const day = (iso: string | null | undefined) => (iso ? ` ${dayText(iso, timeZone, now)}` : "");
   const state = rangeState(q);
@@ -292,10 +308,32 @@ export function visitStepStatus(q: VisitQuote, clientName: string | null | undef
   if (state === "closed") return statusText("quote", q.status === "lost" ? "lost" : "archived");
   if (!q.lines.length) return "After the estimate";
   if (q.priced_on_site_at) return `Priced on site${day(q.priced_on_site_at)}`;
+  // On the schedule (siteVisitWhen): that's when, whatever the range is waiting on.
+  if (booked) return `Booked ${booked}`;
   if (state === "accepted") return "Ready to book";
   if (state === "exact") return `Sent${day(q.exact_sent_at ?? q.sent_at)}, waiting on ${who}`;
   if (state === "waiting") return `After ${who} says yes`;
   return "After the range";
+}
+
+/** A site visit on the schedule for an estimate (visits.quote_id), as the visit dialog opens it. */
+export interface SiteVisit {
+  id: string;
+  title: string;
+  kind: string;
+  status: string;
+  scheduled_on: string | null;
+  starts_at: string | null;
+  ends_at: string | null;
+  crew_id: string | null;
+  notes: string | null;
+  assignees: Array<{ user_id: string }>;
+}
+
+/** When a site visit is: "Tue, Dec 9, 10:00 to 11:00 AM" (`start`: without the end), or just its day when no time is set. Null with no day yet. */
+export function siteVisitWhen(v: Pick<SiteVisit, "scheduled_on" | "starts_at" | "ends_at">, timeZone: string, country?: string | null, start = false): string | null {
+  if (v.starts_at) return bookingSpan(v.starts_at, start ? null : v.ends_at, timeZone, country);
+  return v.scheduled_on ? formatDate(v.scheduled_on) : null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -347,7 +385,8 @@ export function copySentence(copies: ReadonlyArray<{ channel: string }>, clientN
 export function depositLabel(deposit: number, total: number): string {
   const pct = total > 0 ? (deposit / total) * 100 : 0;
   const whole = Math.round(pct);
-  const share = whole >= 1 && whole <= 99 && Math.abs(pct - whole) < 0.5 ? ` ${whole}%` : "";
+  // A round share is that percent of the total to the cent: $5,000 of $22,303.59 isn't "22%".
+  const share = whole >= 1 && whole <= 99 && Math.abs(deposit - (total * whole) / 100) < 0.005 ? ` ${whole}%` : "";
   return `Bill the${share} deposit, ${money(deposit)}`;
 }
 

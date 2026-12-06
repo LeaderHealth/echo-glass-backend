@@ -13,6 +13,7 @@
  * measure the roof first). "Change" starts a single estimate over from other packages.
  */
 import { lineChanges } from "@crewtavo/core/estimates";
+import { isReportRoof } from "@crewtavo/core/roofing";
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -23,7 +24,7 @@ import { FormError } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import type { TakeoffRow } from "../../paving/data";
@@ -162,10 +163,22 @@ export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell
     // fill.mutate is stable; the key says when to try.
   }, [autoKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The lines change in place, and the button says Updated.
+  // The lines change in place, and the button says Updated: unless a line couldn't be worked out,
+  // which is said instead. Lines the package left off for want of roof edges go on once they're marked.
   const remeasure = useMutation({
-    mutationFn: () => api.post(`/quotes/${quote.id}/apply-measurement`, { measurement_id: takeoff!.id }),
-    onSuccess: refresh,
+    mutationFn: async () => {
+      const result = await api.post<{ lines: Array<{ name: string; error?: string }>; added: string[] }>(`/roofing/${quote.id}/update-from-roof`);
+      const failed = result.lines.filter((l) => l.error);
+      if (failed.length) {
+        refresh();
+        throw new ApiError(`${failed.map((l) => `${l.name}: ${l.error}`).join(". ")}. The other lines are up to date.`, 409);
+      }
+      return result;
+    },
+    onSuccess: (result) => {
+      if (result.added.length) toast.success(result.added.length === 1 ? `${result.added[0]} added` : `${result.added.length} lines added`, { description: `${result.added.join(", ")}: on the estimate now that the roof has ${result.added.length === 1 ? "it" : "them"} marked.` });
+      refresh();
+    },
   });
   const remeasured = useJustDone(remeasure);
 
@@ -191,8 +204,8 @@ export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell
   const lead = signed
     ? `Signed${quote.approved_at ? ` ${dayText(quote.approved_at, company.timezone)}` : ""}, so the lines are locked. Anything more goes on a change order.`
     : state === "closed"
-      ? `This estimate was marked ${quote.status === "lost" ? "lost" : "archived"}. Reopen it from the quote to change it.`
-      : `Your best guess from the photos. ${rep ?? "Whoever goes out"} gets this same list on the iPad and fixes it on site.`;
+      ? `This estimate was marked ${quote.status === "lost" ? "lost" : "archived"}. Pick it up again from the quote to change it.`
+      : `${isReportRoof(takeoff) ? "Priced from the report's measurements" : "Your best guess from the photos"}. ${rep ?? "Whoever goes out"} gets this same list on the iPad and fixes it on site.`;
 
   let body: ReactNode;
   if (!quote.lines.length && pricing) {
