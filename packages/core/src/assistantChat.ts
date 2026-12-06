@@ -73,6 +73,8 @@ export interface ChatModel {
   price?: { in: number; out: number } | null;
   /** What it can't be given with a question. Left out, it takes photos and PDFs both, as Claude's and OpenAI's models do. */
   cant?: Array<"photos" | "pdfs">;
+  /** A name the company gave a model (an alias, "alias:<key>"): the real model behind it, shown to owners and admins. */
+  target?: { id: string; name: string };
 }
 
 /** Ollama's models are kept as "ollama:" and the name Ollama gives them ("ollama:qwen3:8b"), since those names look like anyone's. */
@@ -113,6 +115,37 @@ export const modelTakes = (model: Pick<ChatModel, "cant"> | null | undefined, ki
 export function chatModelsAllowed(assistants: { models?: unknown } | null | undefined): string[] | null {
   const list = Array.isArray(assistants?.models) ? assistants.models.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 160).slice(0, 500) : [];
   return list.length ? list : null;
+}
+
+/**
+ * The company's own names for models (companies.settings.assistants.aliases), set by an owner or
+ * admin: with any, the chat offers these names and nothing else. Each person's pick is kept as the
+ * name ("alias:<key>"), so pointing a name at another model moves everyone at once.
+ */
+export interface ChatAlias {
+  /** Made when the name is added and kept when it's renamed. */
+  key: string;
+  name: string;
+  about: string;
+  /** The real model's id. */
+  model: string;
+}
+export const ALIAS_MODEL = "alias:";
+export const CHAT_ALIASES_MOST = 12;
+export function chatAliases(assistants: { aliases?: unknown } | null | undefined): ChatAlias[] {
+  const list = Array.isArray(assistants?.aliases) ? (assistants.aliases as Array<Partial<Record<keyof ChatAlias, unknown>> | null>) : [];
+  const keys = new Set<string>();
+  return list
+    .flatMap((a) => {
+      const text = (v: unknown, most: number) => (typeof v === "string" && v.trim().length <= most ? v.trim() : null);
+      const key = typeof a?.key === "string" && /^[a-z0-9-]{1,40}$/.test(a.key) ? a.key : null;
+      const name = text(a?.name, 40);
+      const model = text(a?.model, 160);
+      if (!key || !name || !model || keys.has(key)) return [];
+      keys.add(key);
+      return [{ key, name, about: text(a?.about, 120) ?? "", model }];
+    })
+    .slice(0, CHAT_ALIASES_MOST);
 }
 
 /** The Claude models it offers, best first. ChatGPT's come from the company's key (Apps → ChatGPT). */

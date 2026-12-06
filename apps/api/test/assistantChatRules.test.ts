@@ -162,11 +162,11 @@ describe("what the chat is told with each question", () => {
 describe("the models offered", () => {
   it("offers Claude's with a Claude key and the company's ChatGPT models with an OpenAI key, starting with the company's service", () => {
     const env = {} as Env;
-    const both = chatModels(env, { claude: { apiKey: "k" }, chatgpt: { apiKey: "o", settings: { model: "gpt-x", models: [{ slug: "gpt-x", display_name: "GPT X" }] } }, openrouter: null, preferred: "chatgpt", ollama: null, only: null });
+    const both = chatModels(env, { claude: { apiKey: "k" }, chatgpt: { apiKey: "o", settings: { model: "gpt-x", models: [{ slug: "gpt-x", display_name: "GPT X" }] } }, openrouter: null, preferred: "chatgpt", ollama: null, only: null, aliases: [] });
     expect(both.models.map((m) => m.id)).toEqual(["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "gpt-x"]);
     expect(both.model).toBe("gpt-x");
-    expect(chatModels(env, { claude: { apiKey: "k" }, chatgpt: null, openrouter: null, preferred: "claude", ollama: null, only: null }).model).toBe("claude-sonnet-5-5");
-    expect(chatModels({ AI_MODEL: "claude-own" } as Env, { claude: { apiKey: "k" }, chatgpt: null, openrouter: null, preferred: "claude", ollama: null, only: null }).model).toBe("claude-own");
-    expect(chatModels(env, { claude: null, chatgpt: null, openrouter: null, preferred: "claude", ollama: null, only: null })).toEqual({ models: [], model: null });
+    expect(chatModels(env, { claude: { apiKey: "k" }, chatgpt: null, openrouter: null, preferred: "claude", ollama: null, only: null, aliases: [] }).model).toBe("claude-sonnet-5-5");
+    expect(chatModels({ AI_MODEL: "claude-own" } as Env, { claude: { apiKey: "k" }, chatgpt: null, openrouter: null, preferred: "claude", ollama: null, only: null, aliases: [] }).model).toBe("claude-own");
+    expect(chatModels(env, { claude: null, chatgpt: null, openrouter: null, preferred: "claude", ollama: null, only: null, aliases: [] })).toEqual({ models: [], model: null });
   });
 });

@@ -187,7 +187,9 @@ const lastQuestion = (rows: MessageRow[]) => rows.filter((r) => r.role === "user
 /** The model an answer was written with, as offered now (or as it was, if no longer offered). */
 function modelOf(offered: ChatModel[], id: string | null, fallback: ChatModel): ChatModel {
   if (!id) return fallback;
-  return offered.find((m) => m.id === id) ?? { id, service: serviceOf(id), name: id, about: "" };
+  // A stored answer names the real model; the menu may offer it under the company's name for it.
+  const known = offered.find((m) => m.id === id || m.target?.id === id);
+  return known ? { ...known, id } : { id, service: serviceOf(id), name: id, about: "" };
 }
 
 /** Streams the answer while `work` writes it, and lets the chat be asked again once it's done. */

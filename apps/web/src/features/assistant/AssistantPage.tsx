@@ -1,5 +1,5 @@
 /**
- * Assistant: chatting with Crewtavo's AI. Earlier chats down the left (pinned first, then by when),
+ * Assistant: chatting with Tavo, Crewtavo's AI. Earlier chats down the left (pinned first, then by when),
  * the conversation beside them. A new chat greets the person with the composer in the middle and a
  * few things to try (as Gemini does); on a phone the history is a button away.
  */
@@ -136,7 +136,7 @@ function Hello({ options, composer, send }: { options: AssistantOptions; compose
           </button>
         ))}
       </div>
-      <p className={styles.fine}>Crewtavo's AI can make mistakes. It sees only what your role can.</p>
+      <p className={styles.fine}>Tavo is an AI and can make mistakes. It sees only what your role can.</p>
     </div>
   );
 }

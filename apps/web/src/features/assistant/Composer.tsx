@@ -60,7 +60,7 @@ export function Composer({
   draftFiles = [],
   context,
   onDropContext,
-  placeholder = "Ask Crewtavo",
+  placeholder = "Ask Tavo",
   autoFocus,
 }: {
   options: AssistantOptions;
@@ -97,7 +97,7 @@ export function Composer({
     for (const file of files.slice(0, room)) {
       const kind = chatFileKind(file);
       if (!kind) {
-        toast.error(`Crewtavo's AI can't read ${file.name}. It takes photos, PDFs and text files.`);
+        toast.error(`Tavo can't read ${file.name}. It takes photos, PDFs and text files.`);
         continue;
       }
       const key = crypto.randomUUID();
@@ -216,7 +216,7 @@ export function Composer({
           add([...e.clipboardData.files]);
         }}
         placeholder={placeholder}
-        aria-label="Message to Crewtavo's AI"
+        aria-label="Message to Tavo, Crewtavo's AI"
         maxLength={20_000}
         autoFocus={autoFocus}
       />
@@ -267,7 +267,7 @@ function AccessPicker({ options, prefs, setPrefs }: { options: AssistantOptions;
   ]);
 
   const items: MenuEntry[] = [
-    { heading: "In this chat, Crewtavo can" },
+    { heading: "In this chat, Tavo can" },
     ...(["read", "ask", "changes", "full"] as const).map((key) => ({
       label: LEVELS[key].label,
       icon: LEVELS[key].icon,
@@ -288,8 +288,8 @@ function AccessPicker({ options, prefs, setPrefs }: { options: AssistantOptions;
     <>
     <Menu
       items={items}
-      label="What Crewtavo can change in this chat"
-      title="In this chat, Crewtavo can"
+      label="What Tavo can change in this chat"
+      title="In this chat, Tavo can"
       align="start"
       triggerClassName={styles.pill}
       trigger={
@@ -317,6 +317,7 @@ const OLLAMA_IN_MENU = 6;
 
 function ModelPicker({ options, prefs, setPrefs, model }: { options: AssistantOptions; prefs: ChatPrefs; setPrefs: (change: Partial<ChatPrefs>) => void; model: ChatModel | null }) {
   const [browsing, setBrowsing] = useState(false);
+  const admin = hasRole(useSession(), "admin");
   const group = (service: ChatModel["service"], heading: string): MenuEntry[] => {
     const models = options.models.filter((m) => m.service === service);
     if (!models.length) return [];
@@ -330,7 +331,9 @@ function ModelPicker({ options, prefs, setPrefs, model }: { options: AssistantOp
     [...(more ? prefs.recent : []), ...options.models].filter((m) => m.service === service).filter((m, i, all) => all.findIndex((o) => o.id === m.id) === i).slice(0, most);
   const routed = few("openrouter", ROUTED_IN_MENU);
   const pick = (m: ChatModel, description: string) => ({ label: m.name, description: description || undefined, checked: m.id === model?.id, onSelect: () => setPrefs({ model: m.id }) });
-  const items: MenuEntry[] = [
+  // The company's own names for models are the whole list: no apps to group them by. Owners and admins see what's behind each.
+  const named = options.models.some((m) => m.target);
+  const items: MenuEntry[] = named ? options.models.map((m) => pick(m, [m.about, admin && m.target?.name].filter(Boolean).join(" · "))) : [
     ...group("claude", "Claude"),
     { separator: true },
     ...group("chatgpt", "ChatGPT"),
@@ -340,6 +343,8 @@ function ModelPicker({ options, prefs, setPrefs, model }: { options: AssistantOp
     { separator: true },
     { heading: "OpenRouter" },
     ...routed.map((m) => pick(m, [m.maker, modelPrice(m)].filter(Boolean).join(" · "))),
+  ];
+  items.push(
     { separator: true, hidden: !more },
     { label: "All models", icon: "search" as const, end: String(more), onSelect: () => setBrowsing(true), hidden: !more },
     { separator: true },
@@ -349,7 +354,7 @@ function ModelPicker({ options, prefs, setPrefs, model }: { options: AssistantOp
       end: THINKING[prefs.thinking].label,
       items: CHAT_THINKING.map((key) => ({ label: THINKING[key].label, description: THINKING[key].about, checked: prefs.thinking === key, onSelect: () => setPrefs({ thinking: key }) })),
     },
-  ];
+  );
   return (
     <>
       <Menu

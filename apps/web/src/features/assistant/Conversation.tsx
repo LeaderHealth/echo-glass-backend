@@ -1,5 +1,5 @@
 /**
- * One chat with Crewtavo's AI, on its page or docked beside a record: the thread, kept scrolled to
+ * One chat with Tavo, Crewtavo's AI, on its page or docked beside a record: the thread, kept scrolled to
  * the newest words while they come in, and the composer under it. Before the first question it
  * shows `hello` instead, which places the composer itself.
  */
@@ -8,7 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { confirm } from "@/components/ui/Confirm";
 import { toast } from "@/lib/toast";
-import { useSession } from "@/lib/session";
+import { hasRole, useSession } from "@/lib/session";
 import { Composer } from "./Composer";
 import { ask, modelFor, useAnswering, useChatActions, useChatPrefs, useMessages, type AssistantOptions } from "./data";
 import { Asking, Thread, type ThreadActions } from "./Thread";
@@ -35,7 +35,9 @@ export function Conversation({
   hello: (composer: ReactNode, send: (text: string) => void) => ReactNode;
 }) {
   const queryClient = useQueryClient();
-  const { company } = useSession();
+  const session = useSession();
+  const { company } = session;
+  const admin = hasRole(session, "admin");
   const [prefs, setPrefs] = useChatPrefs();
   const model = modelFor(prefs, options);
   const { data: messages = [], isLoading, isSuccess } = useMessages(chatId);
@@ -60,7 +62,8 @@ export function Conversation({
   }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps -- once, when it's found gone
 
   // The names to say under answers: the menu's models, and OpenRouter's that this person picked from the full list.
-  const named = useMemo(() => [...options.models, ...prefs.recent], [options.models, prefs.recent]);
+  // Under each answer, a company's name for a model; owners and admins see the model behind it too.
+  const named = useMemo(() => [...options.models.map((m) => (admin && m.target ? { ...m, name: `${m.name} · ${m.target.name}` } : m)), ...prefs.recent], [options.models, prefs.recent, admin]);
   const settings = () => ({ model: model!.id, thinking: prefs.thinking, access: prefs.access });
   /** Resolves false when it was turned away before an answer started, so the composer gives the words back. */
   const send = async (text: string, files: ChatFile[] = []) => {
@@ -146,7 +149,7 @@ export function Conversation({
         draftFiles={givenBack.files}
         context={context}
         onDropContext={onDropContext}
-        placeholder={chatId ? "Reply to Crewtavo" : "Ask Crewtavo"}
+        placeholder={chatId ? "Reply to Tavo" : "Ask Tavo"}
         autoFocus={variant === "page" && window.matchMedia("(pointer: fine)").matches}
       />
     </div>
@@ -162,11 +165,11 @@ export function Conversation({
       </div>
       {/* For a screen reader: that it's answering, and when the answer is there or wants an OK. The words themselves are read from the thread. */}
       <p className="sr-only" role="status">
-        {busy ? "Crewtavo is answering." : messages.at(-1)?.state === "waiting" ? "Crewtavo needs your OK to make a change." : messages.at(-1)?.state === "failed" ? "The answer stopped before it finished." : messages.length ? "Crewtavo answered." : ""}
+        {busy ? "Tavo is answering." : messages.at(-1)?.state === "waiting" ? "Tavo needs your OK to make a change." : messages.at(-1)?.state === "failed" ? "The answer stopped before it finished." : messages.length ? "Tavo answered." : ""}
       </p>
       <div className={styles.dock}>
         {composer}
-        {variant === "page" && <p className={styles.fine}>Crewtavo's AI can make mistakes. It sees only what your role can.</p>}
+        {variant === "page" && <p className={styles.fine}>Tavo is an AI and can make mistakes. It sees only what your role can.</p>}
       </div>
     </div>
   );

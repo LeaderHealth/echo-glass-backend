@@ -1,4 +1,4 @@
-import type { ChatEvent } from "@crewtavo/core/assistantChat";
+import { chatAliases, type ChatEvent } from "@crewtavo/core/assistantChat";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import { forgetOpenRouterModels, openRouterModels, routerModel, type RouterModel } from "../src/integrations/openrouter";
@@ -19,7 +19,7 @@ vi.mock("../src/assistant-tools", async () => {
     },
   };
 });
-const { carryOn, chatModelFor, chatModels, routerMessages, serviceOf } = await import("../src/services/assistantChat");
+const { browsableModels, carryOn, chatModelFor, chatModels, routerMessages, serviceOf } = await import("../src/services/assistantChat");
 type Turn = Parameters<typeof carryOn>[0];
 type Row = Turn["answer"];
 
@@ -42,7 +42,7 @@ function turn(events: ChatEvent[], fields: Partial<Turn> = {}): Turn {
     readOnly: false,
     model: { id: "acme/quick-1", service: "openrouter", name: "Quick 1", about: "" },
     thinking: "standard",
-    services: { claude: null, chatgpt: null, openrouter: { apiKey: "or-key", models: [QUICK, PLAIN] }, preferred: "chatgpt", ollama: null, only: null },
+    services: { claude: null, chatgpt: null, openrouter: { apiKey: "or-key", models: [QUICK, PLAIN] }, preferred: "chatgpt", ollama: null, only: null, aliases: [] },
     history: [row({ id: "q1", role: "user", reply_to: null, text: "What's open for Smith?", note: "It's Thursday." })],
     answer: row({}),
     emit: (event) => events.push(event),
@@ -139,7 +139,7 @@ describe("OpenRouter's models", () => {
   it("offers the most used in the menu, takes any other of its models by id, and none without the app", () => {
     const env = {} as Env;
     const many = Array.from({ length: 9 }, (_, i): RouterModel => ({ ...QUICK, id: `acme/m${i}`, name: `M${i}` }));
-    const services = { claude: { apiKey: "k" }, chatgpt: null, openrouter: { apiKey: "o", models: many }, preferred: "claude" as const, ollama: null, only: null };
+    const services = { claude: { apiKey: "k" }, chatgpt: null, openrouter: { apiKey: "o", models: many }, preferred: "claude" as const, ollama: null, only: null, aliases: [] };
     const offered = chatModels(env, services);
     expect(offered.models.filter((m) => m.service === "openrouter").map((m) => m.id)).toEqual(["acme/m0", "acme/m1", "acme/m2", "acme/m3"]);
     expect(offered.model).toBe("claude-sonnet-5-5");
@@ -151,6 +151,28 @@ describe("OpenRouter's models", () => {
     // With OpenRouter alone, the chat starts on its most used model.
     expect(chatModels(env, { ...services, claude: null }).model).toBe("acme/m0");
     expect([serviceOf("acme/m8"), serviceOf("gpt-x"), serviceOf("claude-sonnet-5-5")]).toEqual(["openrouter", "chatgpt", "claude"]);
+  });
+
+  it("offers only the company's own names for models, and asks the real model behind each", () => {
+    const env = {} as Env;
+    const many = Array.from({ length: 9 }, (_, i): RouterModel => ({ ...QUICK, id: `acme/m${i}`, name: `M${i}` }));
+    const aliases = [
+      { key: "tavo", name: "Tavo", about: "For most things", model: "claude-sonnet-5-5" },
+      { key: "deep", name: "Tavo Deep", about: "", model: "acme/m8" },
+      { key: "gone", name: "Tavo Old", about: "", model: "acme/retired" },
+    ];
+    const services = { claude: { apiKey: "k" }, chatgpt: null, openrouter: { apiKey: "o", models: many }, preferred: "claude" as const, ollama: null, only: ["claude-sonnet-5-5", "acme/m8", "acme/retired"], aliases };
+    const offered = chatModels(env, services);
+    // A name whose model isn't there is left out; the first name is where everyone starts.
+    expect(offered.models.map((m) => [m.id, m.name, m.target?.name])).toEqual([["alias:tavo", "Tavo", "Sonnet 5.5"], ["alias:deep", "Tavo Deep", "M8"]]);
+    expect(offered.models[1]).not.toHaveProperty("maker");
+    expect(offered.model).toBe("alias:tavo");
+    expect(browsableModels(services)).toEqual([]);
+    // What's asked and recorded is the real model, under the company's name for it.
+    expect(chatModelFor(env, services, "alias:deep")).toMatchObject({ id: "acme/m8", service: "openrouter", name: "Tavo Deep" });
+    expect(chatModelFor(env, services, "alias:gone")).toBeNull();
+    expect(chatModelFor(env, services, "claude-opus-5-5")).toBeNull();
+    expect(chatAliases({ aliases: [{ key: "Bad Key", name: "X", model: "m" }, { key: "a", name: " ", model: "m" }, { key: "b", name: "B", model: "m", about: 3 }, { key: "b", name: "Again", model: "m" }] })).toEqual([{ key: "b", name: "B", about: "", model: "m" }]);
   });
 
   it("reads a model from OpenRouter's list: maker and name, price per million, the efforts it takes", () => {

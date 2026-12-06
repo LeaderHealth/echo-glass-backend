@@ -118,7 +118,8 @@ function Answer({ answer, tries, last, busy, models, actions }: { answer: ChatMe
   const settled = answer.changes.filter((c) => c.state !== "waiting");
   const html = useMemo(() => (answer.text ? sanitizeHtml(markdownToGuide(answer.text, { chat: true }).html) : ""), [answer.text]);
   const at = tries.indexOf(answer);
-  const model = models.find((m) => m.id === answer.model)?.name ?? answer.model;
+  // An answer records the real model; the menu may offer it under the company's name for it.
+  const model = models.find((m) => m.id === answer.model || m.target?.id === answer.model)?.name ?? answer.model;
   const onLink = useAppLinks();
 
   return (

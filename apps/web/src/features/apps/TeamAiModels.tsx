@@ -1,15 +1,18 @@
 /**
  * Which models everyone picks from in Crewtavo's AI chat, for owners and admins under Settings → AI
- * assistants: every model the company's AI apps offer (new ones included), or only the ones ticked
- * here. Kept as settings.assistants.models, a list of model ids (core chatModelsAllowed); the API
- * holds the menu, the full list and every question to it, owners' included (services/assistantChat.ts).
+ * assistants: every model the company's AI apps offer (new ones included), only the ones ticked here
+ * (settings.assistants.models, core chatModelsAllowed), or the company's own names for a few of them
+ * ("Tavo" for Sonnet: settings.assistants.aliases, core chatAliases), which are then all anyone sees.
+ * The API holds the menu, the full list and every question to it, owners' included
+ * (services/assistantChat.ts).
  */
-import { chatModelsAllowed, type ChatModel } from "@crewtavo/core/assistantChat";
+import { CHAT_ALIASES_MOST, chatAliases, chatModelsAllowed, type ChatAlias, type ChatModel } from "@crewtavo/core/assistantChat";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Icon } from "@/components/ui/Icon";
+import { Select } from "@/components/ui/Select";
 import { supabase, unwrap } from "@/lib/api";
 import { loadSettings } from "@/lib/companySettings";
 import { useSession } from "@/lib/session";
@@ -25,9 +28,14 @@ export function TeamAiModels() {
   const session = useSession();
   const queryClient = useQueryClient();
   const { company } = session;
-  const saved = chatModelsAllowed((company.settings as { assistants?: { models?: unknown } } | null)?.assistants);
+  const assistants = (company.settings as { assistants?: { models?: unknown; aliases?: unknown } } | null)?.assistants;
+  const named = chatAliases(assistants);
+  // Names stand in for a list of models: with any, the API offers those and nothing else.
+  const saved = named.length ? null : chatModelsAllowed(assistants);
   const [open, setOpen] = useState(false);
-  const [only, setOnly] = useState(false);
+  const [mode, setMode] = useState<"every" | "only" | "names">("every");
+  const only = mode === "only";
+  const [names, setNames] = useState<ChatAlias[]>([]);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [query, setQuery] = useState("");
   // Read with the page, to name the chosen ones in the row.
@@ -35,8 +43,9 @@ export function TeamAiModels() {
   const all = models.data ?? [];
 
   const begin = () => {
-    setOnly(Boolean(saved));
+    setMode(named.length ? "names" : saved ? "only" : "every");
     setChosen(new Set(saved ?? []));
+    setNames(named.length ? named : [blankName()]);
     setQuery("");
     setOpen(true);
   };
@@ -45,8 +54,9 @@ export function TeamAiModels() {
     meta: { inline: true },
     mutationFn: async () => {
       const s = await loadSettings(company.id);
-      const { models: _was, ...rest } = (s.assistants ?? {}) as { models?: unknown };
-      unwrap(await supabase().from("companies").update({ settings: { ...s, assistants: only ? { ...rest, models: [...chosen] } : rest } as never }).eq("id", company.id));
+      const { models: _models, aliases: _aliases, ...rest } = (s.assistants ?? {}) as { models?: unknown; aliases?: unknown };
+      const kept = mode === "only" ? { models: [...chosen] } : mode === "names" ? { aliases: names.map((a) => ({ ...a, name: a.name.trim(), about: a.about.trim() })) } : {};
+      unwrap(await supabase().from("companies").update({ settings: { ...s, assistants: { ...rest, ...kept } } as never }).eq("id", company.id));
     },
     onSuccess: async () => {
       await session.refresh();
@@ -67,13 +77,23 @@ export function TeamAiModels() {
   }, [all, query, saved?.join()]); // eslint-disable-line react-hooks/exhaustive-deps -- the saved list by what's in it
 
   const toggle = (id: string) => setChosen((was) => { const next = new Set(was); if (!next.delete(id)) next.add(id); return next; });
-  const names = saved ? saved.flatMap((id) => all.find((m) => m.id === id)?.name ?? []) : [];
+  const nameOf = (id: string) => all.find((m) => m.id === id)?.name ?? id;
+  const listed = (list: string[]) => `${list.slice(0, 3).join(", ")}${list.length > 3 ? ` and ${list.length - 3} more` : ""}`;
+  const picked = saved ? saved.flatMap((id) => all.find((m) => m.id === id)?.name ?? []) : [];
+  const change = (key: string, part: Partial<ChatAlias>) => setNames((was) => was.map((a) => (a.key === key ? { ...a, ...part } : a)));
+  // Every maker's models, as the list above groups them, for the menu beside each name.
+  const byMaker = useMemo(() => {
+    const by = new Map<string, ChatModel[]>();
+    for (const m of all) by.set(makerOf(m), [...(by.get(makerOf(m)) ?? []), m]);
+    return [...by];
+  }, [all]);
+  const namesReady = names.length > 0 && names.every((a) => a.name.trim() && a.model);
   return (
     <>
       <div className={kit.rows}>
         <Row
-          title={saved ? (saved.length === 1 ? "1 model" : `${saved.length} models`) : "Every model"}
-          sub={saved ? (names.length ? `${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${names.length - 3} more` : ""}` : "Only the ones you chose") : "Whatever your AI apps offer, new ones included"}
+          title={named.length ? (named.length === 1 ? "1 name" : `${named.length} names`) : saved ? (saved.length === 1 ? "1 model" : `${saved.length} models`) : "Every model"}
+          sub={named.length ? listed(named.map((a) => `${a.name} → ${nameOf(a.model)}`)) : saved ? (picked.length ? listed(picked) : "Only the ones you chose") : "Whatever your AI apps offer, new ones included"}
           end={<Button size="sm" onClick={begin}>Choose</Button>}
         />
       </div>
@@ -82,20 +102,50 @@ export function TeamAiModels() {
           <fieldset className={kit.choices}>
             <legend className="sr-only">Which models</legend>
             <label className={kit.choice}>
-              <input type="radio" name="team-models" checked={!only} onChange={() => setOnly(false)} />
+              <input type="radio" name="team-models" checked={mode === "every"} onChange={() => setMode("every")} />
               <span className={kit.rowText}>
                 <span className={kit.rowTitle}><span>Every model</span></span>
                 <span className={kit.rowSub}>Whatever your AI apps offer, new ones included.</span>
               </span>
             </label>
             <label className={kit.choice}>
-              <input type="radio" name="team-models" checked={only} onChange={() => setOnly(true)} />
+              <input type="radio" name="team-models" checked={only} onChange={() => setMode("only")} />
               <span className={kit.rowText}>
                 <span className={kit.rowTitle}><span>Only the ones you choose</span></span>
                 <span className={kit.rowSub}>A chat that was using another model asks with one of these from then on.</span>
               </span>
             </label>
+            <label className={kit.choice}>
+              <input type="radio" name="team-models" checked={mode === "names"} onChange={() => setMode("names")} />
+              <span className={kit.rowText}>
+                <span className={kit.rowTitle}><span>Your own names for them</span></span>
+                <span className={kit.rowSub}>Everyone picks from your names, like Tavo and Tavo Quick. Point a name at another model and everyone using it moves too.</span>
+              </span>
+            </label>
           </fieldset>
+          {mode === "names" && (
+            <div className={styles.aliases}>
+              {names.map((a, i) => (
+                <div key={a.key} className={styles.alias} role="group" aria-label={a.name.trim() || `Name ${i + 1}`}>
+                  <input className="input" value={a.name} maxLength={40} placeholder={i ? "Tavo Quick" : "Tavo"} aria-label="Name" autoComplete="off" onChange={(e) => change(a.key, { name: e.target.value })} />
+                  <Select className="input" value={a.model} aria-label="Model" onChange={(e) => change(a.key, { model: e.target.value })} disabled={models.isLoading}>
+                    <option value="" disabled>{models.isLoading ? "Getting the models…" : "Choose a model"}</option>
+                    {a.model && !all.some((m) => m.id === a.model) && <option value={a.model}>{a.model} (not offered now)</option>}
+                    {byMaker.map(([maker, list]) => (
+                      <optgroup key={maker} label={maker}>
+                        {list.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                      </optgroup>
+                    ))}
+                  </Select>
+                  <button type="button" className="icon-btn" aria-label={`Remove ${a.name.trim() || "this name"}`} onClick={() => setNames((was) => was.filter((o) => o.key !== a.key))}><Icon name="x" size={16} /></button>
+                  <input className="input" value={a.about} maxLength={120} placeholder="What it's for (optional)" aria-label="What it's for" autoComplete="off" onChange={(e) => change(a.key, { about: e.target.value })} />
+                </div>
+              ))}
+              {names.length < CHAT_ALIASES_MOST && <Button size="sm" variant="ghost" icon="plus" onClick={() => setNames((was) => [...was, blankName()])}>Add a name</Button>}
+              <p className={styles.aliasesNote}>Owners and admins see the model behind each name; everyone else sees only the name. Use names of your own, not another company's: nothing like GPT, Claude, Sonnet or Gemini.</p>
+              {models.error && <span className="field-error">{models.error.message}</span>}
+            </div>
+          )}
           {only && (
             <>
               <label className={styles.modelSearch}>
@@ -137,11 +187,13 @@ export function TeamAiModels() {
           )}
           {save.error && <span className="field-error">{(save.error as Error).message}</span>}
           <div className={styles.modelsFoot}>
-            <span>{only ? (chosen.size ? `${chosen.size} chosen` : "Choose at least one") : ""}</span>
-            <Button variant="primary" loading={save.isPending} disabled={only && !chosen.size} onClick={() => save.mutate()}>Save</Button>
+            <span>{only ? (chosen.size ? `${chosen.size} chosen` : "Choose at least one") : mode === "names" && !namesReady ? "Give each name a model" : ""}</span>
+            <Button variant="primary" loading={save.isPending} disabled={(only && !chosen.size) || (mode === "names" && !namesReady)} onClick={() => save.mutate()}>Save</Button>
           </div>
         </div>
       </Dialog>
     </>
   );
 }
+
+const blankName = (): ChatAlias => ({ key: crypto.randomUUID().slice(0, 8), name: "", about: "", model: "" });

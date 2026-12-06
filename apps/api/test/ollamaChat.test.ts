@@ -44,7 +44,7 @@ function turn(events: ChatEvent[], fields: Partial<Turn> = {}, url = OLLAMA_CLOU
     readOnly: false,
     model: { id: "ollama:qwen3:8b", service: "ollama", name: "qwen3:8b", about: "", cant: ["pdfs"] },
     thinking: "standard",
-    services: { claude: null, chatgpt: null, openrouter: null, ollama: { url, apiKey: url === OLLAMA_CLOUD ? "ol-key" : null, models: [SEES, BLIND] }, preferred: "chatgpt", only: null },
+    services: { claude: null, chatgpt: null, openrouter: null, ollama: { url, apiKey: url === OLLAMA_CLOUD ? "ol-key" : null, models: [SEES, BLIND] }, preferred: "chatgpt", only: null, aliases: [] },
     history: [row({ id: "q1", role: "user", reply_to: null, text: "What's open for Smith?", note: "It's Thursday." })],
     answer: row({}),
     emit: (event) => events.push(event),
@@ -242,7 +242,7 @@ describe("Ollama's models and addresses", () => {
   it("offers them in the chat, held to the models chosen for the team", () => {
     const env = {} as Env;
     const many = Array.from({ length: 9 }, (_, i): OllamaModel => ({ ...BLIND, name: `m${i}:latest` }));
-    const services = { claude: { apiKey: "k" }, chatgpt: null, openrouter: null, ollama: { url: "http://192.168.1.20:11434", apiKey: null, models: [SEES, ...many] }, preferred: "claude" as const, only: null };
+    const services = { claude: { apiKey: "k" }, chatgpt: null, openrouter: null, ollama: { url: "http://192.168.1.20:11434", apiKey: null, models: [SEES, ...many] }, preferred: "claude" as const, only: null, aliases: [] };
     const { models } = chatModels(env, services);
     // The menu's few; the rest are a search away.
     expect(models.filter((m) => m.service === "ollama")).toHaveLength(6);

@@ -107,7 +107,7 @@ function turn(level: Turn["access"]["level"], events: ChatEvent[], answer = row(
     readOnly: false,
     model: { id: "claude-sonnet-5-5", service: "claude", name: "Sonnet 5.5", about: "" },
     thinking: "standard",
-    services: { claude: { apiKey: "key" }, chatgpt: null, openrouter: null, preferred: "claude", ollama: null, only: null },
+    services: { claude: { apiKey: "key" }, chatgpt: null, openrouter: null, preferred: "claude", ollama: null, only: null, aliases: [] },
     history: [row({ id: "q1", role: "user", reply_to: null, text: "Note that Smith wants gutters", note: "It's Thursday." })],
     answer,
     emit: (event) => events.push(event),
