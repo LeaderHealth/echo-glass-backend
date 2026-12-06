@@ -97,7 +97,7 @@
 @media (prefers-reduced-motion: reduce) { .working { animation: none; } }
 
 /* What it looked at, folded by default. */
-.did { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; height: 28px; margin: 0 0 8px -8px; padding: 0 10px 0 8px; border: 0; border-radius: 8px; background: none; color: var(--text-3); font: inherit; font-size: var(--fs-13); font-weight: 500; cursor: pointer; }
+.did { display: inline-flex; vertical-align: top; align-items: center; gap: 7px; max-width: 100%; height: 28px; margin: 0 0 8px -8px; padding: 0 10px 0 8px; border: 0; border-radius: 8px; background: none; color: var(--text-3); font: inherit; font-size: var(--fs-13); font-weight: 500; cursor: pointer; }
 .did span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .did:hover { background: var(--fill-2); color: var(--ink); }
 .chevron { flex: none; transition: transform var(--dur-fast) var(--ease-out); }

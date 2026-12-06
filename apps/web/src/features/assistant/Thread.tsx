@@ -206,7 +206,6 @@ function Steps({ answer, working }: { answer: ChatMessage; working: boolean }) {
   return (
     <>
       <button type="button" className={styles.did} aria-expanded={open} onClick={() => setOpen(!open)} data-working={working || undefined}>
-        <Icon name="chevronRight" size={14} className={styles.chevron} />
         <span>{summary}</span>
       </button>
       {open && (
