@@ -32,7 +32,8 @@ const MAX_WAITING = 5;
 /** Requests that carry an email and a secret someone could guess: a password. The path as Auth's router reads it (authRoute). */
 export function isGuessable(method: string, url: URL, prefix: string): boolean {
   if (method.toUpperCase() !== "POST") return false;
-  return authRoute(url, prefix) === "/token" && url.searchParams.get("grant_type") === "password";
+  // Every grant_type, not the first: Auth skips one it can't read ("%zz", "a;b") and takes the next.
+  return authRoute(url, prefix) === "/token" && url.searchParams.getAll("grant_type").includes("password");
 }
 
 /**

@@ -37,7 +37,9 @@ setup.get("/setup", async (c) => {
   if (run?.state === "migrating") database = "starting";
   else if (run?.state === "failed") {
     database = "migration_failed";
-    migration = { problem: run.problem, detail: run.detail };
+    // Only the update's file name ("<file>: <the database's error>"): this page is public, and the
+    // database's own words are in the server's log (scripts/migrate.mjs).
+    migration = { problem: run.problem, detail: run.detail?.split(": ")[0] };
   } else database = connected ? await databaseStatus(env) : "not_connected";
 
   const ready = database === "ok";

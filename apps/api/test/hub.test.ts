@@ -1186,6 +1186,18 @@ describe("approving an estimate with options", () => {
     expect((await res.json()).error).toBe("This quote can't be approved anymore.");
   });
 
+  it("leaves an approval made while changes were being asked for, so the signed quote isn't reopened", async () => {
+    const quote = state.tables.quotes![0]!;
+    state.tables.messages = [];
+    let reads = 0;
+    // Sent when the request reads it; approved by the time it would change it.
+    Object.defineProperty(quote, "status", { get: () => (reads++ ? "approved" : "sent"), enumerable: true, configurable: true });
+    const res = await hub({ t: "quote", id: QUOTE }, "/request-changes", { message: "Could it be the cheaper roof?" });
+    expect(res.status).toBe(409);
+    expect(quote.status).toBe("approved");
+    expect(state.tables.messages).toEqual([]);
+  });
+
   it("matches the option and add-ons when their ids come in capitals", async () => {
     const posted = await picked(METAL, [L.snow]);
     const res = await hub({ t: "quote", id: QUOTE }, "/approve", {

@@ -47,7 +47,7 @@ import type { ToolContext } from "../assistant-tools/tool";
 import type { Env } from "../env";
 import { OpenAiProblem, pickModel, respondWithKey } from "../integrations/openai";
 import { chatWithOllama, isOllamaCloud, ollamaModels, OllamaProblem, ollamaWords, type OllamaModel, type OllamaServer } from "../integrations/ollama";
-import { completeWithKey, openRouterModels, OpenRouterProblem, type RouterModel } from "../integrations/openrouter";
+import { completeWithKey, openRouterModels, OpenRouterProblem, type RouterAnswer, type RouterModel } from "../integrations/openrouter";
 import { loadSecret } from "../integrations/tokens";
 import { ASSISTANT_INSTRUCTIONS, summarizeCall } from "../lib/assistants";
 import { HttpError } from "../lib/http";
@@ -443,7 +443,8 @@ const SYSTEM = [
 ].join("\n");
 
 /** Told with the levels that change things on its own (core chatAlwaysAsks). */
-const ALWAYS_ASKS = " Sending anything to a client, posting publicly, inviting someone and turning an automation on always wait for their OK.";
+const ALWAYS_ASKS =
+  " Sending anything to a client (answering their request to move a visit included), posting publicly, inviting someone, turning an automation on, and changing what clients read (the company's name and contact details, document terms, contract sections, booking forms) always wait for their OK.";
 const NEVER_TO_AI_ADDRESSES = " Nothing you send goes to an address you or another assistant put on file, and a rule that emails or texts clients is turned on by the person in Crewtavo.";
 
 const LEVEL_NOTE: Record<ChatAccess["level"], string> = {
@@ -653,7 +654,20 @@ async function changeOf(turn: Turn, call: Call): Promise<ChatChange> {
   if (parsed?.success && parsed.data && typeof parsed.data === "object") {
     for (const [key, value] of Object.entries(parsed.data as Record<string, unknown>)) if (!(key in args) && value === true) args[key] = value;
   }
-  return { id: call.id, tool: call.name, label: changeLabel(call.name), summary, details: changeDetails(args, await namesFor(turn.ctx.db, args)), state: "waiting" };
+  const details = changeDetails(args, await namesFor(turn.ctx.db, args));
+  // Its words and audience were saved in an earlier step, unasked: the card shows what goes out, not only the campaign's name.
+  if (call.name === "send_campaign" && typeof given.campaign_id === "string") details.push(...(await campaignWords(turn.ctx.db, turn.ctx.companyId, given.campaign_id)));
+  return { id: call.id, tool: call.name, label: changeLabel(call.name), summary, details, state: "waiting" };
+}
+
+/** A campaign's subject, words and how many clients it reaches, read as the person, for the card asking to send it. */
+export async function campaignWords(db: Db, companyId: string, id: string): Promise<Array<[string, string]>> {
+  const { data } = await db.from("campaigns").select("subject, body, audience").eq("company_id", companyId).eq("id", id).maybeSingle();
+  if (!data) return [];
+  const reach = await db.rpc("campaign_audience", { p_company_id: companyId, p_audience: data.audience });
+  // As any other field reads on the card: long words kept for it to fold, and cut short past that.
+  const words = changeDetails({ subject: data.subject.trim() || "(none)", message: data.body.trim() || "(none)" });
+  return reach.data ? [...words, ["Goes to", `${reach.data.length} ${reach.data.length === 1 ? "client" : "clients"}`]] : words;
 }
 
 /**
@@ -1092,19 +1106,26 @@ const OPENROUTER: Provider = {
     const sent = routerMessages(messages) as Array<{ content?: unknown }>;
     // A PDF for a model that doesn't read them itself is read by OpenRouter's free reader, never its paid one (its default).
     const reads = !listed?.files && sent.some((m) => Array.isArray(m.content) && m.content.some((part) => (part as { type?: string }).type === "file"));
-    const answer = await completeWithKey(
-      turn.env,
-      service.apiKey,
-      {
-        model: turn.model.id,
-        messages: [{ role: "system", content: SYSTEM }, ...sent],
-        tools: routerTools,
-        ...(effort ? { reasoning: { effort } } : {}),
-        ...(reads ? { plugins: [{ id: "file-parser", pdf: { engine: "cloudflare-ai" } }] } : {}),
-      },
-      180_000,
-      turn.stopped,
-    );
+    const request = {
+      model: turn.model.id,
+      messages: [{ role: "system", content: SYSTEM }, ...sent],
+      tools: routerTools,
+      ...(effort ? { reasoning: { effort } } : {}),
+      ...(reads ? { plugins: [{ id: "file-parser", pdf: { engine: "cloudflare-ai" } }] } : {}),
+    };
+    let answer: RouterAnswer;
+    try {
+      answer = await completeWithKey(turn.env, service.apiKey, request, 180_000, turn.stopped);
+    } catch (error) {
+      // Stopped before it answered, which never says what it used: what it was sent still counts against
+      // the person's budget, at the model's list price, as Claude's stopped answers do. Its words only, at
+      // about four characters a token (a picture's or a file's base64 isn't what it's charged for).
+      if (turn.stopped?.aborted) {
+        const read = Math.ceil(JSON.stringify(request, (_key, v: unknown) => (typeof v === "string" && v.startsWith("data:") ? "" : v)).length / 4);
+        await recordAiUse(turn.admin, turn.ctx, turn.model.id, { input: read, cached: 0, cacheWrite: 0, output: 0 }, listed?.price ? (read * listed.price.in) / 1_000_000 : 0);
+      }
+      throw error;
+    }
     const usage = answer.usage;
     const cached = usage?.prompt_tokens_details?.cached_tokens ?? 0;
     const tokens = { input: Math.max(0, (usage?.prompt_tokens ?? 0) - cached), cached, cacheWrite: 0, output: usage?.completion_tokens ?? 0 };

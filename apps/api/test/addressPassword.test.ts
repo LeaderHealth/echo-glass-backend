@@ -72,7 +72,7 @@ vi.mock("../src/integrations/railway", async (original) => ({
   authorizationUrl: () => "https://backboard.railway.com/oauth/auth?client_id=cid",
 }));
 const { app } = await import("../src/app");
-const { ADDRESS_PASSWORD, RAILWAY_PASSWORD } = await import("../src/routes/address");
+const { ADDRESS_PASSWORD, OWNER_CHOOSES, RAILWAY_PASSWORD } = await import("../src/routes/address");
 const { WRONG_PASSWORD } = await import("../src/lib/auth");
 
 const CO = "00000000-0000-4000-8000-0000000000c6";
@@ -87,11 +87,11 @@ const env = {
   RAILWAY_PROJECT_ID: "proj-1",
 } as Env;
 
-const post = (path: string, body: object) => {
+const post = (path: string, body: object, role = "owner") => {
   // Nothing here should reach the network: Railway and Auth are stood in for above.
   vi.stubGlobal("fetch", async () => Response.json([]));
   state.tables = {
-    memberships: [{ company_id: CO, user_id: "viewer", active: true, role: "owner", role_id: null, subcontractor_id: null }],
+    memberships: [{ company_id: CO, user_id: "viewer", active: true, role, role_id: null, subcontractor_id: null }],
     companies: [{ id: CO, name: "Green Lawn" }],
   };
   return app.request(path, { method: "POST", headers: { Authorization: "Bearer token", "X-Company-Id": CO, "Content-Type": "application/json" }, body: JSON.stringify(body) }, env);
@@ -125,6 +125,14 @@ describe("choosing the web address", () => {
     const res = await post("/api/address/start", { domain: "crm.greenlawn.com", password: RIGHT });
     expect(res.status).toBe(200);
     expect(state.started).toEqual(["crm.greenlawn.com"]);
+  });
+
+  it("is the owner's alone: an admin's domain could catch the owner's own reset links", async () => {
+    const res = await post("/api/address/start", { domain: "crm.someone-else.test", password: RIGHT }, "admin");
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: OWNER_CHOOSES });
+    expect(state.tries).toEqual([]);
+    expect(state.started).toEqual([]);
   });
 });
 

@@ -4,6 +4,7 @@ import { app } from "../src/app";
 import type { Env } from "../src/env";
 import { NO_APP_URL } from "../src/lib/http";
 import { MIN_RECOVERY_CODE, newSpareKeys, normalizeSpareKey, RECOVERY_WINDOW_MS, recoverySetting, spareKeyHash } from "../src/lib/recovery";
+import { REACHES_MORE } from "../src/services/team";
 
 const base: Env = {
   SUPABASE_URL: "https://abcd1234.supabase.co",
@@ -270,8 +271,12 @@ describe("the team's record of reset links and new spare keys", () => {
   const token = `${part({ alg: "HS256", typ: "JWT" })}.${part({ sub: PAT, role: "authenticated", exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`;
   const headers = { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "X-Company-Id": CO };
 
-  /** Pat owns the company and Sam works in it; activity rows are kept with the key that wrote them. */
-  function supabase() {
+  const PEOPLE_ONLY = "44444444-4444-4444-8444-444444444444";
+  /**
+   * Pat owns the company (or is `pat`) and Sam works in it at `sam`'s level; the People only role
+   * reaches just the team. Activity rows are kept with the key that wrote them.
+   */
+  function supabase({ pat = { role: "owner", role_id: null as string | null }, sam = "field_crew" } = {}) {
     const activity: Array<{ key: string | null; row: Record<string, unknown> }> = [];
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -283,8 +288,9 @@ describe("the team's record of reset links and new spare keys", () => {
       if (url.endsWith("/auth/v1/user")) return Response.json({ id: PAT, aud: "authenticated" });
       if (url.includes("/rpc/rate_limit_hit")) return Response.json(true);
       if (url.includes("/rpc/spare_keys_replace")) return Response.json(8);
-      if (url.includes("/rest/v1/memberships") && url.includes(`user_id=eq.${SAM}`)) return Response.json([{ company_id: CO, role: "field_crew", active: true }]);
-      if (url.includes("/rest/v1/memberships")) return Response.json([{ company_id: CO, role: "owner", role_id: null, subcontractor_id: null }]);
+      if (url.includes("/rest/v1/memberships") && url.includes(`user_id=eq.${SAM}`)) return Response.json([{ company_id: CO, role: sam, role_id: null, active: true }]);
+      if (url.includes("/rest/v1/memberships")) return Response.json([{ company_id: CO, ...pat, subcontractor_id: null }]);
+      if (url.includes(`/rest/v1/company_roles`) && url.includes(`id=eq.${PEOPLE_ONLY}`)) return Response.json([{ permissions: ["team"] }]);
       if (url.includes("/rest/v1/profiles") && url.includes(`user_id=eq.${SAM}`)) return Response.json([{ email: "sam@example.com", full_name: "Sam Crew" }]);
       if (url.includes("/rest/v1/profiles")) return Response.json([{ email: "pat@example.com", full_name: "Pat Owner" }]);
       if (url.includes("/rest/v1/companies")) return Response.json([{ name: "Green Lawn", email: null }]);
@@ -307,6 +313,17 @@ describe("the team's record of reset links and new spare keys", () => {
     expect(activity).toEqual([
       { key: "sb_secret_test", row: { company_id: CO, actor_id: PAT, verb: "member.password_link", subject_type: "member", subject_id: SAM, summary: "Pat Owner made a password reset link for Sam Crew" } },
     ]);
+  });
+
+  it("isn't for someone who reaches parts of Crewtavo the admin making it can't, which the link would hand over", async () => {
+    const pat = { role: "admin", role_id: PEOPLE_ONLY };
+    const activity = supabase({ pat, sam: "office" });
+    const res = await app.request(`/api/team/${SAM}/password-link`, { method: "POST", headers }, base);
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe(REACHES_MORE);
+    expect(activity).toEqual([]);
+    supabase({ pat, sam: "field_crew" });
+    expect((await app.request(`/api/team/${SAM}/password-link`, { method: "POST", headers }, base)).status).toBe(200);
   });
 
   it("records new spare keys as the server, with who made them", async () => {

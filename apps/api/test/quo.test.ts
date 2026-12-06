@@ -25,6 +25,15 @@ vi.mock("../src/lib/supabase", async (original) => ({
   userClient: () => current.db,
 }));
 
+// A texted picture comes through the public-internet guard (lib/publicHttp.ts, its own tests); here, from the fake Quo.
+vi.mock("../src/lib/publicHttp", async (original) => ({
+  ...(await original<typeof import("../src/lib/publicHttp")>()),
+  publicDownload: async (link: string) => {
+    const res = await fetch(link);
+    return res.ok ? { type: res.headers.get("content-type") ?? "", bytes: Buffer.from(await res.arrayBuffer()) } : null;
+  },
+}));
+
 const env: Env = {
   SUPABASE_URL: "https://example.supabase.co",
   SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",

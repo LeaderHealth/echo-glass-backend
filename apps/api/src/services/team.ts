@@ -4,7 +4,7 @@
  * rules hold (only owners make owners, nobody gives more than they have); the account itself, and
  * the one-time link to set it up, are made with the server's key.
  */
-import { adminLevel, isPlaceholderEmail, isRole, isSubLogin, SUB_LOGIN_MARK, type Role } from "@crewtavo/core";
+import { adminLevel, isPlaceholderEmail, isRole, isSubLogin, memberPermissions, SUB_LOGIN_MARK, type Role } from "@crewtavo/core";
 import type { Env } from "../env";
 import { emailAuthLink } from "../lib/auth";
 import { renderEmail } from "../lib/email";
@@ -34,6 +34,19 @@ export async function adminAccess(db: Db, companyId: string, role: string, roleI
   const custom = must(await db.from("company_roles").select("base_role, permissions").eq("id", roleId).eq("company_id", companyId).maybeSingle(), "That role no longer exists.");
   return adminLevel(custom.base_role, custom.permissions);
 }
+
+/**
+ * Whether someone reaches an area of Crewtavo that `mine` (the asker's own areas) leaves out. A way
+ * into their account, a reset or invite link, would hand those areas over, so it's for someone who
+ * has them all, as only they could give that access (the database's rule for roles).
+ */
+export async function reachesMore(db: Db, companyId: string, role: Role, roleId: string | null, mine: readonly string[]): Promise<boolean> {
+  const custom = roleId ? must(await db.from("company_roles").select("permissions").eq("id", roleId).eq("company_id", companyId).maybeSingle(), "That role no longer exists.").permissions : null;
+  return memberPermissions(role, custom).some((area) => !mine.includes(area));
+}
+
+/** Said when reachesMore stops a link. */
+export const REACHES_MORE = "They can reach parts of Crewtavo you can't, so the owner has to make their link.";
 
 /**
  * Once the giver has confirmed their password: for a minute, the database lets their own changes give

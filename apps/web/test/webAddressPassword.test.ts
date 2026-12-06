@@ -10,8 +10,16 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it } from "vitest";
-import { ChooseAddress, ConnectRailway, RailwayTokenForm, Waiting } from "../src/features/settings/WebAddressSettings";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+// Who's signed in: only the owner chooses the address (apps/api/src/routes/address.ts).
+// No session at all is the setup step, which only the owner sees.
+const viewer = vi.hoisted(() => ({ role: "owner" as string | null }));
+vi.mock("@/lib/session", async (original) => ({ ...(await original<typeof import("../src/lib/session")>()), useSessionIfAny: () => (viewer.role ? { role: viewer.role } : null) }));
+const { ChooseAddress, ConnectRailway, RailwayTokenForm, Waiting } = await import("../src/features/settings/WebAddressSettings");
+afterEach(() => {
+  viewer.role = "owner";
+});
 
 const OVERVIEW: AddressOverview = {
   current: "https://crewtavo-production.up.railway.app",
@@ -29,6 +37,16 @@ describe("moving where Crewtavo's links point", () => {
     expect(html).toContain("Choose your address");
     expect(html).toContain("Your Crewtavo password");
     expect(html).toMatch(/<input[^>]*type="password"[^>]*autoComplete="current-password"[^>]*required=""/);
+  });
+
+  it("is the owner's to choose: an admin is told so, with nothing to fill in", () => {
+    viewer.role = "admin";
+    const html = render(createElement(ChooseAddress, { overview: OVERVIEW, onDone: () => undefined }));
+    expect(html).toContain("Only the owner can choose Crewtavo&#x27;s web address");
+    expect(html).not.toContain("Your Crewtavo password");
+    // The setup step, before there's a session: the owner's.
+    viewer.role = null;
+    expect(render(createElement(ChooseAddress, { overview: OVERVIEW, onDone: () => undefined }))).toContain("Your Crewtavo password");
   });
 
   it("and with a Railway project token", () => {

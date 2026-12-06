@@ -51,6 +51,13 @@ describe("sign-in guard", () => {
     expect(isGuessable("POST", url("/tokens?grant_type=password"), "/auth/v1")).toBe(false);
   });
 
+  it("knows a password sign-in behind a grant_type Auth skips, since Auth reads the next one", () => {
+    const url = (path: string) => new URL(`http://x/auth/v1${path}`);
+    for (const query of ["grant_type=%zz&grant_type=password", "grant_type=a;b&grant_type=password", "grant_type=refresh_token&grant_type=password", "grant%5Ftype=password"]) {
+      expect(isGuessable("POST", url(`/token?${query}`), "/auth/v1"), query).toBe(true);
+    }
+  });
+
   it("pauses an account after 10 wrong passwords, without passing more guesses on", async () => {
     fakeLimiter();
     const { send, seen } = gotrue();

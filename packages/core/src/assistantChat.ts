@@ -45,16 +45,30 @@ export function runsWithoutAsking(access: ChatAccess, area: AssistantArea, delet
 }
 
 /**
- * Changes that reach someone outside the business, or the public: sending to a client, posting,
- * inviting someone, and turning a rule on (from then on it acts by itself). Below Full access they
- * wait for an OK whatever the level lets it change on its own.
+ * Changes that reach someone outside the business, or the public: sending to a client (answering
+ * their request to move a visit emails them), posting, inviting someone, and turning a rule on (from
+ * then on it acts by itself). So do the words clients read on what's sent to them later and on the
+ * business's public forms: document terms, contract sections, booking forms, and the company's name
+ * and contact details (CLIENT_FACING_DETAILS), whose email is the reply-to on every quote and
+ * invoice. Below Full access they wait for an OK whatever the level lets it change on its own, so
+ * nothing an AI read somewhere goes out, or into what goes out, without the person seeing it.
  */
-export const CHAT_REACHES_OUT: readonly string[] = ["send_quote", "send_invoice", "send_reminders", "send_campaign", "request_review", "request_referral", "reply_to_review", "create_social_post", "invite_person"];
+export const CHAT_REACHES_OUT: readonly string[] = [
+  "send_quote", "send_invoice", "send_reminders", "send_campaign", "request_review", "request_referral", "reply_to_review", "create_social_post", "invite_person",
+  "answer_change_request", "save_document_template", "save_contract_section", "save_booking_form",
+];
+/** Of update_company_settings, what clients see: on every quote, invoice and email, and as where their replies go. */
+export const CLIENT_FACING_DETAILS: readonly string[] = ["name", "phone", "email", "website", "address"];
 /** What waits for an OK even at Full access: a campaign goes to many clients at once, and can't be taken back. */
 export const FULL_ACCESS_ASKS: readonly string[] = ["send_campaign"];
 export function chatAlwaysAsks(level: ChatLevel, tool: string, input: unknown): boolean {
   if (level === "full") return FULL_ACCESS_ASKS.includes(tool);
-  return CHAT_REACHES_OUT.includes(tool) || (tool === "save_automation" && (input as { enabled?: unknown } | null)?.enabled === true);
+  const given = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  return (
+    CHAT_REACHES_OUT.includes(tool) ||
+    (tool === "save_automation" && given.enabled === true) ||
+    (tool === "update_company_settings" && CLIENT_FACING_DETAILS.some((field) => Object.hasOwn(given, field)))
+  );
 }
 
 /** How long it thinks before answering. */

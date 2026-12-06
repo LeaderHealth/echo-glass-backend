@@ -261,6 +261,20 @@ describe("a client books a time", () => {
     expect(quiet.texts()).toEqual([]);
   });
 
+  it("answers by what was typed and whether the business emails and texts, never by the client's record, so a stranger can't tell a client's number or address from a new one", async () => {
+    const answer = async (typed: object) => {
+      const db = database();
+      const body = await (await post(FORM, { name: "Someone", address: lead.address, starts_at: nine, ...typed }, connectedFrom("203.0.113.9", texting))).json();
+      return { emailedTo: db.emails().map((e) => e.to), texts: db.texts().length, emailed: body.booking.emailed, texted: body.booking.texted };
+    };
+    // Only Bob's number: he's matched by it, and the confirmation still goes to his email on file, which the answer doesn't say.
+    expect(await answer({ phone: "540-555-0177" })).toEqual({ emailedTo: [["bob@example.com"]], texts: 1, emailed: false, texted: true });
+    // His number with a made-up address: nothing goes to that address, and the answer is the one a new lead gets.
+    expect(await answer({ email: "made-up@example.net", phone: "540-555-0177" })).toEqual({ emailedTo: [["bob@example.com"]], texts: 1, emailed: true, texted: true });
+    // His address with another number: the same answer again, whichever number the text went to.
+    expect(await answer({ email: "bob@example.com", phone: "540-555-0199" })).toMatchObject({ emailed: true, texted: true });
+  });
+
   it("keeps where the number came from when it's given on a form of a business that texts", async () => {
     const noted = (db: ReturnType<typeof database>) => db.calls.filter((c) => c.method === "PATCH" && c.path === "clients").map((c) => [c.url.searchParams.get("id"), c.body.sms_consent_source, typeof c.body.sms_consent_at]);
     // The number typed is the one on their record: noted as given on the booking form.

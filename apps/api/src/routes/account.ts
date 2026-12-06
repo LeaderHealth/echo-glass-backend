@@ -19,7 +19,7 @@ import { saveLetterheadPicture } from "../services/letterhead";
 import { emailCodesOffered, textCodesOffered } from "../services/signInCodes";
 import { removeLogo, setLogo } from "../services/logo";
 import { removePhoto, setPhoto } from "../services/photos";
-import { adminAccess, allowAdminGrant, invitePerson, inviteStatus, sendInvite, welcomeLink, type TeamScope } from "../services/team";
+import { adminAccess, allowAdminGrant, invitePerson, inviteStatus, REACHES_MORE, reachesMore, sendInvite, welcomeLink, type TeamScope } from "../services/team";
 import { clientIp } from "../lib/visitor";
 import { railwayNeeded, setRailwaySetup } from "../services/railway";
 import { emailOwners, tellOwners } from "./apps";
@@ -763,6 +763,7 @@ account.post("/team/:userId/invite-link", requireUser, requireCompany(ADMINS, "t
   if (member.role === "subcontractor") throw new HttpError(400, "A sub signs in with a link from their page under Subs.");
   // As with changing their role, only an owner acts for an owner.
   if (member.role === "owner" && role !== "owner") throw new HttpError(403, "Only an owner can do that for another owner.");
+  if (await reachesMore(c.var.db, companyId, member.role as Role, member.role_id, c.var.permissions)) throw new HttpError(403, REACHES_MORE);
   // A link into an account with admin-level access asks for the password, as giving that access does.
   const adminAccount = await adminAccess(c.var.db, companyId, member.role, member.role_id);
   if (adminAccount) await confirmAdminGrant(c, await passwordIn(c));

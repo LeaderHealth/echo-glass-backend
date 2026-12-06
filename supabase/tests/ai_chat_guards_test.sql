@@ -126,6 +126,22 @@ select taic.check((select source from public.time_entry_changes where entry_id =
   'time the chat adds for someone is on record as an assistant''s, and time a person adds as theirs');
 select taic.check(exists (select 1 from public.notifications where company_id = :'co' and user_id = :'owner' and title = 'An AI assistant changed your team'),
   'and the owners hear when the chat changes someone''s role');
+
+-- Crew lead or field crew, and no more (20261205100300_ai_chat_gives_crew_access.sql): a custom role
+-- the crew has, moved to office level, would move them with it (private.sync_role_level).
+insert into public.company_roles (company_id, name, base_role, permissions) values (:'co', 'Helper', 'field_crew', '{}') returning id as helper \gset
+update public.memberships set role_id = :'helper' where company_id = :'co' and user_id = :'crew';
+set local role authenticated;
+select taic.as_request(:'owner', 'chat');
+select taic.check(taic.error_of(format('update public.company_roles set base_role = %L where id = %L', 'office', :'helper'))
+    like '42501: An AI assistant only gives crew lead or field crew access%', 'the chat doesn''t move a role people have above crew lead');
+select taic.check(taic.error_of(format('update public.memberships set role = %L, role_id = null where company_id = %L and user_id = %L', 'office', :'co', :'crew'))
+    like '42501: An AI assistant only gives crew lead or field crew access%', 'nor give anyone office access');
+select taic.check(taic.error_of(format('update public.company_roles set base_role = %L where id = %L', 'crew_lead', :'helper')) = 'none', 'but moves one between the crew''s levels');
+select taic.as_request(:'owner', null);
+select taic.check(taic.error_of(format('update public.company_roles set base_role = %L where id = %L', 'office', :'helper')) = 'none', 'and the owner moves it to office in Crewtavo');
+reset role;
+select taic.check((select role::text from public.memberships where company_id = :'co' and user_id = :'crew') = 'office', 'taking the people who have it along');
 rollback;
 
 \o

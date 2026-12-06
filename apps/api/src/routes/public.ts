@@ -918,11 +918,14 @@ publicRoutes.post("/hub/:token/request-changes", async (c) => {
   const admin = adminClient(c.env);
   const quote = must(await admin.from("quotes").select("client_id, status").eq("company_id", l.c).eq("id", l.id).maybeSingle(), "Quote not found.");
   if (quote.status !== "sent") throw new HttpError(409, "This quote isn't waiting for a response.");
+  // Only while it's still sent: an approval at the same moment isn't undone, nor a second one let in after.
+  const moved = await admin.from("quotes").update({ status: "changes_requested" }).eq("company_id", l.c).eq("id", l.id).eq("status", "sent").select("id");
+  if (moved.error) throw dbError(moved.error);
+  if (!moved.data?.length) throw new HttpError(409, "This quote isn't waiting for a response.");
   await admin.from("messages").insert({
     company_id: l.c, client_id: quote.client_id, channel: "note", direction: "in", status: "received",
     subject: "Changes requested", body: body.message, related_type: "quote", related_id: l.id, sent_by: null,
   });
-  await admin.from("quotes").update({ status: "changes_requested" }).eq("id", l.id);
   kickAutomations(c, l.c);
   return c.json({ status: "changes_requested" });
 });
@@ -1297,7 +1300,7 @@ publicRoutes.post("/public/forms/:company/:form", async (c) => {
     // They always hear about a time they picked themselves; the "visit booked" rule then stays quiet.
     const told = await confirmBooking(
       c.env, admin,
-      { companyId: company.id, clientId: made.client_id, requestId: made.request_id, visitId: made.visit_id, title, startsAt: made.starts_at, booked: made.booked, text: Boolean(body.phone) },
+      { companyId: company.id, clientId: made.client_id, requestId: made.request_id, visitId: made.visit_id, title, startsAt: made.starts_at, booked: made.booked, text: Boolean(body.phone), typed: { email: body.email ?? undefined, phone: body.phone ?? undefined } },
       appUrl(c),
     );
     if (made.visit_id) await callOffBookedNotice(admin, made.visit_id);

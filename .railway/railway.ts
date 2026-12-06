@@ -87,6 +87,8 @@ export default defineRailway(() => {
       GOTRUE_MAILER_OTP_LENGTH: "10",
       GOTRUE_EXTERNAL_PHONE_ENABLED: "false",
       GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: "false",
+      // As Crewtavo asks for (POST /api/account/password); Auth's own default is 6.
+      GOTRUE_PASSWORD_MIN_LENGTH: "8",
       GOTRUE_JWT_SECRET: jwtSecret,
       GOTRUE_JWT_EXP: "3600",
       GOTRUE_JWT_AUD: "authenticated",

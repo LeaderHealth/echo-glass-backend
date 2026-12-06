@@ -11,7 +11,7 @@ import type { AddressInfo } from "node:net";
 import type { HttpBindings } from "@hono/node-server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
-import { EMAIL_CHANGE_STALE, gateway, MAX_AUTH_BODY, MAX_REST_BODY, NO_S3, PASSWORD_LINK_STALE, safeFile, storesFile, unsizedUpload } from "../src/lib/gateway";
+import { gateway, MAX_AUTH_BODY, MAX_REST_BODY, NO_S3, NO_SIGN_IN_CHANGE, PASSWORD_LINK_STALE, PASSWORD_TOO_SHORT, safeFile, storesFile, unsizedUpload } from "../src/lib/gateway";
 import { NO_AUTH_MAIL, sealAuthToken } from "../src/lib/signInGuard";
 import { BIGGER_THAN_SAID, LINK_RUN_OUT, UPLOADS_PAUSED, type PublicUploads, type UploadRecord } from "../src/lib/publicUploads";
 import { COUNTED_EVERY, forgetStorageUsage, ONE_REQUEST, type StorageSnapshot } from "../src/lib/storageLimits";
@@ -765,16 +765,23 @@ describe("a new password straight through Auth", () => {
     expect(JSON.parse((await res.json()).text)).toEqual({ data: { full_name: "Ana" } });
   });
 
-  it("keeps the email and phone to the same rule, so a session can't move them and get itself a link", async () => {
-    for (const body of [{ email: "someone@else.test" }, { EMAIL: "someone@else.test" }, { phone: "+15555550100" }]) {
-      const res = await put(session("password"), JSON.stringify(body));
-      expect(res.status).toBe(403);
-      expect((await res.json()).msg).toBe(EMAIL_CHANGE_STALE);
-    }
+  it("wants 8 characters or more, as Crewtavo does, whatever Auth was set up with", async () => {
+    const res = await put(session("recovery", 60), JSON.stringify({ password: "1234567" }));
+    expect(res.status).toBe(422);
+    expect((await res.json()).msg).toBe(PASSWORD_TOO_SHORT);
     expect(reached).toEqual([]);
-    const res = await put(session("magiclink", 60), JSON.stringify({ email: "new@crew.test" }));
-    expect(res.status).toBe(200);
-    expect(JSON.parse((await res.json()).text)).toEqual({ email: "new@crew.test" });
+  });
+
+  it("refuses a new email or phone, even right after a sign-in link, so a session can't move the account to itself, and says so instead of answering as if it were done", async () => {
+    for (const token of [session("password"), session("magiclink", 60)]) {
+      for (const body of [{ email: "someone@else.test" }, { EMAIL: "someone@else.test" }, { phone: "+15555550100" }, { Phone: "+15555550100" }]) {
+        const res = await put(token, JSON.stringify({ ...body, data: { full_name: "Ana" } }));
+        expect(res.status).toBe(403);
+        expect((await res.json()).msg).toBe(NO_SIGN_IN_CHANGE);
+      }
+    }
+    // Nothing of the request reaches Auth, the name it came with included.
+    expect(reached).toEqual([]);
   });
 
   it("leaves the rest of the account alone", async () => {

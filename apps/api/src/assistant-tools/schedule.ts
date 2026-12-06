@@ -184,9 +184,10 @@ export const scheduleTools = {
   }),
   answer_change_request: tool({
     description:
-      "Approve or decline a client's request to move or cancel a visit (list_change_requests). Approving moves the visit to the time they asked for, or cancels it; for a recurring job, only that visit. A request in their own words, with no time, is approved after moving the visit with update_visit. Declining leaves the visit as it is; note is said to the client. The client is emailed either way, when email is set up.",
-    input: z.object({ request_id: z.uuid(), approve: z.boolean(), note: z.string().trim().max(2000).optional().describe("For a decline: what to tell the client."), ...companyArg }),
+      "Approve or decline a client's request to move or cancel a visit (list_change_requests). Approving moves the visit to the time they asked for, or cancels it; for a recurring job, only that visit. A request in their own words, with no time, is approved after moving the visit with update_visit. Declining leaves the visit as it is. The client is emailed either way, when email is set up, in Crewtavo's own words: an assistant adds none of its own to what a client is sent, so anything more is said from Crewtavo.",
+    // No note of the AI's own: a request is the client's words, and what an AI read there mustn't be what's emailed back.
+    input: z.object({ request_id: z.uuid(), approve: z.boolean(), ...companyArg }),
     area: "schedule",
-    run: (ctx, a) => answerVisitChange(scopeOf(ctx), ctx.env, a.request_id, { approve: a.approve, note: a.note }, ctx.origin || null),
+    run: (ctx, a) => answerVisitChange(scopeOf(ctx), ctx.env, a.request_id, { approve: a.approve }, ctx.origin || null),
   }),
 };

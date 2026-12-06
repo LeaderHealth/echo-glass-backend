@@ -155,7 +155,7 @@ function steps(s: SetupStatus): { title: string; summary: string; steps: ReactNo
         ]);
       default:
         return fail("Setting up the database failed. This is a problem in Crewtavo itself, not in anything you did.", [
-          <>Send this to whoever supports your Crewtavo: <Code>{s.migration?.detail ?? "unknown error"}</Code></>,
+          <>Send this to whoever supports your Crewtavo, with Crewtavo's log, which has the database's full error: <Code>{s.migration?.detail ?? "unknown error"}</Code></>,
           <>Once it's fixed, redeploy. Your data is safe: each step either finishes completely or not at all.</>,
         ]);
     }

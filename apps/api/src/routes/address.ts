@@ -7,7 +7,8 @@
  *   DELETE /api/address                  stop setting it up
  *   POST   /api/address/cloudflare       add the records in Cloudflare with a one-time token
  *   GET    /.well-known/crewtavo-instance  this instance's fingerprint (lib/address.ts)
- * Only owners and admins, and only in an instance (one business per deployment). Railway access,
+ * Only owners and admins, and only in an instance (one business per deployment); only the owner
+ * chooses a new address. Railway access,
  * which lets Crewtavo add the address and switch over by itself, is routes/railway.ts. The address
  * is where every reset, invite and client link points, so choosing one asks for the person's
  * password, as connecting Railway does: a session left open somewhere can't move it.
@@ -43,6 +44,8 @@ function plain(error: unknown): never {
 
 const domainBody = z.object({ domain: z.string().trim().min(1).max(300) });
 
+/** Choosing the address as anyone but the owner. */
+export const OWNER_CHOOSES = "Only the owner can choose Crewtavo's web address, since every link it sends points there, the owner's own password resets included.";
 /** Choosing the address without the password. */
 export const ADDRESS_PASSWORD = "Enter your password to change Crewtavo's web address.";
 /** Connecting Railway, which switches the address by itself, without the password. */
@@ -69,6 +72,8 @@ address.post("/address/check", ...admins, async (c) => {
 });
 
 address.post("/address/start", ...admins, async (c) => {
+  // An admin moving it to a domain of theirs could later catch the owner's own reset links there.
+  if (c.var.role !== "owner") throw new HttpError(403, OWNER_CHOOSES);
   const { domain, password } = await readJson(c, domainBody.extend({ password: passwordField }));
   await confirmAddressChange(c, password);
   return c.json(await startChange(c.env, adminClient(c.env), c.var.companyId, c.var.userId, domain).catch(plain));

@@ -24,6 +24,7 @@ import { phoneMatchKey } from "@crewtavo/core/recipients";
 import type { Env } from "../env";
 import { allow } from "../lib/limit";
 import { reportError } from "../lib/monitoring";
+import { publicDownload } from "../lib/publicHttp";
 import { QuoError, quoKeptMark, quoRequest, type QuoAccount } from "../lib/quo";
 import type { Db } from "../lib/supabase";
 import { receiveText, tellOffice, UNKNOWN_PER_COMPANY, UNKNOWN_PER_NUMBER } from "./inboundTexts";
@@ -133,7 +134,7 @@ export function textWords(text: string | null, pictures: number): string {
  * it was filed isn't filed twice), then its pictures kept, after Quo has its answer (`later`).
  * Returns the companies whose automations should look.
  */
-async function textCameIn(env: Env, admin: Db, account: QuoAccount, event: QuoEvent, fetcher: FetchLike, later: (work: Promise<unknown>) => void): Promise<string[]> {
+async function textCameIn(env: Env, admin: Db, account: QuoAccount, event: QuoEvent, later: (work: Promise<unknown>) => void): Promise<string[]> {
   const r = event.data?.resource ?? {};
   const ctx = event.data?.context ?? {};
   const from = str(ctx.senderIdentifier);
@@ -153,16 +154,17 @@ async function textCameIn(env: Env, admin: Db, account: QuoAccount, event: QuoEv
   const word = smsKeyword(text);
   const phrase = !word && asksToStopTexts(text);
   const touched = await receiveText(admin, { from, body, sid: id, keyword: phrase ? "stop" : word, phrase }, [account.companyId]);
-  if (media.length) later(keepPictures(env, admin, account.companyId, id, media, fetcher).catch((error) => reportError(error, { feature: "quo-pictures" })));
+  if (media.length) later(keepPictures(env, admin, account.companyId, id, media).catch((error) => reportError(error, { feature: "quo-pictures" })));
   return touched;
 }
 
 /**
  * A text's pictures, kept in the files of the client (or clients) it was filed under, with a
  * caption saying who texted it and when. Only pictures, a few at most, and within a day's share; a
- * text from a number nobody knows keeps its words only.
+ * text from a number nobody knows keeps its words only. Fetched from the public internet only
+ * (publicDownload), redirects and all: the link is the text's, not Crewtavo's.
  */
-async function keepPictures(env: Env, admin: Db, companyId: string, messageId: string, media: Array<{ url?: unknown; type?: unknown }>, fetcher: FetchLike) {
+async function keepPictures(env: Env, admin: Db, companyId: string, messageId: string, media: Array<{ url?: unknown; type?: unknown }>) {
   const { data: rows } = await admin.from("messages").select("client_id, from_name, created_at").eq("company_id", companyId).eq("external_id", messageId).eq("channel", "sms").limit(CONTACT_CLIENTS);
   if (!rows?.length) return;
   const { data: names } = await admin.from("clients").select("id, display_name").eq("company_id", companyId).in("id", rows.map((r) => r.client_id!));
@@ -171,15 +173,12 @@ async function keepPictures(env: Env, admin: Db, companyId: string, messageId: s
     const url = str(item.url);
     if (!url || !/^https:\/\//.test(url)) continue;
     if (!(await allow(env, `quo-pictures:${companyId}`, PICTURES_PER_DAY, DAY_MS / 1000))) return;
-    const res = await fetcher(url, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
-    if (!res?.ok) continue;
-    const type = (res.headers.get("content-type") ?? str(item.type) ?? "").split(";")[0]!.trim().toLowerCase();
+    const got = await publicDownload(url, PICTURE_BYTES, AbortSignal.timeout(20_000)).catch(() => null);
+    if (!got?.bytes.length) continue;
+    const type = (got.type || (str(item.type) ?? "")).split(";")[0]!.trim().toLowerCase();
     const ext = { "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp", "image/heic": "heic", "image/heif": "heif" }[type];
     if (!ext) continue;
-    const length = Number(res.headers.get("content-length") ?? 0);
-    if (length > PICTURE_BYTES) continue;
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    if (!bytes.length || bytes.length > PICTURE_BYTES) continue;
+    const bytes = new Uint8Array(got.bytes);
     n++;
     for (const row of rows) {
       const path = `${companyId}/client/${row.client_id}/text-${messageId.replace(/[^A-Za-z0-9_-]/g, "")}-${n}.${ext}`;
@@ -592,7 +591,7 @@ export async function handleQuoEvent(
   if (str(ctx.phoneNumberId) !== account.settings.phone_number_id) return [];
   switch (event.type) {
     case "message.received":
-      return textCameIn(env, admin, account, event, fetcher, later);
+      return textCameIn(env, admin, account, event, later);
     case "message.delivered":
     case "message.failed":
     case "message.undelivered":

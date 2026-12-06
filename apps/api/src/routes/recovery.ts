@@ -18,7 +18,7 @@ import { allow } from "../lib/limit";
 import { emailReady, sendEmail } from "../lib/notify";
 import { accountCanEmail, accountForEmail, recoverySetting, replaceSpareKeys, spareKeyHash, usedCodeName } from "../lib/recovery";
 import { adminClient } from "../lib/supabase";
-import { adminAccess } from "../services/team";
+import { adminAccess, REACHES_MORE, reachesMore } from "../services/team";
 import { clientIp } from "../lib/visitor";
 
 export const recovery = new Hono<AppEnv>();
@@ -52,6 +52,7 @@ recovery.post("/team/:userId/password-link", requireUser, requireCompany(ADMINS,
   if (!canMakeResetLink(role, here.role)) {
     throw new HttpError(403, role === "owner" ? "Another owner has to reset their own password." : "Only the owner can make a reset link for an admin or the owner.");
   }
+  if (await reachesMore(admin, companyId, here.role, here.role_id, c.var.permissions)) throw new HttpError(403, REACHES_MORE);
   // Their account may unlock other businesses too; that isn't this company's to hand out.
   if (memberships.some((m) => m.company_id !== companyId)) {
     throw new HttpError(403, "This person also uses Crewtavo with another business, so they need to reset their password themselves.");

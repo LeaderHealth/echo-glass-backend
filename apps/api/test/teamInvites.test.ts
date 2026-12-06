@@ -7,7 +7,8 @@ import { NO_APP_URL } from "../src/lib/http";
 // (`team`), and other businesses the person belongs to (`elsewhere`). Accounts live in `accounts`.
 const state = vi.hoisted(() => ({
   viewer: { role: "admin", role_id: null as string | null },
-  target: null as { role: string; active: boolean } | null,
+  target: null as { role: string; active: boolean; role_id?: string } | null,
+  roles: {} as Record<string, string[]>,
   team: [] as Array<{ user_id: string }>,
   elsewhere: [] as Array<{ company_id: string }>,
   existing: null as string | null,
@@ -45,6 +46,10 @@ vi.mock("../src/lib/supabase", () => {
           if (calls.some((c) => c[0] === "maybeSingle")) return about() === "viewer" ? state.viewer : state.target;
           return state.team;
         }
+        if (table === "company_roles") {
+          const permissions = state.roles[calls.find((c) => c[0] === "eq" && c[1] === "id")?.[2] as string];
+          return permissions ? { base_role: "admin", permissions } : null;
+        }
         if (table === "companies") return { name: "Juliet Lawn", email: "office@juliet.test" };
         if (table === "profiles") return { full_name: state.names[about() ?? ""] ?? "" };
         return null;
@@ -71,6 +76,7 @@ vi.mock("../src/lib/notify", async (original) => ({
   },
 }));
 const { app } = await import("../src/app");
+const { REACHES_MORE } = await import("../src/services/team");
 
 const env = { SUPABASE_URL: "https://example.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test", SUPABASE_SECRET_KEY: "sb_secret_test", APP_URL: "https://ops.example.com" } as Env;
 const COMPANY = "00000000-0000-4000-8000-000000000001";
@@ -88,6 +94,7 @@ const samInvited = () => {
 afterEach(() => {
   state.viewer = { role: "admin", role_id: null };
   state.target = null;
+  state.roles = {};
   state.team = [];
   state.elsewhere = [];
   state.existing = null;
@@ -217,5 +224,20 @@ describe("resending an invite", () => {
     state.target = { role: "field_crew", active: true };
     expect((await resend()).status).toBe(403);
     expect(state.links).toEqual([]);
+  });
+
+  it("isn't for someone who reaches parts of Crewtavo the admin sending it can't, which the link would hand over", async () => {
+    samInvited();
+    state.roles = { "people-only": ["team"], "money": ["invoices"] };
+    state.viewer = { role: "admin", role_id: "people-only" };
+    for (const target of [{ role: "office", active: true }, { role: "office", active: true, role_id: "money" }]) {
+      state.target = target;
+      const res = await resend();
+      expect(res.status).toBe(403);
+      expect((await res.json()).error).toBe(REACHES_MORE);
+    }
+    expect(state.links).toEqual([]);
+    state.target = { role: "field_crew", active: true };
+    expect((await resend()).status).toBe(200);
   });
 });

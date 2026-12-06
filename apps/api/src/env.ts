@@ -144,8 +144,11 @@ export type AppEnv = { Bindings: Env & { incoming?: IncomingMessage }; Variables
 
 const normalized = new WeakMap<object, Env>();
 
-/** Settings that point an outside service at a stand-in. Never honored in production (readEnv). */
-const STAND_INS = ["LOOKALYKE_URL", "QUO_API_URL"];
+/**
+ * Settings that point an outside service at a stand-in. Never honored in production (readEnv): one
+ * left in a deploy would send every email and text to a Mailpit inbox, or Meta's calls to a stub.
+ */
+const STAND_INS = ["LOOKALYKE_URL", "QUO_API_URL", "MAILPIT_URL", "META_GRAPH_URL"];
 
 /**
  * Settings as the app reads them. A blank value counts as unset (an empty line copied from

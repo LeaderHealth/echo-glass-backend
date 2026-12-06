@@ -23,6 +23,7 @@ import { ErrorState } from "@/components/ui/States";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { api } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
+import { useSessionIfAny } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { PASSWORD_HINT } from "../apps/catalog";
 import styles from "./WebAddressSettings.module.css";
@@ -508,6 +509,7 @@ export function RailwayDomains({ overview }: { overview: AddressOverview }) {
 }
 
 function RailwayDomainList({ domains }: { domains: Railway["domains"] }) {
+  const owner = useChoosesAddress();
   const queryClient = useQueryClient();
   // The domain picked, while its password is asked for.
   const [picked, setPicked] = useState<string | null>(null);
@@ -528,10 +530,11 @@ function RailwayDomainList({ domains }: { domains: Railway["domains"] }) {
               <strong>{d.domain}</strong>
               <span>{d.verified && d.certificate === "issued" ? "Ready to use" : "Railway is still setting it up. You can choose it now."}</span>
             </span>
-            <Button size="sm" loading={use.isPending && use.variables?.domain === d.domain} onClick={() => { use.reset(); setPicked(d.domain); }}>Use this domain</Button>
+            {owner && <Button size="sm" loading={use.isPending && use.variables?.domain === d.domain} onClick={() => { use.reset(); setPicked(d.domain); }}>Use this domain</Button>}
           </li>
         ))}
       </ul>
+      {!owner && <p className="set-note">{OWNER_CHOOSES}</p>}
       {picked && (
         <PasswordDialog
           title={`Use ${picked}?`}
@@ -548,8 +551,27 @@ function RailwayDomainList({ domains }: { domains: Railway["domains"] }) {
   );
 }
 
+/** Said to an admin where an owner would choose the address (POST /api/address/start is owners only). */
+const OWNER_CHOOSES = "Only the owner can choose Crewtavo's web address, since every link it sends points there, the owner's own password resets included.";
+
+type ChooseProps = { overview: AddressOverview; onDone: () => void; onDraft?: (domain: string | null) => void; bare?: boolean };
+
+/** Whether the person here may choose the address. No session yet is the setup step, which only the owner sees (lib/session.tsx). */
+const useChoosesAddress = () => (useSessionIfAny()?.role ?? "owner") === "owner";
+
+/** The owner chooses the address; anyone else is told so. */
+export function ChooseAddress(props: ChooseProps) {
+  if (useChoosesAddress()) return <AddressForm {...props} />;
+  return (
+    <div className={styles.body}>
+      <p className="set-note">{OWNER_CHOOSES}</p>
+      <div className={styles.actions}><Button variant="ghost" onClick={props.onDone}>{props.bare ? "Back" : "Cancel"}</Button></div>
+    </div>
+  );
+}
+
 /** `bare`: inside the steps, which already say what this is. `onDraft` hears the address as it's typed. */
-export function ChooseAddress({ overview, onDone, onDraft, bare = false }: { overview: AddressOverview; onDone: () => void; onDraft?: (domain: string | null) => void; bare?: boolean }) {
+function AddressForm({ overview, onDone, onDraft, bare = false }: ChooseProps) {
   const queryClient = useQueryClient();
   const currentDomain = normalizeDomain(overview.current ?? "");
   // crm. is filled in and they type the rest, so nobody puts in the bare domain (their website) by

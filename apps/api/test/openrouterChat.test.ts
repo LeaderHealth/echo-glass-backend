@@ -130,6 +130,24 @@ describe("the AI chat on an OpenRouter model", () => {
     expect(events.some((e) => e.type === "error") || /cut off|too long|ran out/i.test(t.answer.text)).toBe(true);
   });
 
+  it("counts what a stopped answer was sent against the person's budget, at the model's list price", async () => {
+    const stopping = new AbortController();
+    vi.stubGlobal("fetch", async (_url: string, init: { body: string; signal: AbortSignal }) => {
+      state.requests.push(JSON.parse(init.body));
+      stopping.abort();
+      throw init.signal.reason ?? new DOMException("Stopped", "AbortError");
+    });
+    const t = turn([], { stopped: stopping.signal });
+    await carryOn(t);
+    expect(state.used).toHaveLength(1);
+    const used = state.used[0]!;
+    expect(used).toMatchObject({ model: "acme/quick-1", cached_tokens: 0, output_tokens: 0 });
+    // About four characters a token of what was sent, at $1 a million.
+    expect(used.input_tokens).toBe(Math.ceil(JSON.stringify(state.requests[0]).length / 4));
+    expect(used.cost_usd).toBeCloseTo((used.input_tokens as number) / 1_000_000, 12);
+    expect(t.answer.text).toMatch(/Stopped/);
+  });
+
   it("puts a note with no question before it in a message of its own", () => {
     expect(routerMessages([{ role: "assistant", content: "Hi" }, { role: "user", content: "Note", crewtavo_note: true }])).toEqual([{ role: "assistant", content: "Hi" }, { role: "user", content: "<crewtavo_note>\nNote\n</crewtavo_note>" }]);
   });

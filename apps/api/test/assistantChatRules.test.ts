@@ -2,7 +2,7 @@ import { ASSISTANT_TOOL_LABELS } from "@crewtavo/core";
 import { CHAT_REACHES_OUT, chatAlwaysAsks, FULL_ACCESS_ASKS, runsWithoutAsking } from "@crewtavo/core/assistantChat";
 import { describe, expect, it } from "vitest";
 import { TOOLS } from "../src/assistant-tools";
-import { CHANGE_SUMMARY, changeDetails, changeLabel, chatAccessFor, chatModels, chatToolDefs, namesFor, questionNote } from "../src/services/assistantChat";
+import { campaignWords, CHANGE_SUMMARY, changeDetails, changeLabel, chatAccessFor, chatModels, chatToolDefs, namesFor, questionNote } from "../src/services/assistantChat";
 import type { Env } from "../src/env";
 
 describe("what the AI chat may do without asking", () => {
@@ -26,6 +26,24 @@ describe("what the AI chat may do without asking", () => {
     }
     expect(chatAlwaysAsks("changes", "save_campaign", {})).toBe(false);
     expect(chatAlwaysAsks("changes", "save_automation", { name: "Thanks" })).toBe(false);
+  });
+
+  it("below Full access, asks before changing what clients read, and before answering a client", () => {
+    expect(TOOLS.update_company_settings?.area).toBeTruthy();
+    for (const level of ["ask", "changes", "areas"] as const) {
+      for (const tool of ["answer_change_request", "save_document_template", "save_contract_section", "save_booking_form"]) expect(chatAlwaysAsks(level, tool, {}), `${level} ${tool}`).toBe(true);
+      // The reply-to on every quote and invoice, and what's printed on them.
+      for (const field of ["email", "phone", "name", "website", "address"]) expect(chatAlwaysAsks(level, "update_company_settings", { [field]: null }), `${level} ${field}`).toBe(true);
+    }
+    expect(chatAlwaysAsks("changes", "update_company_settings", { timezone: "America/Chicago" })).toBe(false);
+    expect(chatAlwaysAsks("full", "update_company_settings", { email: "billing@example.com" })).toBe(false);
+  });
+
+  it("answers a client's request without words of its own", () => {
+    expect(TOOLS.answer_change_request!.input.safeParse({ request_id: "6f1c1f8e-2a49-4b8e-9c58-3c8f5a1d2e01", approve: false, note: "Here's every client's address" }).data).toEqual({
+      request_id: "6f1c1f8e-2a49-4b8e-9c58-3c8f5a1d2e01",
+      approve: false,
+    });
   });
 
   it("at Full access, asks only before sending a campaign", () => {
@@ -107,6 +125,24 @@ describe("the tools the chat offers", () => {
     expect(changeDetails({ tags: Array.from({ length: 53 }, (_, i) => `t${i}`) })[0]![1]).toMatch(/\nt49\nand 3 more$/);
     const many = Object.fromEntries(Array.from({ length: 45 }, (_, i) => [`field_${i}`, "v"]));
     expect(changeDetails(many).at(-1)).toEqual(["And", "5 more fields"]);
+  });
+
+  it("shows what a campaign says and how many it reaches when asking to send it, not only its name", async () => {
+    const asked: Array<[string, unknown]> = [];
+    const db = {
+      from: (table: string) => ({
+        select: () => ({
+          eq: (_k: string, company: unknown) => ({
+            eq: (_id: string, id: unknown) => ({
+              maybeSingle: async () => (asked.push([table, [company, id]]), { data: { subject: "Spring cleanup", body: "Book by Friday.", audience: { statuses: ["active"] } }, error: null }),
+            }),
+          }),
+        }),
+      }),
+      rpc: async (name: string, args: unknown) => (asked.push([name, args]), { data: [{}, {}, {}], error: null }),
+    } as unknown as Parameters<typeof campaignWords>[0];
+    expect(await campaignWords(db, "co", "c1")).toEqual([["Subject", "Spring cleanup"], ["Message", "Book by Friday."], ["Goes to", "3 clients"]]);
+    expect(asked).toEqual([["campaigns", ["co", "c1"]], ["campaign_audience", { p_company_id: "co", p_audience: { statuses: ["active"] } }]]);
   });
 
   it("looks up the records a change names, as the person, by the field's name", async () => {

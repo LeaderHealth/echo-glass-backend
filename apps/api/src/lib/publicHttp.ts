@@ -107,10 +107,33 @@ export function publicPost(url: URL, headers: Record<string, string>, body: Uint
 }
 
 /**
- * A response's body as text, unpacked, up to `maxBytes` (TooLargeError past that). A body cut off
- * partway, or too slow to finish, is an Error too.
+ * A file at an https link on the public internet (publicGet), through up to five redirects, each
+ * checked the same way, read up to `maxBytes` (TooLargeError past that). Null when the answer isn't
+ * a success.
  */
-export async function readLimited(response: IncomingMessage, maxBytes: number): Promise<string> {
+export async function publicDownload(link: string, maxBytes: number, signal: AbortSignal): Promise<{ type: string; bytes: Buffer } | null> {
+  let url = new URL(link);
+  for (let hop = 0; hop <= 5; hop++) {
+    if (url.protocol !== "https:" || privateHost(url)) throw new PrivateAddressError(url.hostname);
+    const response = await publicGet(url, {}, signal);
+    const status = response.statusCode ?? 0;
+    const location = response.headers.location;
+    if (status >= 300 && status < 400 && location) {
+      response.destroy();
+      url = new URL(location, url);
+      continue;
+    }
+    if (status < 200 || status >= 300) {
+      response.destroy();
+      return null;
+    }
+    return { type: String(response.headers["content-type"] ?? ""), bytes: await readLimitedBytes(response, maxBytes) };
+  }
+  throw new Error("Too many redirects.");
+}
+
+/** readLimited's bytes, before they're read as text. */
+async function readLimitedBytes(response: IncomingMessage, maxBytes: number): Promise<Buffer> {
   const encoding = String(response.headers["content-encoding"] ?? "").trim().toLowerCase();
   // deflate isn't asked for, but some servers send it anyway (fetch used to unpack it).
   const unzip =
@@ -128,5 +151,13 @@ export async function readLimited(response: IncomingMessage, maxBytes: number): 
   } finally {
     response.destroy();
   }
-  return new TextDecoder().decode(Buffer.concat(chunks));
+  return Buffer.concat(chunks);
+}
+
+/**
+ * A response's body as text, unpacked, up to `maxBytes` (TooLargeError past that). A body cut off
+ * partway, or too slow to finish, is an Error too.
+ */
+export async function readLimited(response: IncomingMessage, maxBytes: number): Promise<string> {
+  return new TextDecoder().decode(await readLimitedBytes(response, maxBytes));
 }

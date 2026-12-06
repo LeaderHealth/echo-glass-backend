@@ -64,10 +64,13 @@ describe("readEnv", () => {
     expect(readEnv({ LOOKALYKE_URL: "http://127.0.0.1:4100/" }).QUO_API_URL).toBe("http://127.0.0.1:4100/quo");
     expect(readEnv({ LOOKALYKE_URL: "http://127.0.0.1:4100", QUO_API_URL: "http://127.0.0.1:9999/quo" }).QUO_API_URL).toBe("http://127.0.0.1:9999/quo");
     expect(readEnv({ QUO_API_URL: "http://127.0.0.1:4100/quo" }).QUO_API_URL).toBe("http://127.0.0.1:4100/quo");
-    const live = readEnv({ NODE_ENV: "production", LOOKALYKE_URL: "http://127.0.0.1:4100", QUO_API_URL: "http://127.0.0.1:4100/quo" });
+    const live = readEnv({ NODE_ENV: "production", LOOKALYKE_URL: "http://127.0.0.1:4100", QUO_API_URL: "http://127.0.0.1:4100/quo", MAILPIT_URL: "http://mail.example.com", META_GRAPH_URL: "http://graph.example.com" });
     expect(live.QUO_API_URL).toBeUndefined();
     expect(live.LOOKALYKE_URL).toBeUndefined();
-    expect(warn).toHaveBeenCalledTimes(2);
+    // Nor the Mailpit inbox or a Graph API stub, which would take every email and text, or Meta's calls.
+    expect(live.MAILPIT_URL).toBeUndefined();
+    expect(live.META_GRAPH_URL).toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(4);
     warn.mockRestore();
   });
 
@@ -144,6 +147,11 @@ describe("GET /api/setup", () => {
     expect(await status(base)).toMatchObject({ ready: false, database: "starting" });
     setStartup({ state: "failed", firstInstall: true, problem: "wrong_password" });
     expect(await status(base)).toMatchObject({ ready: false, database: "migration_failed", migration: { problem: "wrong_password" } });
+  });
+
+  it("names a failed update's file, but keeps the database's own words for the server's log", async () => {
+    setStartup({ state: "failed", firstInstall: false, problem: "migration_failed", detail: "20990101000000_x.sql: column \"secret_plan\" of relation \"companies\" does not exist" });
+    expect((await status(base)).migration).toEqual({ problem: "migration_failed", detail: "20990101000000_x.sql" });
   });
 
   it("says when the schema hasn't been applied", async () => {
