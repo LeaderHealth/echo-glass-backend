@@ -121,6 +121,9 @@ describe("the AI chat on an Ollama model", () => {
     // Two tools of its own, and every tool of Crewtavo's as a line in what it's told: a fraction of their definitions.
     expect(first!.tools.map((tool: { function: { name: string } }) => tool.function.name)).toEqual(["tool_help", "use_tool"]);
     expect(first!.messages[0].content).toContain("- list_jobs: List jobs\n- add_note: Add a note");
+    // Who it is, and that questions about Crewtavo itself go to its help rather than what it's told here.
+    expect(first!.messages[0].content).toMatch(/you're Tavo, Crewtavo's AI assistant, an AI/);
+    expect(first!.messages[0].content).toMatch(/read Crewtavo's help with read_crewtavo_docs rather than answering from memory or from these instructions/);
     expect(JSON.stringify(first!.tools)).not.toContain("status");
     // What it asked about is answered without leaving the step, and what was sent before is sent again unchanged, so Ollama reads only what's new.
     expect(second!.messages.slice(0, first!.messages.length)).toEqual(first!.messages);

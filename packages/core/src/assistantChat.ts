@@ -73,7 +73,7 @@ export interface ChatModel {
   price?: { in: number; out: number } | null;
   /** What it can't be given with a question. Left out, it takes photos and PDFs both, as Claude's and OpenAI's models do. */
   cant?: Array<"photos" | "pdfs">;
-  /** A name the company gave a model (an alias, "alias:<key>"): the real model behind it, shown to owners and admins. */
+  /** A name the company gave a model (an alias, "alias:<key>"): the real model behind it. The chat shows only the name. */
   target?: { id: string; name: string };
 }
 

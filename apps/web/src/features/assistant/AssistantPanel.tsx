@@ -61,10 +61,10 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
   }, [onClose]);
 
   return (
-    <aside ref={panel} className={styles.panel} aria-label="Assistant" tabIndex={-1}>
+    <aside ref={panel} className={styles.panel} aria-label="Tavo" tabIndex={-1}>
       <header className={styles.panelHead}>
         <BrandMark size={18} />
-        <h2>Assistant</h2>
+        <h2>Tavo</h2>
         {chatId && (
           <button type="button" className={styles.iconButton} onClick={() => setChatId(null)} aria-label="New chat" title="New chat">
             <Icon name="compose" size={18} />
@@ -73,7 +73,7 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
         <Link to={chatId ? `/assistant/${chatId}` : "/assistant"} className={styles.iconButton} onClick={onClose} aria-label="Open the full page" title="Open the full page">
           <Icon name="maximize" size={16} />
         </Link>
-        <button type="button" className={styles.iconButton} onClick={onClose} aria-label="Close the assistant" title="Close">
+        <button type="button" className={styles.iconButton} onClick={onClose} aria-label="Close Tavo" title="Close">
           <Icon name="x" size={18} />
         </button>
       </header>

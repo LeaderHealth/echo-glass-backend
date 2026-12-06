@@ -317,7 +317,6 @@ const OLLAMA_IN_MENU = 6;
 
 function ModelPicker({ options, prefs, setPrefs, model }: { options: AssistantOptions; prefs: ChatPrefs; setPrefs: (change: Partial<ChatPrefs>) => void; model: ChatModel | null }) {
   const [browsing, setBrowsing] = useState(false);
-  const admin = hasRole(useSession(), "admin");
   const group = (service: ChatModel["service"], heading: string): MenuEntry[] => {
     const models = options.models.filter((m) => m.service === service);
     if (!models.length) return [];
@@ -331,9 +330,9 @@ function ModelPicker({ options, prefs, setPrefs, model }: { options: AssistantOp
     [...(more ? prefs.recent : []), ...options.models].filter((m) => m.service === service).filter((m, i, all) => all.findIndex((o) => o.id === m.id) === i).slice(0, most);
   const routed = few("openrouter", ROUTED_IN_MENU);
   const pick = (m: ChatModel, description: string) => ({ label: m.name, description: description || undefined, checked: m.id === model?.id, onSelect: () => setPrefs({ model: m.id }) });
-  // The company's own names for models are the whole list: no apps to group them by. Owners and admins see what's behind each.
+  // The company's own names for models are the whole list, shown as models are: no apps to group them by, nothing of what's behind them.
   const named = options.models.some((m) => m.target);
-  const items: MenuEntry[] = named ? options.models.map((m) => pick(m, [m.about, admin && m.target?.name].filter(Boolean).join(" · "))) : [
+  const items: MenuEntry[] = named ? options.models.map((m) => pick(m, m.about)) : [
     ...group("claude", "Claude"),
     { separator: true },
     ...group("chatgpt", "ChatGPT"),

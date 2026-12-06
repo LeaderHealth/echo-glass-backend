@@ -8,7 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { confirm } from "@/components/ui/Confirm";
 import { toast } from "@/lib/toast";
-import { hasRole, useSession } from "@/lib/session";
+import { useSession } from "@/lib/session";
 import { Composer } from "./Composer";
 import { ask, modelFor, useAnswering, useChatActions, useChatPrefs, useMessages, type AssistantOptions } from "./data";
 import { Asking, Thread, type ThreadActions } from "./Thread";
@@ -35,9 +35,7 @@ export function Conversation({
   hello: (composer: ReactNode, send: (text: string) => void) => ReactNode;
 }) {
   const queryClient = useQueryClient();
-  const session = useSession();
-  const { company } = session;
-  const admin = hasRole(session, "admin");
+  const { company } = useSession();
   const [prefs, setPrefs] = useChatPrefs();
   const model = modelFor(prefs, options);
   const { data: messages = [], isLoading, isSuccess } = useMessages(chatId);
@@ -62,8 +60,7 @@ export function Conversation({
   }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps -- once, when it's found gone
 
   // The names to say under answers: the menu's models, and OpenRouter's that this person picked from the full list.
-  // Under each answer, a company's name for a model; owners and admins see the model behind it too.
-  const named = useMemo(() => [...options.models.map((m) => (admin && m.target ? { ...m, name: `${m.name} · ${m.target.name}` } : m)), ...prefs.recent], [options.models, prefs.recent, admin]);
+  const named = useMemo(() => [...options.models, ...prefs.recent], [options.models, prefs.recent]);
   const settings = () => ({ model: model!.id, thinking: prefs.thinking, access: prefs.access });
   /** Resolves false when it was turned away before an answer started, so the composer gives the words back. */
   const send = async (text: string, files: ChatFile[] = []) => {

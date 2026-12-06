@@ -142,7 +142,7 @@ export function TeamAiModels() {
                 </div>
               ))}
               {names.length < CHAT_ALIASES_MOST && <Button size="sm" variant="ghost" icon="plus" onClick={() => setNames((was) => [...was, blankName()])}>Add a name</Button>}
-              <p className={styles.aliasesNote}>Owners and admins see the model behind each name; everyone else sees only the name. Use names of your own, not another company's: nothing like GPT, Claude, Sonnet or Gemini.</p>
+              <p className={styles.aliasesNote}>In the chat, everyone, owners included, sees only the name, as if it were a model. Use names of your own, not another company's: nothing like GPT, Claude, Sonnet or Gemini.</p>
               {models.error && <span className="field-error">{models.error.message}</span>}
             </div>
           )}
