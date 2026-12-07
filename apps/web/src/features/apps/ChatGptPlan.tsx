@@ -322,8 +322,9 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
             <div className={kit.actions}>
               {/* Once it's under way, the step to press is Paste and connect below. */}
               <Button variant={signIn ? undefined : "primary"} loading={start.isPending} onClick={() => begin()}>Continue with ChatGPT</Button>
-              {plan.registered && plan.email && !signIn && (
-                <button type="button" className="link-btn small" disabled={start.isPending} onClick={() => begin(true)}>Use a different account than {plan.email}</button>
+              {/* Also the way out of a registration that never finished signing in, which has no email yet. */}
+              {plan.registered && !signIn && (
+                <button type="button" className="link-btn small" disabled={start.isPending} onClick={() => begin(true)}>{plan.email ? `Use a different account than ${plan.email}` : "Start over with a new sign-in"}</button>
               )}
             </div>
           ) : (

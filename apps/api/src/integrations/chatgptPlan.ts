@@ -370,8 +370,9 @@ export async function startSignIn(env: Env, admin: Db, person: Person, options: 
   const [row, host] = await Promise.all([loadPlan(admin, person), hostId(admin)]);
   // The registration is for this Crewtavo: one made under another host id isn't reused.
   const registered = !options.fresh && row?.client_id && row.host_id === host ? row.client_id : null;
-  const state = randomId(24);
-  const attempt: Attempt = { verifier: randomId(48), nonce: randomId(24), client_id: registered ?? FIRST_CLIENT, host_id: host };
+  // 32 random bytes each, as OpenAI's own client makes them.
+  const state = randomId(32);
+  const attempt: Attempt = { verifier: randomId(32), nonce: randomId(32), client_id: registered ?? FIRST_CLIENT, host_id: host };
   const challenge = toBase64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(attempt.verifier))));
   const expires = new Date(Date.now() + ATTEMPT_MS).toISOString();
   // One sign-in under way for a person at a time: starting again forgets the last.
@@ -444,13 +445,19 @@ export async function finishSignIn(env: Env, admin: Db, person: Person, pasted: 
 
   const exchanged = await tokenRequest({ grant_type: "authorization_code", client_id: clientId, code, code_verifier: attempt.verifier, redirect_uri: REDIRECT_URI, resource: RESOURCE });
   const tokens = exchanged.json;
+  const before = await loadPlan(admin, person);
   if (!exchanged.ok || !tokens?.access_token) {
     // For whoever runs the server: OpenAI's status and error code, which say nothing secret.
     console.error("A ChatGPT sign-in's code wasn't exchanged:", exchanged.status, exchanged.code ?? "no error code");
-    if (exchanged.code === "invalid_grant") throw new HttpError(400, `That sign-in code was used already or has run out. ${START_AGAIN}`);
+    if (exchanged.code === "invalid_grant") {
+      // OpenAI refuses a new registration's code this way (its own client expects it and signs in
+      // a second time): the registration stands, so it's kept and the next sign-in is for it,
+      // never one more registration.
+      const kept = first && before?.status !== "connected" && (await savePlan(admin, person, { client_id: clientId, host_id: attempt.host_id }).then(() => true, () => false));
+      throw new HttpError(400, kept ? "ChatGPT set Crewtavo up for your account but didn't finish signing you in. Press Continue with ChatGPT once more to finish." : `That sign-in code was used already or has run out. ${START_AGAIN}`);
+    }
     throw new HttpError(502, `ChatGPT didn't complete the sign-in. ${START_AGAIN}`);
   }
-  const before = await loadPlan(admin, person);
   // From here on there are tokens: whatever stops the connection signs them out again. A new
   // registration is kept for next time, unless a connection is still live on the one before it.
   const giveUp = async (status: 400 | 502, message: string, keepRegistration: boolean): Promise<never> => {

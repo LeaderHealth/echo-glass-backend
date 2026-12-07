@@ -260,11 +260,29 @@ describe("pasting the address the browser landed on", () => {
     expect(ai.calls.filter((c) => c.url.endsWith("/oauth/revoke")).at(-1)!.form).toEqual({ token: "refresh-token-2", token_type_hint: "refresh_token", client_id: "oaiapp_pat" });
   });
 
-  it("isn't connected when the code is spent, and says to start again", async () => {
+  it("keeps a new registration whose code OpenAI wouldn't exchange, so signing in once more is for it and never registers again", async () => {
     const { state } = await begin();
     ai.token = () => ({ status: 400, body: { error: "invalid_grant" } });
-    expect(await refusal(plans.finishSignIn(env, admin, pat, landed(state)))).toEqual([400, "That sign-in code was used already or has run out. Press Continue with ChatGPT and try again."]);
-    expect(planRow()).toBeUndefined();
+    expect(await refusal(plans.finishSignIn(env, admin, pat, landed(state)))).toEqual([400, "ChatGPT set Crewtavo up for your account but didn't finish signing you in. Press Continue with ChatGPT once more to finish."]);
+    expect(planRow()).toMatchObject({ client_id: "oaiapp_pat" });
+    expect(planRow()!.status ?? "disconnected").toBe("disconnected");
+    expect(await tokens()).toBeNull();
+
+    // Once more: the registered client, with no name hint, and this time the code exchanges.
+    const again = await begin();
+    expect(again.url.searchParams.get("client_id")).toBe("oaiapp_pat");
+    expect(again.url.searchParams.has("agent_name_hint")).toBe(false);
+    ai.token = () => issued(1, again.nonce);
+    expect((await plans.finishSignIn(env, admin, pat, `${CALLBACK}?${new URLSearchParams({ code: "code-pat-2", scope: GRANTED, state: again.state })}`)).status).toBe("connected");
+  });
+
+  it("isn't connected when a later sign-in's code is spent, and says to start again", async () => {
+    await connect();
+    await plans.disconnectPlan(env, admin, pat);
+    const { state } = await begin();
+    ai.token = () => ({ status: 400, body: { error: "invalid_grant" } });
+    expect(await refusal(plans.finishSignIn(env, admin, pat, landed(state, { client_id: "oaiapp_pat" })))).toEqual([400, "That sign-in code was used already or has run out. Press Continue with ChatGPT and try again."]);
+    expect(planRow()!.status).toBe("disconnected");
   });
 
   it("isn't connected unless the ID token is OpenAI's own for this client and this attempt", async () => {
