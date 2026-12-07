@@ -5,12 +5,14 @@
  * use the company's key.
  *
  * OpenAI sends the browser back to an address on the person's own computer, where Crewtavo isn't,
- * so signing in is two steps: approve on ChatGPT's page, then paste the address the browser ended
- * up on, which the server checks and finishes (apps/api/src/integrations/chatgptPlan.ts). The
- * wording OpenAI asks apps to use for plan usage is kept as it gives it.
+ * so signing in is two steps: approve on ChatGPT's page, then hand over the address the browser
+ * ended up on, which the server checks and finishes (apps/api/src/integrations/chatgptPlan.ts).
+ * Copying it is all the second step takes: this card picks it up from a paste anywhere on the
+ * page, from its Paste button, or by itself on coming back to the tab once the browser lets it
+ * read what's copied. The wording OpenAI asks apps to use for plan usage is kept as it gives it.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Button, cx } from "@/components/ui/Button";
 import { confirm } from "@/components/ui/Confirm";
@@ -56,6 +58,9 @@ export interface PlanData {
 const USAGE_URL = "https://chatgpt.com/settings/usage";
 const ELIGIBLE = "ChatGPT Plus and Pro plans can be used; an OpenAI API key is the other way.";
 
+/** The address ChatGPT's sign-in ends on: the person's own computer, carrying the sign-in's one-time values. */
+const isCallback = (text: string) => /^http:\/\/127\.0\.0\.1:\d+\/auth\/callback\?\S*state=/.test(text);
+
 export const planKey = (userId: string, companyId: string) => ["chatgpt-plan", userId, companyId];
 
 /** The signed-in person's plan connection. Quietly nothing on a server from before this could be done. */
@@ -85,6 +90,8 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
   // Sign-in under way: OpenAI's page for it, and the address pasted back.
   const [signIn, setSignIn] = useState<{ url: string } | null>(null);
   const [address, setAddress] = useState("");
+  const [clipNote, setClipNote] = useState<string | null>(null);
+  const tried = useRef("");
   const [welcome, setWelcome] = useState(false);
 
   const changed = (plan?: PlanStatus) => {
@@ -101,6 +108,7 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
     onSuccess: (res, options) => {
       setSignIn({ url: res.authorization_url });
       setAddress("");
+      setClipNote(null);
       finish.reset();
       // The tab opened with the click (so the browser allows it) goes to ChatGPT's page now.
       if (options.tab) options.tab.location.href = res.authorization_url;
@@ -115,7 +123,7 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
   };
   const finish = useMutation({
     meta: { inline: true, success: "Your ChatGPT plan is connected" },
-    mutationFn: () => api.post<{ plan: PlanStatus }>("/ai/chatgpt/sign-in/finish", { address: address.trim() }),
+    mutationFn: (pasted: string) => api.post<{ plan: PlanStatus }>("/ai/chatgpt/sign-in/finish", { address: pasted.trim() }),
     onSuccess: (res) => {
       setSignIn(null);
       setAddress("");
@@ -123,6 +131,52 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
       changed(res.plan);
     },
   });
+  /** Finishes with a copied address, if that's what the text is. */
+  const take = (text: string) => {
+    const pasted = text.trim();
+    if (!isCallback(pasted)) return false;
+    // Once each: the address can't be used twice, and coming back to this tab reads it again.
+    if (pasted !== tried.current) {
+      tried.current = pasted;
+      setAddress(pasted);
+      setClipNote(null);
+      finish.mutate(pasted);
+    }
+    return true;
+  };
+  /** The Paste button: reads what's copied, which the browser may first ask the person to allow. */
+  const fromClipboard = async () => {
+    setClipNote(null);
+    let text: string;
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      return setClipNote("Your browser didn't let Crewtavo read what you copied. Paste the address into the box instead.");
+    }
+    if (!take(text)) setClipNote("What you copied isn't that address. Copy the whole address from the tab that couldn't be reached. It starts with http://127.0.0.1.");
+  };
+  // While a sign-in is under way, the copied address is taken wherever it turns up.
+  useEffect(() => {
+    if (!signIn) return;
+    const pasted = (e: ClipboardEvent) => {
+      if (take(e.clipboardData?.getData("text") ?? "")) e.preventDefault();
+    };
+    const back = async () => {
+      try {
+        // Only where the person already let this page read what's copied (the Paste button asks).
+        const allowed = await navigator.permissions.query({ name: "clipboard-read" as PermissionName });
+        if (allowed.state === "granted") take(await navigator.clipboard.readText());
+      } catch {
+        // Safari and Firefox ask each time, so there it's the button or a paste.
+      }
+    };
+    window.addEventListener("paste", pasted);
+    window.addEventListener("focus", back);
+    return () => {
+      window.removeEventListener("paste", pasted);
+      window.removeEventListener("focus", back);
+    };
+  }, [signIn]);
   const disconnect = useMutation({
     mutationFn: () => api.post<{ plan: PlanStatus; revoked: boolean }>("/ai/chatgpt/disconnect", {}),
     onSuccess: (res) => {
@@ -165,7 +219,7 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
   };
   const paste = (e: FormEvent) => {
     e.preventDefault();
-    if (address.trim()) finish.mutate();
+    if (address.trim()) finish.mutate(address);
   };
   const picked = model.isPending ? model.variables : plan.model;
   // What answers this person's asks while their plan can't.
@@ -263,7 +317,8 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
           )}
           {allowed ? (
             <div className={kit.actions}>
-              <Button variant="primary" loading={start.isPending} onClick={() => begin()}>Continue with ChatGPT</Button>
+              {/* Once it's under way, the step to press is Paste and connect below. */}
+              <Button variant={signIn ? undefined : "primary"} loading={start.isPending} onClick={() => begin()}>Continue with ChatGPT</Button>
               {plan.registered && plan.email && !signIn && (
                 <button type="button" className="link-btn small" disabled={start.isPending} onClick={() => begin(true)}>Use a different account than {plan.email}</button>
               )}
@@ -282,11 +337,11 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
                 </Step>
                 <Step>
                   <span>
-                    Your browser then goes to an address that starts with <code className={kit.code}>http://127.0.0.1:1455</code> and says the page can't be reached. That's expected: the address is all that's needed, and nothing is meant to open there.
+                    That tab then goes to an address that starts with <code className={kit.code}>http://127.0.0.1:1455</code> and says the page can't be reached. That's expected: ChatGPT only sends you back to your own computer. Copy that whole address from the address bar.
                   </span>
                 </Step>
                 <Step>
-                  <span>Copy that whole address from the address bar and paste it here. It works once, within ten minutes.</span>
+                  <span>Come back to this tab and press Paste and connect. It works once, within ten minutes.</span>
                   <div className={kit.pasteRow}>
                     <input
                       className="input"
@@ -294,12 +349,15 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
                       spellCheck={false}
                       placeholder="http://127.0.0.1:1455/auth/callback?code=…"
                       value={address}
-                      onChange={(e) => { setAddress(e.target.value); finish.reset(); }}
+                      onChange={(e) => { setAddress(e.target.value); setClipNote(null); finish.reset(); }}
                       aria-label="The address your browser ended up on"
                     />
-                    <Button type="submit" loading={finish.isPending} disabled={!address.trim()}>Connect</Button>
+                    {/* Empty, the button reads what's copied; with something typed in, it sends that. */}
+                    {address.trim()
+                      ? <Button type="submit" loading={finish.isPending}>Connect</Button>
+                      : <Button type="button" variant="primary" onClick={fromClipboard}>Paste and connect</Button>}
                   </div>
-                  {finish.error && <span className="field-error" role="alert">{(finish.error as Error).message}</span>}
+                  {(finish.error || clipNote) && <span className="field-error" role="alert">{finish.error ? (finish.error as Error).message : clipNote}</span>}
                 </Step>
               </Steps>
             </form>

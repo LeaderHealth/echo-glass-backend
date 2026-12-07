@@ -803,8 +803,9 @@ The OpenAI model is picked on the page from the models OpenAI lists for the key 
 Continue with ChatGPT uses OpenAI's Sign in with ChatGPT for open-source apps. OpenAI only sends the
 browser back to `http://127.0.0.1:1455/auth/callback`, an address on the person's own computer, so
 the page that opens there can't be reached: the person copies that address from the address bar
-and pastes it into Crewtavo, which checks it belongs to the sign-in they just started and finishes
-it on the server. Nothing needs opening on the server for this, and port 1455 is not a port of
+and comes back to Crewtavo, which takes it from what they copied (a Paste and connect button, a
+paste anywhere on the page, or by itself once their browser lets Crewtavo read what's copied),
+checks it belongs to the sign-in they just started and finishes it on the server. Nothing needs opening on the server for this, and port 1455 is not a port of
 Crewtavo's. The sign-in's tokens are kept encrypted like the other apps' keys, one set per person,
 and never reach the browser. When someone leaves the team or is turned off, their connection ends
 at once and a background task (`chatgpt_plans`) signs their tokens out at OpenAI and deletes them.

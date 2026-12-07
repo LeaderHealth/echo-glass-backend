@@ -138,6 +138,8 @@ describe("words that name the AI", () => {
     expect(card).toContain('<a className="btn btn-primary btn-sm" href={usage} target="_blank" rel="noreferrer">Manage usage');
     // The two steps say what they'll see and what to copy.
     expect(card).toContain("says the page can't be reached. That's expected");
-    expect(card).toContain("Copy that whole address from the address bar and paste it here.");
+    expect(card).toContain("Copy that whole address from the address bar.");
+    // The address is taken from what's copied: no box to find, no second button.
+    expect(card).toContain(">Paste and connect</Button>");
   });
 });
