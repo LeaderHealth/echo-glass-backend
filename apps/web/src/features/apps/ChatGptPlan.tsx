@@ -130,6 +130,9 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
       if (!res.plan.notice_seen) setWelcome(true);
       changed(res.plan);
     },
+    // An address is used up by being sent, so it leaves the box: what's left on show is why it
+    // didn't connect, which sending it again would only replace with "used already".
+    onError: () => setAddress(""),
   });
   /** Finishes with a copied address, if that's what the text is. */
   const take = (text: string) => {

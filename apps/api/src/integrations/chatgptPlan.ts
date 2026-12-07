@@ -445,6 +445,8 @@ export async function finishSignIn(env: Env, admin: Db, person: Person, pasted: 
   const exchanged = await tokenRequest({ grant_type: "authorization_code", client_id: clientId, code, code_verifier: attempt.verifier, redirect_uri: REDIRECT_URI, resource: RESOURCE });
   const tokens = exchanged.json;
   if (!exchanged.ok || !tokens?.access_token) {
+    // For whoever runs the server: OpenAI's status and error code, which say nothing secret.
+    console.error("A ChatGPT sign-in's code wasn't exchanged:", exchanged.status, exchanged.code ?? "no error code");
     if (exchanged.code === "invalid_grant") throw new HttpError(400, `That sign-in code was used already or has run out. ${START_AGAIN}`);
     throw new HttpError(502, `ChatGPT didn't complete the sign-in. ${START_AGAIN}`);
   }
@@ -454,6 +456,7 @@ export async function finishSignIn(env: Env, admin: Db, person: Person, pasted: 
   const giveUp = async (status: 400 | 502, message: string, keepRegistration: boolean): Promise<never> => {
     if (tokens.refresh_token) await revoke(tokens.refresh_token, clientId);
     if (keepRegistration && first && before?.status !== "connected") await savePlan(admin, person, { client_id: clientId, host_id: attempt.host_id }).catch(() => undefined);
+    console.error("A ChatGPT sign-in wasn't connected:", message);
     throw new HttpError(status, message);
   };
 
