@@ -8,7 +8,7 @@
  * approved" does (services/contracts.ts manualApproval). Quote templates (quotes.is_template) are
  * listed apart, and new quotes start from them as "New from template" does (duplicate_quote).
  */
-import { addDays, discountedLine, localDate, optionTotals, SALES, seesInvoices, taxRateFromPercent } from "@crewtavo/core";
+import { addDays, localDate, optionTotals, regularPrice, SALES, seesInvoices, taxRateFromPercent } from "@crewtavo/core";
 import { z } from "zod";
 import { asJson } from "../lib/http";
 import { isPriced, manualApproval, OPTION_FIELDS, type ManualApproval, type OptionRow } from "../services/contracts";
@@ -22,13 +22,14 @@ const quoteLine = z.object({
   name: z.string().trim().min(1).max(200).optional().describe("For a line that isn't on the price list."),
   description: z.string().trim().max(2000).nullable().optional(),
   quantity: z.number().min(0).max(1e6).default(1),
-  unit_price: z.number().min(-1e7).max(1e7).optional().describe("Overrides the price list's price."),
-  discount: z
+  unit_price: z.number().min(-1e7).max(1e7).optional().describe("What each one is sold for. Overrides the price list's price."),
+  list_price: z
     .number()
     .min(0)
     .max(1e7)
+    .nullable()
     .optional()
-    .describe("Money off each one's price; the client sees the regular price crossed out beside it. A line read with a list_price has one (list_price − unit_price): give it again to keep it."),
+    .describe("Its regular price, for a line sold for less: the client sees it crossed out beside unit_price. So $15 off a $100 item is unit_price 85, list_price 100. Leave it out for a line with no discount of its own."),
   unit: z.string().trim().min(1).max(20).optional(),
   taxable: z.boolean().optional(),
   optional: z.boolean().default(false).describe("An add-on the client can choose."),
@@ -49,7 +50,7 @@ async function quoteLines(ctx: ToolContext, quoteId: string, lines: ReadonlyArra
     const s = l.service_id ? byId.get(l.service_id) : undefined;
     if (l.service_id && !s) throw new Error(`Line ${i + 1}: that price list item isn't in this company's price list.`);
     if (!s && (!l.name || l.unit_price === undefined)) throw new Error(`Line ${i + 1}: give a service_id from the price list, or a name and unit_price.`);
-    const price = discountedLine({ unit_price: l.unit_price ?? Number(s!.unit_price) }, l.discount ?? 0);
+    const unit_price = l.unit_price ?? Number(s!.unit_price);
     return {
       company_id: ctx.companyId,
       quote_id: quoteId,
@@ -58,8 +59,9 @@ async function quoteLines(ctx: ToolContext, quoteId: string, lines: ReadonlyArra
       description: l.description !== undefined ? l.description : (s?.description ?? null),
       quantity: l.quantity,
       unit: l.unit ?? s?.unit ?? "ea",
-      unit_price: price.unit_price,
-      list_price: price.list_price,
+      unit_price,
+      // Kept only when it's more than the line is sold for (core regularPrice).
+      list_price: regularPrice({ list_price: l.list_price, unit_price }),
       unit_cost: s?.unit_cost ?? null,
       taxable: l.taxable ?? s?.taxable ?? true,
       // As the quote screen does, so a drawing can price it (fill_quote_from_measurement).

@@ -9,6 +9,8 @@ import {
   inOptionBase,
   moneyPrefix,
   discountedLine,
+  lineDiscount,
+  repricedLine,
   lineTotal,
   regularPrice,
   optionBaseTotal,
@@ -361,6 +363,11 @@ describe("a quote line's own discount", () => {
     expect(regularPrice({ list_price: "95.00", unit_price: "95.00" })).toBeNull();
     expect(regularPrice({ list_price: null, unit_price: 80 })).toBeNull();
     expect(regularPrice({ unit_price: 80 })).toBeNull();
+    // A money-off line (a price below zero) has no regular price: never a crossed-out $0.00 above it.
+    expect(regularPrice({ unit_price: -50 })).toBeNull();
+    expect(regularPrice({ list_price: null, unit_price: "-50.00" })).toBeNull();
+    expect(lineDiscount({ list_price: 95, unit_price: 80 })).toBe(15);
+    expect(lineDiscount({ unit_price: -50 })).toBe(0);
   });
   it("takes a discount off the regular price, and puts it back", () => {
     expect(discountedLine({ unit_price: 95 }, 15)).toEqual({ unit_price: 80, list_price: 95 });
@@ -369,5 +376,12 @@ describe("a quote line's own discount", () => {
     expect(discountedLine({ list_price: 95, unit_price: 80 }, 0)).toEqual({ unit_price: 95, list_price: null });
     expect(discountedLine({ unit_price: 0.3 }, 0.1)).toEqual({ unit_price: 0.2, list_price: 0.3 });
     expect(discountedLine({ unit_price: 50 }, 80)).toEqual({ unit_price: 0, list_price: 50 });
+    // Nothing to take off a money-off line or a free one: the database takes no regular price below zero.
+    expect(discountedLine({ unit_price: -50 }, 10)).toEqual({ unit_price: -50, list_price: null });
+    expect(discountedLine({ unit_price: 0 }, 10)).toEqual({ unit_price: 0, list_price: null });
+  });
+  it("keeps what's off when the price is worked out again", () => {
+    expect(repricedLine({ list_price: 400, unit_price: 350 }, 440)).toEqual({ unit_price: 390, list_price: 440 });
+    expect(repricedLine({ unit_price: 400 }, 440)).toEqual({ unit_price: 440, list_price: null });
   });
 });

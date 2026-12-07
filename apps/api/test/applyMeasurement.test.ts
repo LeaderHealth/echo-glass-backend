@@ -113,6 +113,15 @@ describe("filling a roof estimate's lines from the roof", () => {
     ]);
   });
 
+  it("keeps a line's own discount off the price the roof gives", async () => {
+    roof();
+    // $50 off each: sold at 1,200 where its regular price was 1,250.
+    state.lines = [{ id: SHIELD, name: "Steep charge", formula: "area_sqft / 100 * 65", formula_target: "unit_price", unit_price: 1200, list_price: 1250, service: null }];
+    const res = await post(`/quotes/${QUOTE}/apply-measurement`, { measurement_id: MEASUREMENT });
+    expect(res.status).toBe(200);
+    expect(lineWrites().map((w) => [w.id, w.row])).toEqual([[SHIELD, { unit_price: 1250, list_price: 1300 }]]);
+  });
+
   it("turns away a list that isn't line ids", async () => {
     roof();
     for (const line_ids of [[], ["line-1"], "all"]) {

@@ -86,19 +86,32 @@ export function lineTotal(quantity: Amount, unitPrice: Amount): number {
  * through beside its price; null when it isn't discounted. Its amount is still quantity × its price.
  */
 export function regularPrice(line: { list_price?: Amount; unit_price: Amount }): number | null {
+  // None said is none: a line priced below zero (money off the quote) isn't one sold for less than 0.
+  if (line.list_price == null || line.list_price === "") return null;
   const regular = toCents(line.list_price);
   return regular > toCents(line.unit_price) ? regular / 100 : null;
+}
+
+/** What a quote line's own discount takes off each one; 0 when it has none. */
+export function lineDiscount(line: { list_price?: Amount; unit_price: Amount }): number {
+  const regular = regularPrice(line);
+  return regular === null ? 0 : (toCents(regular) - toCents(line.unit_price)) / 100;
 }
 
 /**
  * What a discount typed on a quote line saves: its regular price kept (the price it had, or the one
  * it already shows) and its price lowered by that much, never below zero. None, or zero, puts the
- * regular price back.
+ * regular price back. A line priced at or below zero has nothing to take off, so it's left as it is.
  */
 export function discountedLine(line: { list_price?: Amount; unit_price: Amount }, off: number): { unit_price: number; list_price: number | null } {
   const regular = regularPrice(line) ?? toCents(line.unit_price) / 100;
-  if (!(off > 0)) return { unit_price: regular, list_price: null };
+  if (!(off > 0) || regular <= 0) return { unit_price: regular, list_price: null };
   return { unit_price: Math.max(0, toCents(regular) - toCents(off)) / 100, list_price: regular };
+}
+
+/** A discounted line's price worked out again (a size rule, a new measurement): what it had off each stays off. */
+export function repricedLine(line: { list_price?: Amount; unit_price: Amount }, price: number): { unit_price: number; list_price: number | null } {
+  return discountedLine({ unit_price: price }, lineDiscount(line));
 }
 
 /** Whole cents in an amount, e.g. 12.5 -> 1250. */

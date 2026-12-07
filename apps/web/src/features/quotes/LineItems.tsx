@@ -14,7 +14,7 @@
  * of a drawing saved for the property (`propertyId`). The rule sets what a drawing would on a quote.
  */
 import { evaluateFormula, formulaVariables } from "@crewtavo/core/formulas";
-import { countsOn, discountedLine, lineTotal, optionLabels, optionLines, regularPrice, toCents } from "@crewtavo/core/money";
+import { countsOn, discountedLine, lineDiscount, lineTotal, optionLabels, optionLines, regularPrice, repricedLine, toCents } from "@crewtavo/core/money";
 import { promoCodeOf, removedPromoWords } from "@crewtavo/core/promos";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -276,7 +276,7 @@ export function LineItems({
     mutationFn: async (line: Line) => {
       const row: Record<string, unknown> = Object.fromEntries(COPY_FIELDS.map((k) => [k, line[k] ?? null]));
       if (table !== "invoice_line_items") row.unit_cost = line.unit_cost ?? null;
-      if (table === "quote_line_items") Object.assign(row, { optional: line.optional ?? false, selected: line.selected ?? true, formula: line.formula ?? null });
+      if (table === "quote_line_items") Object.assign(row, { optional: line.optional ?? false, selected: line.selected ?? true, formula: line.formula ?? null, list_price: line.list_price ?? null });
       // The copy is where the line is: on every option, or on the one looked at.
       if (offers) row.option_id = line.option_id ?? null;
       setOpenId(await insert([row]));
@@ -625,7 +625,9 @@ function LineRow({ table, line, withOptions, showCosts, place, viewing, saveStat
     sized.current = text;
     if (!(Number(text) > 0)) return;
     try {
-      set(sizedPatch(rule!, Number(text)));
+      const patch = sizedPatch(rule!, Number(text));
+      // A quote line's own discount stays off the price its size gives.
+      set(table === "quote_line_items" && "unit_price" in patch ? repricedLine(draft, patch.unit_price) : patch);
     } catch (error) {
       toast.error(errorMessage(error));
     }
@@ -694,10 +696,11 @@ function LineRow({ table, line, withOptions, showCosts, place, viewing, saveStat
             <input type="checkbox" checked={draft.taxable} onChange={(e) => set({ taxable: e.target.checked })} />
             Taxable
           </label>
-          {table === "quote_line_items" && !promo && (
+          {/* Not on a line that is itself money off (a price below zero). */}
+          {table === "quote_line_items" && !promo && Number(draft.unit_price) >= 0 && (
             <label style={{ gap: 6 }} title="Taken off each one's price. The client sees the regular price crossed out.">
               Discount
-              <span style={{ width: 96 }}><NumberField label="Discount off each" step="0.01" prefix={currencySymbol()} value={regularPrice(draft) === null ? 0 : (toCents(regularPrice(draft)) - toCents(draft.unit_price)) / 100} onEdit={edited} onUnchanged={unchanged} onCommit={(v) => set(discountedLine(draft, v))} /></span>
+              <span style={{ width: 96 }}><NumberField label="Discount off each" step="0.01" prefix={currencySymbol()} value={lineDiscount(draft)} onEdit={edited} onUnchanged={unchanged} onCommit={(v) => set(discountedLine(draft, v))} /></span>
             </label>
           )}
           {showCosts && (

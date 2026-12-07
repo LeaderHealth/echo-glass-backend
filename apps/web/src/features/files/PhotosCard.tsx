@@ -129,7 +129,8 @@ export function PhotosCard(props: { jobId: string } | { clientId: string } | { q
   // Said once for the card: every photo here is the same client's.
   const optedOut = rows.some((p) => p.cant_share === "client_opt_out") && shareToggleState(session, { content_type: "image/jpeg" }) !== "hidden";
   const postThese = () => navigate(`/marketing?tab=social&compose=photos&photos=${shared.slice(0, MAX_PHOTOS).map((p) => p.id).join(",")}${jobId ? `&job=${jobId}` : ""}`);
-  if (quoteId && photos.isSuccess && !rows.length) return null;
+  // On a quote the card is there only for photos to show: nothing while it looks, so a quote without any doesn't flash one.
+  if (quoteId && !rows.length && !photos.error) return null;
 
   return (
     <Section

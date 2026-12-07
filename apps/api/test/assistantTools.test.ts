@@ -651,6 +651,28 @@ describe("quotes that offer options", () => {
       ["Guards", true, false, null],
     ]);
   });
+
+  it("save a line's own discount as it reads back: its price, and the regular price crossed out beside it", async () => {
+    const { db, sent } = supabase();
+    db.companies = [{ id: "company-1", settings: {} }];
+    await call("full", "create_quote", {
+      client_id: QUOTE,
+      title: "Sealcoat",
+      lines: [
+        // As get_quote reads a discounted line: given again, it's the same line, not one with the discount taken off twice.
+        { name: "Crack sealing", unit_price: 85, list_price: 100 },
+        { name: "Striping", unit_price: 300 },
+        // A regular price that isn't more than the price is no discount.
+        { name: "Sweeping", unit_price: 50, list_price: 50 },
+      ],
+    });
+    const lines = sent.find((s) => s.method === "POST" && s.table === "quote_line_items")!.body;
+    expect(lines.map((l: Row) => [l.name, l.unit_price, l.list_price])).toEqual([
+      ["Crack sealing", 85, 100],
+      ["Striping", 300, null],
+      ["Sweeping", 50, null],
+    ]);
+  });
 });
 
 describe("automations about subs' offers", () => {

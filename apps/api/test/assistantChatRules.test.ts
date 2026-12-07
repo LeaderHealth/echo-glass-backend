@@ -3,7 +3,7 @@ import { CHAT_REACHES_OUT, chatAlwaysAsks, FULL_ACCESS_ASKS, runsWithoutAsking }
 import { describe, expect, it } from "vitest";
 import { TOOLS as SHARED_TOOLS, type AnyTool } from "../src/assistant-tools";
 import { chatFileTools } from "../src/assistant-tools/chatFiles";
-import { campaignWords, CHANGE_SUMMARY, changeDetails, changeLabel, chatAccessFor, chatModels, chatToolDefs, namesFor, questionNote, toolsFor } from "../src/services/assistantChat";
+import { appsOn, campaignWords, CHANGE_SUMMARY, changeDetails, changeLabel, chatAccessFor, chatModels, chatToolDefs, namesFor, questionNote, toolsFor } from "../src/services/assistantChat";
 import type { Env } from "../src/env";
 
 describe("what the AI chat may do without asking", () => {
@@ -80,11 +80,35 @@ describe("the tools the chat offers", () => {
     expect(owner).toHaveLength(defs.length);
     const crew = toolsFor({ role: "field_crew", permissions: [] }).map((d) => d.name);
     expect(crew).toContain("list_jobs");
-    expect(crew.every((name) => !TOOLS[name]!.area || TOOLS[name]!.area === "time")).toBe(true);
-    expect(crew).not.toContain("attach_chat_photo");
+    // Their clock, and a photo from the chat onto a visit or job they're on: the database lets them file one there.
+    expect(crew.filter((name) => TOOLS[name]!.area && TOOLS[name]!.area !== "time")).toEqual(["attach_chat_photo"]);
     // The same list each time for the same role, so the services' caches hold.
     expect(toolsFor({ role: "field_crew", permissions: [] })).toBe(toolsFor({ role: "field_crew", permissions: [] }));
     expect(toolsFor({ role: "office", permissions: ["sales"] }).map((d) => d.name)).toContain("attach_chat_photo");
+  });
+
+  it("counts the apps a business has on as the Apps page does", () => {
+    const none = { rows: [], calendars: [], settings: {}, serverStripe: false, serverTexts: false };
+    expect(appsOn(none)).toEqual([]);
+    const names = appsOn({
+      rows: [
+        { provider: "quickbooks", status: "connected", external_account_id: "1" },
+        // Connected, with a problem to fix: still its app.
+        { provider: "google_business", status: "error", external_account_id: "2" },
+        { provider: "zoho_books", status: "disconnected", external_account_id: null },
+        // An AI app it answers with isn't one a client's work needs.
+        { provider: "anthropic", status: "connected", external_account_id: null },
+      ],
+      calendars: [{ app: "apple_calendar" }],
+      settings: { paving_app: { enabled: true }, team_chat: { enabled: false } },
+      serverStripe: true,
+      // Texting set up for the whole server sends the business's texts.
+      serverTexts: true,
+    });
+    expect(names).toEqual(expect.arrayContaining(["Paving - Crewtavo", "QuickBooks Online", "Google Business Profile", "Stripe", "Twilio", "Apple Calendar"]));
+    expect(names).toHaveLength(6);
+    // A Twilio key saved without its account never sent anything.
+    expect(appsOn({ ...none, rows: [{ provider: "twilio", status: "connected", external_account_id: null }] })).toEqual([]);
   });
 
   it("offers every tool as an object, without a company to pick, and asks every change to say what it does", () => {

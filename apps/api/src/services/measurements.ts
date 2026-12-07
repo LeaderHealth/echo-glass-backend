@@ -14,6 +14,7 @@ import {
   normalizePitch,
   pavingQuantities,
   pitchProblem,
+  repricedLine,
   roundCoordinates,
   savedRoofingQuantities,
   summarizeFeatureCollection,
@@ -198,11 +199,11 @@ export async function applyMeasurement(db: Db, companyId: string, quoteId: strin
   // The drawing's own depth, whatever was sent.
   const drawn = measurementVariables(m as MeasurementValues).depth_in;
 
-  let query = db.from("quote_line_items").select("id, name, formula, formula_target, service:services(formula_target, default_depth_in)").eq("quote_id", quoteId);
+  let query = db.from("quote_line_items").select("id, name, formula, formula_target, unit_price, list_price, service:services(formula_target, default_depth_in)").eq("quote_id", quoteId);
   if (lineIds) query = query.in("id", [...lineIds]);
   const lines = must(await query);
   const results: AppliedLine[] = [];
-  for (const line of lines as Array<{ id: string; name: string; formula: string | null; formula_target: string; service: { formula_target: string; default_depth_in: number | null } | null }>) {
+  for (const line of lines as Array<{ id: string; name: string; formula: string | null; formula_target: string; unit_price: number; list_price: number | null; service: { formula_target: string; default_depth_in: number | null } | null }>) {
     if (!line.formula) continue;
     const deep = usesDepth(line.formula);
     const depth = deep ? lineDepth(line, { depthIn, ...more }, drawn) : vars.depth_in;
@@ -210,7 +211,9 @@ export async function applyMeasurement(db: Db, companyId: string, quoteId: strin
       const value = formulaValue(line.formula, { ...vars, depth_in: depth });
       // Its price-list item says which field the formula fills; once the item is deleted, the line's own word for it.
       const field = (line.service?.formula_target ?? line.formula_target) === "unit_price" ? "unit_price" : "quantity";
-      const change = field === "unit_price" ? { unit_price: Math.round(value * 100) / 100 } : { quantity: value };
+      const price = Math.round(value * 100) / 100;
+      // A line's own discount stays off the price the measurement gives (core repricedLine).
+      const change = field !== "unit_price" ? { quantity: value } : line.list_price == null ? { unit_price: price } : repricedLine(line, price);
       const { error } = await db.from("quote_line_items").update(change).eq("id", line.id);
       if (error) throw dbError(error);
       results.push({ id: line.id, name: line.name, field, value, ...(deep ? { depth_in: depth } : {}) });

@@ -1,5 +1,6 @@
 -- Database tests for 20261207100000_quote_photos.sql: record_photos with p_quote lists the photos on
--- that quote, and nothing else of its client's; for someone who can't see them, none.
+-- that quote, and nothing else of its client's; for someone who can't see them, none. And for
+-- 20261207100200_copies_keep_line_discounts.sql: a copy of a quote keeps a line's regular price.
 -- Run with scripts/test-db.sh (plain Postgres + prelude.sql). Any failed check stops with an error.
 \set ON_ERROR_STOP on
 \set QUIET on
@@ -49,4 +50,12 @@ select tqp.check((select array_agg(file_name) from public.record_photos(:'co', p
 select tqp.check((select count(*) from public.record_photos(:'co', p_client => :'client')) = 3, 'the client''s card still lists all their photos');
 select tqp.as_user(:'ivy');
 select tqp.check((select count(*) from public.record_photos(:'co', p_quote => :'quote')) = 0, 'someone of another business sees none');
+
+\o
+\echo 'A copy of a quote keeps a line''s own discount'
+\o /dev/null
+select tqp.as_user(:'pat');
+insert into public.quote_line_items (company_id, quote_id, name, quantity, unit, unit_price, list_price) values (:'co', :'quote', 'Mow', 2, 'ea', 85, 100);
+select public.duplicate_quote(:'quote') as copy \gset
+select tqp.check((select unit_price = 85 and list_price = 100 from public.quote_line_items where quote_id = :'copy'), 'the copy''s line has its price and its regular price');
 rollback;

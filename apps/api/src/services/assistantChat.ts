@@ -44,6 +44,8 @@ import {
   type ChatThought,
   type ChatThinking,
 } from "@crewtavo/core/assistantChat";
+import { marketingOn } from "@crewtavo/core/marketing";
+import { websiteOf } from "@crewtavo/core/website";
 import { z } from "zod";
 import { TOOLS as SHARED_TOOLS, type AnyTool } from "../assistant-tools";
 import { chatFileTools } from "../assistant-tools/chatFiles";
@@ -53,6 +55,7 @@ import { loadPlan, planAccess, PlanTrouble, USAGE_URL, type Person } from "../in
 import { OpenAiProblem, pickModel, respondWithKey, respondWithPlan, type OpenAiModel } from "../integrations/openai";
 import { chatWithOllama, isOllamaCloud, ollamaModels, OllamaProblem, ollamaWords, type OllamaModel, type OllamaServer } from "../integrations/ollama";
 import { completeWithKey, openRouterModels, OpenRouterProblem, type RouterAnswer, type RouterModel } from "../integrations/openrouter";
+import { CATALOG, type AppId } from "../integrations/registry";
 import { loadSecret } from "../integrations/tokens";
 import { ASSISTANT_INSTRUCTIONS, summarizeCall } from "../lib/assistants";
 import { HttpError } from "../lib/http";
@@ -60,6 +63,7 @@ import { reportError } from "../lib/monitoring";
 import type { Db } from "../lib/supabase";
 import { aiChoice, BUSY, claudeApi, companyAnthropicKey, CUT_OFF, DECLINED, HAD_A_PROBLEM, mayUsePlan, type OpenAiSettings } from "./ai";
 import { claudeTokens, openAiTokens, recordAiUse, type OpenAiUsage } from "./aiSpend";
+import { analyticsSettings } from "./analytics";
 
 /** The tools an assistant from outside has (mcp.ts), and those only the chat has. */
 const TOOLS: Record<string, AnyTool> = { ...SHARED_TOOLS, ...chatFileTools };
@@ -295,7 +299,9 @@ export function toolsFor(ctx: Pick<ToolContext, "role" | "permissions">): ToolDe
   const areas = areasForRole(ctx.role, ctx.permissions);
   const key = areas.join(",");
   let defs = byAreas.get(key);
-  if (!defs) byAreas.set(key, (defs = chatToolDefs().filter((d) => !TOOLS[d.name]!.area || areas.includes(TOOLS[d.name]!.area!))));
+  // The chat's own photo tool is everyone's: a photo goes where the person may file one, which a crew lead may
+  // anywhere and field crew on the visits and jobs they see (private.may_file_under), whatever their areas.
+  if (!defs) byAreas.set(key, (defs = chatToolDefs().filter((d) => !TOOLS[d.name]!.area || areas.includes(TOOLS[d.name]!.area!) || Object.hasOwn(chatFileTools, d.name))));
   return defs;
 }
 
@@ -525,6 +531,41 @@ export interface BusinessFacts {
   apps: string[];
   /** What its owner or an admin wrote for Tavo under Settings → AI assistants. */
   notes: string | null;
+}
+
+/**
+ * The apps a business has on, by name, as the Apps page counts them (routes/apps.ts): those connected
+ * (one reporting a problem is still its app), its built-in ones switched on, a calendar it follows by
+ * a link, its website's editor, and Stripe or texting set up for the whole server. Not the AI apps it
+ * answers with, which aren't what a client's work needs.
+ */
+export function appsOn(input: {
+  rows: ReadonlyArray<{ provider: string; status: string; external_account_id: string | null }>;
+  calendars: ReadonlyArray<{ app: string }>;
+  settings: Record<string, unknown>;
+  serverStripe: boolean;
+  serverTexts: boolean;
+}): string[] {
+  const s = input.settings;
+  const on = (key: string) => (s[key] as { enabled?: boolean } | undefined)?.enabled === true;
+  const builtIn: Partial<Record<AppId, boolean>> = {
+    team_chat: on("team_chat"),
+    website_analytics: analyticsSettings(s).enabled === true,
+    website_forms: on("website_forms"),
+    careers: on("careers"),
+    drive: on("drive"),
+    marketing: marketingOn(s),
+    paving: on("paving_app"),
+    roofing: on("roofing_app"),
+    snow: on("snow_app"),
+  };
+  // A Twilio key saved without its account never sent anything, so it doesn't count.
+  const connected = new Set(input.rows.filter((r) => r.status !== "disconnected" && (r.provider !== "twilio" || r.external_account_id)).map((r) => r.provider));
+  if (input.serverStripe) connected.add("stripe");
+  if (input.serverTexts) connected.add("twilio");
+  const followed = new Set(input.calendars.map((c) => c.app));
+  const site = websiteOf(s);
+  return CATALOG.filter((a) => a.category !== "AI" && (connected.has(a.id) || builtIn[a.id] || (a.auth === "link" && followed.has(a.id)) || (a.auth === "site" && site))).map((a) => a.name);
 }
 
 /** The areas of their role a person has, in words: every one, some, or none beyond what their role reaches. */

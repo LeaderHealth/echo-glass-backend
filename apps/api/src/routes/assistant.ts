@@ -7,7 +7,6 @@
 import { ADMINS, aiLimitFor, ASSISTANT_AREAS, type AiLimit, type Role } from "@crewtavo/core";
 import { CHAT_FILE_BYTES, CHAT_FILES_MOST, CHAT_LEVELS, CHAT_THINKING, chatFileKind, modelTakes, TAVO_NOTES_CHARS, type ChatAccess, type ChatEvent, type ChatFile, type ChatModel } from "@crewtavo/core/assistantChat";
 import { countryName } from "@crewtavo/core/countries";
-import { marketingOn } from "@crewtavo/core/marketing";
 import { PRESETS } from "@crewtavo/core/presets";
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
@@ -18,11 +17,10 @@ import { requireCompany, requireUser } from "../lib/auth";
 import { dbError, HttpError, readJson, uuid } from "../lib/http";
 import { reportError } from "../lib/monitoring";
 import { adminClient, aiChatClient, type Db } from "../lib/supabase";
+import { serverTwilio } from "../lib/twilio";
 import { countAiAsk } from "../services/ai";
 import { holdToBudget } from "../services/aiSpend";
-import { CATALOG, type AppId } from "../integrations/registry";
-import { browsableModels, carryOn, chatAccessFor, chatAreasFor, chatFolder, chatModelFor, chatModels, chatServices, decide, messageView, questionNote, serviceOf, type BusinessFacts, type MessageRow, type Turn } from "../services/assistantChat";
-import { analyticsSettings } from "../services/analytics";
+import { appsOn, browsableModels, carryOn, chatAccessFor, chatAreasFor, chatFolder, chatModelFor, chatModels, chatServices, decide, messageView, questionNote, serviceOf, type BusinessFacts, type MessageRow, type Turn } from "../services/assistantChat";
 
 export const assistant = new Hono<AppEnv>();
 
@@ -119,33 +117,19 @@ assistant.get("/assistant/models/all", requireUser, requireCompany(ADMINS), asyn
 
 /**
  * What Tavo is told of the business with each question, from its own records: its trade, country and
- * currency, the apps it has on (as the Apps page counts them, routes/apps.ts), and the owner's notes.
+ * currency, the apps it has on (services/assistantChat.ts appsOn), and the owner's notes.
  */
 async function businessOf(c: Context<AppEnv>, admin: Db, company: Company): Promise<BusinessFacts> {
-  const { data } = await admin.from("integrations").select("provider").eq("company_id", c.var.companyId).eq("status", "connected");
-  const s = company.settings;
-  const on = (key: string) => (s[key] as { enabled?: boolean } | undefined)?.enabled === true;
-  const builtIn: Partial<Record<AppId, boolean>> = {
-    team_chat: on("team_chat"),
-    website_analytics: analyticsSettings(s).enabled === true,
-    website_forms: on("website_forms"),
-    careers: on("careers"),
-    drive: on("drive"),
-    marketing: marketingOn(s),
-    paving: on("paving_app"),
-    roofing: on("roofing_app"),
-    snow: on("snow_app"),
-  };
-  const ids = new Set<string>([...(data ?? []).map((r) => r.provider), ...Object.entries(builtIn).filter(([, v]) => v).map(([k]) => k)]);
-  // Stripe set up for the whole server counts as the company's, as on the Apps page.
-  if (c.env.STRIPE_SECRET_KEY) ids.add("stripe");
-  const notes = ((s.assistants as { notes?: unknown } | undefined)?.notes);
+  const [rows, calendars] = await Promise.all([
+    admin.from("integrations").select("provider, status, external_account_id").eq("company_id", c.var.companyId),
+    admin.from("calendar_sources").select("app").eq("company_id", c.var.companyId),
+  ]);
+  const notes = (company.settings.assistants as { notes?: unknown } | undefined)?.notes;
   return {
     trade: (company.trade && PRESETS[company.trade]?.name) || null,
     country: company.country ? countryName(company.country) : null,
     currency: company.currency,
-    // The AI apps it answers with aren't what a client's work needs.
-    apps: CATALOG.filter((a) => ids.has(a.id) && a.category !== "AI").map((a) => a.name),
+    apps: appsOn({ rows: rows.data ?? [], calendars: calendars.data ?? [], settings: company.settings, serverStripe: Boolean(c.env.STRIPE_SECRET_KEY), serverTexts: Boolean(serverTwilio(c.env)) }),
     notes: typeof notes === "string" && notes.trim() ? notes.trim().slice(0, TAVO_NOTES_CHARS) : null,
   };
 }
