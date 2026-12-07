@@ -643,7 +643,7 @@ function MoveBack({ storage, busy, error, onMove, onClose }: { storage: StorageO
 
 const PLAN_WORDS: Record<string, string> = {
   trial: "Railway's free trial: 30 days or $5 of credit, whichever runs out first. Crewtavo stops when it ends, unless you choose a plan.",
-  free: "$1 of usage a month, which is less than Crewtavo needs, so Railway stops it partway through the month.",
+  free: "$5 of usage a month, with 3 services and one small volume, fewer than Crewtavo needs. Railway stops it once that usage runs out.",
   hobby: "$5 a month, including $5 of usage. You only pay for usage above that.",
   pro: "$20 a month, including $20 of usage. You only pay for usage above that.",
 };

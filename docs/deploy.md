@@ -806,7 +806,10 @@ the page that opens there can't be reached: the person copies that address from 
 and comes back to Crewtavo, which takes it from what they copied (a Paste and connect button, a
 paste anywhere on the page, or by itself once their browser lets Crewtavo read what's copied),
 checks it belongs to the sign-in they just started and finishes it on the server. Nothing needs opening on the server for this, and port 1455 is not a port of
-Crewtavo's. The sign-in's tokens are kept encrypted like the other apps' keys, one set per person,
+Crewtavo's. A person's first sign-in registers Crewtavo for their account, and OpenAI may not
+exchange that sign-in's code: Crewtavo keeps the registration and asks them to press Continue with
+ChatGPT once more, which signs in to it. OpenAI decides which plans can do this. A Free plan can't:
+its own consent page says a required permission is unavailable, and nothing is connected. The sign-in's tokens are kept encrypted like the other apps' keys, one set per person,
 and never reach the browser. When someone leaves the team or is turned off, their connection ends
 at once and a background task (`chatgpt_plans`) signs their tokens out at OpenAI and deletes them.
 
