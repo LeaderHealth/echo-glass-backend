@@ -2754,14 +2754,14 @@ isOneToOne: false
                   ]
                 },"quote_line_items": {
                   Row: {
-                    "company_id": string,"description": string | null,"formula": string | null,"formula_target": string,"id": string,"material_cost": number | null,"materials": Json | null,"name": string,"option_group": string | null,"option_id": string | null,"optional": boolean,"parts": Json | null,"quantity": number,"quote_id": string,"selected": boolean,"service_id": string | null,"sort": number,"taxable": boolean,"unit": string,"unit_cost": number | null,"unit_labor_cost": number | null,"unit_price": number
+                    "company_id": string,"description": string | null,"formula": string | null,"formula_target": string,"id": string,"list_price": number | null,"material_cost": number | null,"materials": Json | null,"name": string,"option_group": string | null,"option_id": string | null,"optional": boolean,"parts": Json | null,"quantity": number,"quote_id": string,"selected": boolean,"service_id": string | null,"sort": number,"taxable": boolean,"unit": string,"unit_cost": number | null,"unit_labor_cost": number | null,"unit_price": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "company_id": string,"description"?: string | null,"formula"?: string | null,"formula_target"?: string,"id"?: string,"material_cost"?: number | null,"materials"?: Json | null,"name": string,"option_group"?: string | null,"option_id"?: string | null,"optional"?: boolean,"parts"?: Json | null,"quantity"?: number,"quote_id": string,"selected"?: boolean,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
+                    "company_id": string,"description"?: string | null,"formula"?: string | null,"formula_target"?: string,"id"?: string,"list_price"?: number | null,"material_cost"?: number | null,"materials"?: Json | null,"name": string,"option_group"?: string | null,"option_id"?: string | null,"optional"?: boolean,"parts"?: Json | null,"quantity"?: number,"quote_id": string,"selected"?: boolean,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
                   }
                   Update: {
-                    "company_id"?: string,"description"?: string | null,"formula"?: string | null,"formula_target"?: string,"id"?: string,"material_cost"?: number | null,"materials"?: Json | null,"name"?: string,"option_group"?: string | null,"option_id"?: string | null,"optional"?: boolean,"parts"?: Json | null,"quantity"?: number,"quote_id"?: string,"selected"?: boolean,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
+                    "company_id"?: string,"description"?: string | null,"formula"?: string | null,"formula_target"?: string,"id"?: string,"list_price"?: number | null,"material_cost"?: number | null,"materials"?: Json | null,"name"?: string,"option_group"?: string | null,"option_id"?: string | null,"optional"?: boolean,"parts"?: Json | null,"quantity"?: number,"quote_id"?: string,"selected"?: boolean,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
                   }
                   Relationships: [
                     {
@@ -5780,7 +5780,7 @@ isOneToOne: false
 { Args: { "p_amount": number,"p_key": string,"p_max": number,"p_window_seconds": number }; Returns: boolean
                            },
 "record_photos":
-{ Args: { "p_client"?: string,"p_company": string,"p_job"?: string }; Returns: {
+{ Args: { "p_client"?: string,"p_company": string,"p_job"?: string,"p_quote"?: string }; Returns: {
               "can_share": boolean,"cant_share": string,"content_type": string,"created_at": string,"created_by": string,"file_name": string,"id": string,"job_id": string,"job_number": number,"job_title": string,"marked_path": string,"owner_type": string,"path": string,"shareable": boolean,"shareable_at": string,"visit_id": string,"visit_on": string
             }[]
                            },

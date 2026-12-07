@@ -244,6 +244,17 @@ describe("the PDF of an invoice", () => {
     expect(canada!.text).not.toContain("CA$");
   });
 
+  it("prints a line sold for less with its regular price above its price", async () => {
+    const discounted = { ...invoice, kind: "estimate" as const, lines: [{ ...line("Front mowable area", 80), list_price: 95 }, line("Back mowable area", 50)] };
+    const [page] = await sheets({}, discounted);
+    expect(has(page!, "$95.00")).toBe(true);
+    expect(page!.words.filter((w) => w.str === "$80.00").length).toBe(2);
+    // Above the price, in the same column.
+    const was = page!.words.find((w) => w.str === "$95.00")!;
+    const now = page!.words.find((w) => w.str === "$80.00")!;
+    expect(was.right).toBeCloseTo(now.right, 0);
+  });
+
   it("says the tax's name and rate, and the business's number for it with its details", async () => {
     const taxed = { ...invoice, tax: 946, taxRate: 0.2, total: 5676, balanceDue: 5676 };
     // A US business, as before but with the rate.

@@ -14,7 +14,7 @@
  * of a drawing saved for the property (`propertyId`). The rule sets what a drawing would on a quote.
  */
 import { evaluateFormula, formulaVariables } from "@crewtavo/core/formulas";
-import { countsOn, lineTotal, optionLabels, optionLines, toCents } from "@crewtavo/core/money";
+import { countsOn, discountedLine, lineTotal, optionLabels, optionLines, regularPrice, toCents } from "@crewtavo/core/money";
 import { promoCodeOf, removedPromoWords } from "@crewtavo/core/promos";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -46,6 +46,8 @@ export interface Line {
   quantity: number;
   unit: string;
   unit_price: number;
+  /** A quote line sold for less: its regular price, shown struck through (core regularPrice). */
+  list_price?: number | null;
   unit_cost?: number | null;
   taxable: boolean;
   sort: number;
@@ -525,7 +527,10 @@ function LineSummary({ line, withOptions, shared, addOn, onOpen, actions }: { li
       </span>
       <span className="num line-qty" role={cell}>{qty}</span>
       <span className="line-unit" role={cell}>{line.unit}</span>
-      <span className="num line-price" role={cell}>{formatMoneyCents(line.unit_price)}</span>
+      <span className="num line-price" role={cell}>
+        {regularPrice(line) !== null && <s className="muted small" style={{ display: "block" }} aria-label={`Regular price ${formatMoneyCents(regularPrice(line)!)}`}>{formatMoneyCents(regularPrice(line)!)}</s>}
+        {formatMoneyCents(line.unit_price)}
+      </span>
       <span className="num total" role={cell}>{excluded ? <span className="line-out">Not included</span> : formatMoneyCents(amount)}</span>
     </>
   );
@@ -641,7 +646,7 @@ function LineRow({ table, line, withOptions, showCosts, place, viewing, saveStat
         <input className="input" aria-label="Unit" value={draft.unit} maxLength={20} onChange={(e) => { setDraft({ ...draft, unit: e.target.value }); edited(); }} onBlur={commitText("unit")} onKeyDown={blurOnEnter} />
       </div>
       <div className="num" role="cell"><span className="cell-label" aria-hidden="true">Price</span>
-        <NumberField label="Unit price" step="0.01" prefix={currencySymbol()} value={Number(draft.unit_price)} disabled={promo} describedBy={promo ? promoHint : undefined} onEdit={edited} onUnchanged={unchanged} onCommit={(v) => set({ unit_price: v })} />
+        <NumberField label="Unit price" step="0.01" prefix={currencySymbol()} value={Number(draft.unit_price)} disabled={promo} describedBy={promo ? promoHint : undefined} onEdit={edited} onUnchanged={unchanged} onCommit={(v) => set({ unit_price: v, ...(draft.list_price != null && v >= Number(draft.list_price) ? { list_price: null } : {}) })} />
       </div>
       <div className="total" role="cell"><span className="cell-label">Total</span>{excluded ? <span className="line-out">Not included</span> : formatMoneyCents(amount)}</div>
       <div role="cell" className="line-edit-actions">{actions}</div>
@@ -689,6 +694,12 @@ function LineRow({ table, line, withOptions, showCosts, place, viewing, saveStat
             <input type="checkbox" checked={draft.taxable} onChange={(e) => set({ taxable: e.target.checked })} />
             Taxable
           </label>
+          {table === "quote_line_items" && !promo && (
+            <label style={{ gap: 6 }} title="Taken off each one's price. The client sees the regular price crossed out.">
+              Discount
+              <span style={{ width: 96 }}><NumberField label="Discount off each" step="0.01" prefix={currencySymbol()} value={regularPrice(draft) === null ? 0 : (toCents(regularPrice(draft)) - toCents(draft.unit_price)) / 100} onEdit={edited} onUnchanged={unchanged} onCommit={(v) => set(discountedLine(draft, v))} /></span>
+            </label>
+          )}
           {showCosts && (
             <label style={{ gap: 6 }}>
               Unit cost

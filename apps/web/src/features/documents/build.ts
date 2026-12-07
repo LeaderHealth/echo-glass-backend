@@ -14,7 +14,7 @@ import { paperSize, pickTemplate, templateSettings, type TemplateSettings } from
 import type { ClientChecklist } from "@crewtavo/core/forms";
 import { promoRuleWords } from "@crewtavo/core/promos";
 import { businessCountry } from "@crewtavo/core/countries";
-import { countsOn, lineTotal, optionBaseTotal, optionTierLabels, optionTotals, quoteTotals, scheduleAmounts, scheduleDueText, scheduleRows, taxName, taxNumber, toCents, type Amount, type OptionLine } from "@crewtavo/core/money";
+import { countsOn, lineTotal, optionBaseTotal, regularPrice, optionTierLabels, optionTotals, quoteTotals, scheduleAmounts, scheduleDueText, scheduleRows, taxName, taxNumber, toCents, type Amount, type OptionLine } from "@crewtavo/core/money";
 import { notIncludedText, SITE_ADJUSTMENT_NAME } from "@crewtavo/core/estimates";
 import { isPackagePicturePath, packagePictureSrc } from "@crewtavo/core/presets";
 import { isIsoDate } from "@crewtavo/core/time";
@@ -269,6 +269,8 @@ export interface DocumentQuoteLine {
   quantity: Amount;
   unit: string;
   unit_price: Amount;
+  /** Its regular price, when it's sold for less (core regularPrice). */
+  list_price?: Amount;
   optional?: boolean | null;
   selected?: boolean | null;
   /**
@@ -360,7 +362,8 @@ export function documentLines(lines: readonly DocumentQuoteLine[], shownOptionId
       Object.assign(last, { unit_price: sum, total: sum, description: last.description ?? (line.description?.trim() || null) });
       return;
     }
-    printed.push({ name: line.name, description: line.description?.trim() || null, quantity: Number(line.quantity ?? 0), unit: line.unit, unit_price: Number(line.unit_price ?? 0), total, ...(line.mark ? { mark: line.mark } : {}) });
+    const regular = regularPrice(line);
+    printed.push({ name: line.name, description: line.description?.trim() || null, quantity: Number(line.quantity ?? 0), unit: line.unit, unit_price: Number(line.unit_price ?? 0), total, ...(regular !== null ? { list_price: regular } : {}), ...(line.mark ? { mark: line.mark } : {}) });
   });
   return printed;
 }

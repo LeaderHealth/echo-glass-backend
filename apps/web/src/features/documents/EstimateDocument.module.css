@@ -125,6 +125,8 @@
 /* A long quantity ("1,250 sq ft") wraps in its column rather than run into the price. */
 .qty { white-space: normal; overflow-wrap: normal; }
 .muted { color: var(--doc-text-2); }
+/* A line's regular price, crossed out above the price it's sold at. */
+.wasPrice { display: block; font-size: 0.85em; color: var(--doc-text-3); }
 .amount { font-weight: 600; }
 .lineDescription { display: block; margin-top: 1px; font-size: 11.5px; color: var(--doc-text-3); }
 .empty { padding: 14px 0; color: var(--doc-text-3); }

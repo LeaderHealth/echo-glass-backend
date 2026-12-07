@@ -24,11 +24,11 @@ export function AssistantPage() {
   const options = useAssistantOptions();
   const chats = useChats();
   const [historyOpen, setHistoryOpen] = useState(false);
-  // Put away on a wide screen, and kept that way: a phone's history is a drawer instead.
-  const [shut, setShut] = useState(() => localStorage.getItem(HISTORY_SHUT) === "1");
+  // Put away on a wide screen until it's shown, and kept as it was left: a phone's history is a drawer instead.
+  const [shut, setShut] = useState(() => localStorage.getItem(HISTORY_SHOWN) !== "1");
   const putAway = (away: boolean) => {
     setShut(away);
-    localStorage.setItem(HISTORY_SHUT, away ? "1" : "0");
+    localStorage.setItem(HISTORY_SHOWN, away ? "0" : "1");
   };
   const layout = useRef<HTMLDivElement>(null);
   useKeyboardFit(layout);
@@ -79,7 +79,7 @@ export function AssistantPage() {
   );
 }
 
-const HISTORY_SHUT = "crewtavo.assistant.history-shut";
+const HISTORY_SHOWN = "crewtavo.assistant.history-shown";
 
 const STARTERS: Array<{ text: string; area: string; icon: IconName } & Pick<NavItem, "roles" | "perm">> = [
   { text: "Who's on tomorrow's schedule, and who still has room?", area: "Schedule", icon: "calendar" },

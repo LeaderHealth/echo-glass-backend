@@ -195,6 +195,7 @@ export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
   list_requests: "Listed requests",
   create_request: "Logged a request",
   add_note: "Added a note",
+  attach_chat_photo: "Attached a photo",
   // Jobs and the schedule
   list_jobs: "Listed jobs",
   get_job: "Looked at a job",

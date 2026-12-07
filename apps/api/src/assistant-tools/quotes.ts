@@ -8,7 +8,7 @@
  * approved" does (services/contracts.ts manualApproval). Quote templates (quotes.is_template) are
  * listed apart, and new quotes start from them as "New from template" does (duplicate_quote).
  */
-import { addDays, localDate, optionTotals, SALES, seesInvoices, taxRateFromPercent } from "@crewtavo/core";
+import { addDays, discountedLine, localDate, optionTotals, SALES, seesInvoices, taxRateFromPercent } from "@crewtavo/core";
 import { z } from "zod";
 import { asJson } from "../lib/http";
 import { isPriced, manualApproval, OPTION_FIELDS, type ManualApproval, type OptionRow } from "../services/contracts";
@@ -23,6 +23,12 @@ const quoteLine = z.object({
   description: z.string().trim().max(2000).nullable().optional(),
   quantity: z.number().min(0).max(1e6).default(1),
   unit_price: z.number().min(-1e7).max(1e7).optional().describe("Overrides the price list's price."),
+  discount: z
+    .number()
+    .min(0)
+    .max(1e7)
+    .optional()
+    .describe("Money off each one's price; the client sees the regular price crossed out beside it. A line read with a list_price has one (list_price − unit_price): give it again to keep it."),
   unit: z.string().trim().min(1).max(20).optional(),
   taxable: z.boolean().optional(),
   optional: z.boolean().default(false).describe("An add-on the client can choose."),
@@ -43,6 +49,7 @@ async function quoteLines(ctx: ToolContext, quoteId: string, lines: ReadonlyArra
     const s = l.service_id ? byId.get(l.service_id) : undefined;
     if (l.service_id && !s) throw new Error(`Line ${i + 1}: that price list item isn't in this company's price list.`);
     if (!s && (!l.name || l.unit_price === undefined)) throw new Error(`Line ${i + 1}: give a service_id from the price list, or a name and unit_price.`);
+    const price = discountedLine({ unit_price: l.unit_price ?? Number(s!.unit_price) }, l.discount ?? 0);
     return {
       company_id: ctx.companyId,
       quote_id: quoteId,
@@ -51,7 +58,8 @@ async function quoteLines(ctx: ToolContext, quoteId: string, lines: ReadonlyArra
       description: l.description !== undefined ? l.description : (s?.description ?? null),
       quantity: l.quantity,
       unit: l.unit ?? s?.unit ?? "ea",
-      unit_price: l.unit_price ?? Number(s!.unit_price),
+      unit_price: price.unit_price,
+      list_price: price.list_price,
       unit_cost: s?.unit_cost ?? null,
       taxable: l.taxable ?? s?.taxable ?? true,
       // As the quote screen does, so a drawing can price it (fill_quote_from_measurement).
@@ -130,7 +138,7 @@ export const quoteTools = {
         ctx.db
           .from("quotes")
           .select(
-            "id, number, title, message, status, is_template, subtotal, discount_amount, tax_rate, tax_amount, total, deposit_amount, deposit_percent, valid_until, sent_at, approved_at, lost_reason, option_id, recurrence_rule, active_months, starts_on, ends_on, custom_fields, client:clients(id, display_name, email), property:properties(id, line1, city), promo:promo_codes(kind, value), lines:quote_line_items(id, option_id, service_id, name, description, quantity, unit, unit_price, taxable, optional, selected, option_group, sort), options:quote_options!quote_options_quote_fkey(id, name, tier, highlights, warranty, sort)",
+            "id, number, title, message, status, is_template, subtotal, discount_amount, tax_rate, tax_amount, total, deposit_amount, deposit_percent, valid_until, sent_at, approved_at, lost_reason, option_id, recurrence_rule, active_months, starts_on, ends_on, custom_fields, client:clients(id, display_name, email), property:properties(id, line1, city), promo:promo_codes(kind, value), lines:quote_line_items(id, option_id, service_id, name, description, quantity, unit, unit_price, list_price, taxable, optional, selected, option_group, sort), options:quote_options!quote_options_quote_fkey(id, name, tier, highlights, warranty, sort)",
           )
           .eq("id", a.quote_id)
           .eq("company_id", ctx.companyId)

@@ -284,6 +284,15 @@ describe("a quote as a document", () => {
     expect(documentLines([{ name: SITE_ADJUSTMENT_NAME, quantity: 1, unit: "ea", unit_price: 50, option_id: null, service_id: "s1" }, { name: SITE_ADJUSTMENT_NAME, quantity: 1, unit: "ea", unit_price: 20, option_id: null }])).toHaveLength(2);
   });
 
+  it("prints a line's regular price only when it's sold for less", () => {
+    const lines = documentLines([
+      { name: "Front mowable area", quantity: 1, unit: "visit", unit_price: 80, list_price: "95.00", option_id: null },
+      { name: "Back mowable area", quantity: 1, unit: "visit", unit_price: 50, list_price: 50, option_id: null },
+    ]);
+    expect(lines[0]).toMatchObject({ unit_price: 80, list_price: 95, total: 80 });
+    expect(lines[1]).not.toHaveProperty("list_price");
+  });
+
   it("builds the whole estimate from the quote", () => {
     const doc = quoteDocument(
       {

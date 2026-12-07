@@ -238,3 +238,6 @@ export type ChatEvent =
   | { type: "step"; step: ChatStep }
   | { type: "done"; answer: ChatMessage }
   | { type: "error"; message: string };
+
+/** Longest the notes an owner or admin writes for Tavo may be (Settings → AI assistants): they go with every question. */
+export const TAVO_NOTES_CHARS = 1500;

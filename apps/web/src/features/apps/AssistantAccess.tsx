@@ -4,6 +4,7 @@
  * read-only, how far it goes for each role (TeamAiLimits.tsx), which models they pick from (TeamAiModels.tsx), what each role and person may spend on
  * it a month (AiBudgets.tsx), and what they did.
  */
+import { TAVO_NOTES_CHARS } from "@crewtavo/core/assistantChat";
 import { ASSISTANT_AREA_GROUPS, ASSISTANT_AREAS, ASSISTANT_TOOL_LABELS, areasForRole, describeAssistantAccess, type AssistantAccess as Access, type AssistantArea } from "@crewtavo/core/assistants";
 import { PERMISSIONS } from "@crewtavo/core/roles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -77,6 +78,8 @@ export function AssistantAccess() {
       <TeamAiModels />
       <p className={kit.label}>What each role can spend on AI a month</p>
       <AiBudgets />
+      <p className={kit.label}>What Tavo should know about your business</p>
+      <TavoNotes />
       <Fold summary="Recent assistant activity">
         {calls.isPending ? (
           <RowsSkeleton rows={2} />
@@ -96,6 +99,43 @@ export function AssistantAccess() {
         )}
       </Fold>
     </div>
+  );
+}
+
+/**
+ * House rules for Tavo, written by an owner or admin and told with every question (the API's
+ * routes/assistant.ts businessOf). Saved as it's left. An AI can't change them (ai_chat_guards).
+ */
+function TavoNotes() {
+  const session = useSession();
+  const { company } = session;
+  const saved = ((company.settings ?? {}) as { assistants?: { notes?: string } }).assistants?.notes ?? "";
+  const [text, setText] = useState(saved);
+  const save = useMutation({
+    scope: { id: `settings:${company.id}` },
+    mutationFn: async (notes: string) => {
+      const s = await loadSettings(company.id);
+      const was = (s.assistants ?? {}) as Record<string, unknown>;
+      unwrap(await supabase().from("companies").update({ settings: { ...s, assistants: { ...was, notes: notes || undefined } } as never }).eq("id", company.id));
+    },
+    onSuccess: () => session.refresh(),
+  });
+  const left = TAVO_NOTES_CHARS - text.length;
+  return (
+    <>
+      <textarea
+        className="textarea"
+        aria-label="What Tavo should know about your business"
+        rows={4}
+        maxLength={TAVO_NOTES_CHARS}
+        value={text}
+        placeholder="We call estimates bids. Never schedule on Sundays. A mowing visit is 30 minutes unless the job says otherwise."
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => text.trim() !== saved.trim() && save.mutate(text.trim())}
+      />
+      <FormError error={save.error} />
+      <p className={kit.note}>Tavo reads this with every question and follows it, for everyone on your team.{left < 200 ? ` ${left} characters left.` : ""}</p>
+    </>
   );
 }
 

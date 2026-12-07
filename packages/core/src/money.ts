@@ -81,6 +81,26 @@ export function lineTotal(quantity: Amount, unitPrice: Amount): number {
   return toDollars(lineCents(quantity, unitPrice));
 }
 
+/**
+ * A quote line's regular price when it's sold for less (quote_line_items.list_price), printed struck
+ * through beside its price; null when it isn't discounted. Its amount is still quantity × its price.
+ */
+export function regularPrice(line: { list_price?: Amount; unit_price: Amount }): number | null {
+  const regular = toCents(line.list_price);
+  return regular > toCents(line.unit_price) ? regular / 100 : null;
+}
+
+/**
+ * What a discount typed on a quote line saves: its regular price kept (the price it had, or the one
+ * it already shows) and its price lowered by that much, never below zero. None, or zero, puts the
+ * regular price back.
+ */
+export function discountedLine(line: { list_price?: Amount; unit_price: Amount }, off: number): { unit_price: number; list_price: number | null } {
+  const regular = regularPrice(line) ?? toCents(line.unit_price) / 100;
+  if (!(off > 0)) return { unit_price: regular, list_price: null };
+  return { unit_price: Math.max(0, toCents(regular) - toCents(off)) / 100, list_price: regular };
+}
+
 /** Whole cents in an amount, e.g. 12.5 -> 1250. */
 export function toCents(value: Amount): number {
   return Number(toUnits(value, 2));

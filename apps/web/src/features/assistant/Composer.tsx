@@ -6,7 +6,7 @@
  */
 import { CHAT_FILES_MOST, CHAT_LEVELS_UNDER, CHAT_PHOTO_TYPES, CHAT_TEXT_ENDINGS, CHAT_THINKING, chatFileKind, modelTakes, type ChatContext, type ChatFile, type ChatFileKind, type ChatLevel, type ChatModel, type ChatThinking } from "@crewtavo/core/assistantChat";
 import { CHAT_DOCUMENT_LABELS, chatDocumentType, fileSize } from "@crewtavo/core/chatContent";
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Dialog } from "@/components/ui/Dialog";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Menu, type MenuEntry } from "@/components/ui/Menu";
@@ -18,6 +18,18 @@ import { toast } from "@/lib/toast";
 import { attach, modelPrice, unattach, useFileLinks, withRecent, type AssistantArea, type AssistantOptions, type ChatPrefs } from "./data";
 import { ModelBrowser } from "./ModelBrowser";
 import styles from "./assistant.module.css";
+
+/** What a box kept (Composer's keep), or null for nothing usable. */
+export function readKept(key: string): { text: string; files: ChatFile[] } | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(key) ?? "null") as { text?: unknown; files?: unknown } | null;
+    if (!v || typeof v.text !== "string" || !Array.isArray(v.files)) return null;
+    const files = v.files.filter((f): f is ChatFile => Boolean(f) && typeof f.path === "string" && typeof f.name === "string" && typeof f.type === "string" && typeof f.size === "number");
+    return { text: v.text.slice(0, 20_000), files: files.slice(0, CHAT_FILES_MOST) };
+  } catch {
+    return null;
+  }
+}
 
 export const LEVELS: Record<ChatLevel, { label: string; icon: IconName; about: string }> = {
   read: { label: "Look only", icon: "eye", about: "Reads and answers. Changes nothing." },
@@ -62,6 +74,7 @@ export function Composer({
   onDropContext,
   placeholder = "Ask Tavo",
   autoFocus,
+  keep,
 }: {
   options: AssistantOptions;
   prefs: ChatPrefs;
@@ -79,10 +92,19 @@ export function Composer({
   onDropContext?: () => void;
   placeholder?: string;
   autoFocus?: boolean;
+  /** Where what's typed and attached is kept for the tab (sessionStorage), so it's still there after another screen. */
+  keep?: string;
 }) {
   const { company, userId } = useSession();
-  const [text, setText] = useState(draft);
-  const [attached, setAttached] = useState<Attached[]>(() => draftFiles.flatMap((file) => { const kind = chatFileKind(file); return kind ? [{ key: file.path, name: file.name, kind, file }] : []; }));
+  const [kept] = useState(() => (keep && !draft && !draftFiles.length ? readKept(keep) : null));
+  const [text, setText] = useState(kept?.text ?? draft);
+  const [attached, setAttached] = useState<Attached[]>(() => (kept?.files ?? draftFiles).flatMap((file) => { const kind = chatFileKind(file); return kind ? [{ key: file.path, name: file.name, kind, file }] : []; }));
+  useEffect(() => {
+    if (!keep) return;
+    const files = attached.flatMap((a) => (a.file ? [a.file] : []));
+    if (text || files.length) sessionStorage.setItem(keep, JSON.stringify({ text, files }));
+    else sessionStorage.removeItem(keep);
+  }, [keep, text, attached]);
   const [over, setOver] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -131,6 +153,8 @@ export function Composer({
     const files = attached;
     setText("");
     setAttached([]);
+    // Now, not in the effect: a first question moves the box, and the new one reads what's kept as it starts.
+    if (keep) sessionStorage.removeItem(keep);
     void onSend(sent, files.map((a) => a.file!)).then((ok) => {
       if (ok) return;
       setText((now) => now || sent);

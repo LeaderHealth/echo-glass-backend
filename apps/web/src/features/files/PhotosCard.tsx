@@ -73,19 +73,21 @@ export function markedWords(marked: number, skipped: number): string {
   return `${done}. ${skipped === 1 ? "1 photo can't be posted, so it was left as it is" : `${skipped} photos can't be posted, so they were left as they are`}`;
 }
 
-export function PhotosCard(props: { jobId: string } | { clientId: string }) {
+export function PhotosCard(props: { jobId: string } | { clientId: string } | { quoteId: string }) {
   const session = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const jobId = "jobId" in props ? props.jobId : null;
   const clientId = "clientId" in props ? props.clientId : null;
-  const key = ["record-photos", session.company.id, jobId ?? clientId];
+  // A quote's own photos: the card shows only once it has some.
+  const quoteId = "quoteId" in props ? props.quoteId : null;
+  const key = ["record-photos", session.company.id, jobId ?? clientId ?? quoteId];
   const [marking, setMarking] = useState(false);
   const gallery = usePhotoGallery();
   const photos = useQuery({
     queryKey: key,
     queryFn: async () => {
-      const rows = unwrap(await supabase().rpc("record_photos", { p_company: session.company.id, p_job: jobId ?? undefined, p_client: clientId ?? undefined })) as unknown as Omit<RecordPhoto, "url" | "originalUrl">[];
+      const rows = unwrap(await supabase().rpc("record_photos", { p_company: session.company.id, p_job: jobId ?? undefined, p_client: clientId ?? undefined, p_quote: quoteId ?? undefined })) as unknown as Omit<RecordPhoto, "url" | "originalUrl">[];
       return photoLinks(rows);
     },
   });
@@ -127,12 +129,13 @@ export function PhotosCard(props: { jobId: string } | { clientId: string }) {
   // Said once for the card: every photo here is the same client's.
   const optedOut = rows.some((p) => p.cant_share === "client_opt_out") && shareToggleState(session, { content_type: "image/jpeg" }) !== "hidden";
   const postThese = () => navigate(`/marketing?tab=social&compose=photos&photos=${shared.slice(0, MAX_PHOTOS).map((p) => p.id).join(",")}${jobId ? `&job=${jobId}` : ""}`);
+  if (quoteId && photos.isSuccess && !rows.length) return null;
 
   return (
     <Section
       title="Photos"
       count={rows.length || undefined}
-      id={`photos-${jobId ?? clientId}`}
+      id={`photos-${jobId ?? clientId ?? quoteId}`}
       className={styles.photos}
       // One action: posting them once some are OK to share, marking them until then (Mark all also sits under the photos then).
       action={

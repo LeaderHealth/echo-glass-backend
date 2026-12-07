@@ -13,7 +13,7 @@
 import { greetingName } from "@crewtavo/core/automations";
 import { documentColor } from "@crewtavo/core/documents";
 import { notIncludedText } from "@crewtavo/core/estimates";
-import { lineTotal } from "@crewtavo/core/money";
+import { lineTotal, regularPrice } from "@crewtavo/core/money";
 import { promoRuleWords } from "@crewtavo/core/promos";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -1333,7 +1333,9 @@ function LinesCard({ data, lines, chosen, onChoose, editable, title }: {
               <strong>{l.name}</strong>
               {l.optional && <span className="tag">{groupOf(l) ? tiers.get(l.id!) ?? "Choice" : "Optional"}</span>}
               {l.description && <span className="hub-line-desc pre-wrap">{l.description}</span>}
-              <span className="hub-line-qty">{Number(l.quantity).toLocaleString()} {l.unit} × {formatMoneyCents(l.unit_price)}</span>
+              <span className="hub-line-qty">
+                {Number(l.quantity).toLocaleString()} {l.unit} × {regularPrice(l) !== null && <><s aria-label={`Regular price ${formatMoneyCents(regularPrice(l)!)}`}>{formatMoneyCents(regularPrice(l)!)}</s> </>}{formatMoneyCents(l.unit_price)}
+              </span>
             </div>
             <span className="hub-line-total">{formatMoneyCents(lineTotal(l.quantity, l.unit_price))}</span>
           </div>

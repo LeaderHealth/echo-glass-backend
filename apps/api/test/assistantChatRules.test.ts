@@ -1,8 +1,9 @@
-import { ASSISTANT_TOOL_LABELS } from "@crewtavo/core";
+import { ASSISTANT_TOOL_LABELS, LEVEL_PERMISSIONS } from "@crewtavo/core";
 import { CHAT_REACHES_OUT, chatAlwaysAsks, FULL_ACCESS_ASKS, runsWithoutAsking } from "@crewtavo/core/assistantChat";
 import { describe, expect, it } from "vitest";
-import { TOOLS } from "../src/assistant-tools";
-import { campaignWords, CHANGE_SUMMARY, changeDetails, changeLabel, chatAccessFor, chatModels, chatToolDefs, namesFor, questionNote } from "../src/services/assistantChat";
+import { TOOLS as SHARED_TOOLS, type AnyTool } from "../src/assistant-tools";
+import { chatFileTools } from "../src/assistant-tools/chatFiles";
+import { campaignWords, CHANGE_SUMMARY, changeDetails, changeLabel, chatAccessFor, chatModels, chatToolDefs, namesFor, questionNote, toolsFor } from "../src/services/assistantChat";
 import type { Env } from "../src/env";
 
 describe("what the AI chat may do without asking", () => {
@@ -68,8 +69,23 @@ describe("what the AI chat may do without asking", () => {
   });
 });
 
+// The chat's tools: an outside assistant's (mcp.ts), and the one only the chat has.
+const TOOLS: Record<string, AnyTool> = { ...SHARED_TOOLS, ...chatFileTools };
+
 describe("the tools the chat offers", () => {
   const defs = chatToolDefs();
+
+  it("offers each role the tools that look things up, and only those that change what it can change", () => {
+    const owner = toolsFor({ role: "owner", permissions: [...LEVEL_PERMISSIONS.owner] });
+    expect(owner).toHaveLength(defs.length);
+    const crew = toolsFor({ role: "field_crew", permissions: [] }).map((d) => d.name);
+    expect(crew).toContain("list_jobs");
+    expect(crew.every((name) => !TOOLS[name]!.area || TOOLS[name]!.area === "time")).toBe(true);
+    expect(crew).not.toContain("attach_chat_photo");
+    // The same list each time for the same role, so the services' caches hold.
+    expect(toolsFor({ role: "field_crew", permissions: [] })).toBe(toolsFor({ role: "field_crew", permissions: [] }));
+    expect(toolsFor({ role: "office", permissions: ["sales"] }).map((d) => d.name)).toContain("attach_chat_photo");
+  });
 
   it("offers every tool as an object, without a company to pick, and asks every change to say what it does", () => {
     expect(defs).toHaveLength(Object.keys(TOOLS).length);
@@ -187,6 +203,29 @@ describe("what the chat is told with each question", () => {
     expect(note).not.toContain("Smith roof repair");
     expect(note).toContain("The areas: Schedule.");
     expect(note).not.toContain("asked for this answer again");
+  });
+
+  it("says what the business is, its apps, the owner's notes, and the areas the person has", () => {
+    const note = questionNote({
+      now: new Date("2026-12-03T15:05:00Z"),
+      timezone: "UTC",
+      name: "Sam",
+      role: "estimator",
+      permissions: ["sales"],
+      company: "Meadows Exteriors",
+      business: { trade: "Landscaping", country: "United States", currency: "USD", apps: ["Stripe", "Team Chat - Crewtavo"], notes: "We call estimates bids." },
+      access: { level: "ask", areas: [] },
+      context: null,
+    });
+    expect(note).toContain("Its areas they have: Quotes and sales.");
+    expect(note).toContain("About Meadows Exteriors: trade: Landscaping, in United States, prices in USD.");
+    expect(note).toContain("Apps it has on in Crewtavo: Stripe, Team Chat - Crewtavo. Don't offer what needs an app it doesn't have");
+    expect(note).toContain("Its owner's notes for you (Settings → AI assistants), to follow:\nWe call estimates bids.");
+    const none = questionNote({ now: new Date(), timezone: "UTC", name: "Ray", role: "field_crew", permissions: [], company: "M", business: { trade: null, country: null, currency: null, apps: [], notes: null }, access: { level: "read", areas: [] }, context: null });
+    expect(none).toContain("Its areas they have: none of the extra areas.");
+    expect(none).toContain("Apps it has on in Crewtavo: none.");
+    expect(none).not.toContain("About M");
+    expect(none).not.toContain("notes for you");
   });
 
   it("asked again, says what an earlier try already changed, so it isn't made twice", () => {

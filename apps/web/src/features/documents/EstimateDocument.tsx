@@ -460,7 +460,10 @@ function LineRow({ line, cut }: { line: DocumentLine; cut?: PaperPart }) {
       ) : (
         <>
           <td className={cx(styles.num, styles.qty, styles.muted)}>{quantityLabel(line.quantity, line.unit)}</td>
-          <td className={cx(styles.num, styles.muted)}>{formatMoneyCents(line.unit_price)}</td>
+          <td className={cx(styles.num, styles.muted)}>
+            {line.list_price != null && <s className={styles.wasPrice}>{formatMoneyCents(line.list_price)}</s>}
+            {formatMoneyCents(line.unit_price)}
+          </td>
           <td className={cx(styles.num, styles.amount)}>{formatMoneyCents(line.total)}</td>
         </>
       )}

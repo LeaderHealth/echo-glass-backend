@@ -133,7 +133,7 @@ export const documentPdfInput = z.object({
     title: text(500).nullish(),
     facts: z.array(text(500)).max(20).optional(),
     client: z.object({ name: text(300), lines: z.array(text(300)).max(10) }),
-    lines: z.array(z.object({ name: text(500), description: text(5000).nullish(), quantity: amount, unit: text(40), unit_price: amount, total: amount })).max(1000),
+    lines: z.array(z.object({ name: text(500), description: text(5000).nullish(), quantity: amount, unit: text(40), unit_price: amount, list_price: amount.nullish(), total: amount })).max(1000),
     subtotal: amount,
     discount: amount,
     discountLabel: text(200).optional(),

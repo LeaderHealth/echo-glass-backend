@@ -35,7 +35,7 @@ export function Conversation({
   hello: (composer: ReactNode, send: (text: string) => void) => ReactNode;
 }) {
   const queryClient = useQueryClient();
-  const { company } = useSession();
+  const { company, userId } = useSession();
   const [prefs, setPrefs] = useChatPrefs();
   const model = modelFor(prefs, options);
   const { data: messages = [], isLoading, isSuccess } = useMessages(chatId);
@@ -148,6 +148,7 @@ export function Conversation({
         onDropContext={onDropContext}
         placeholder={chatId ? "Reply to Tavo" : "Ask Tavo"}
         autoFocus={variant === "page" && window.matchMedia("(pointer: fine)").matches}
+        keep={`crewtavo.assistant.draft.${company.id}.${userId}.${variant}`}
       />
     </div>
   );

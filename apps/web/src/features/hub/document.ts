@@ -71,6 +71,8 @@ export interface HubLine {
   quantity: number;
   unit: string;
   unit_price: number;
+  /** A quote line sold for less: its regular price, shown struck through (core regularPrice). */
+  list_price?: number | null;
   taxable?: boolean;
   optional?: boolean;
   selected?: boolean;

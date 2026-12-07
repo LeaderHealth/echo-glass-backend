@@ -27,6 +27,8 @@ export interface ToolContext {
   origin: string;
   /** How the company has assistants set up for this person: off, only looking, or (no_money) changing nothing with money and deleting nothing. */
   assistants: { enabled: boolean; read_only: boolean; no_money?: boolean };
+  /** In Tavo, the chat inside Crewtavo: the files the person attached in this chat, oldest first. None for an assistant from outside. */
+  chatFiles?: ReadonlyArray<{ path: string; name: string; type: string; size: number }>;
 }
 
 /**

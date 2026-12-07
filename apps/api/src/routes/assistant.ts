@@ -5,7 +5,10 @@
  * it's written (core assistantChat.ts ChatEvent).
  */
 import { ADMINS, aiLimitFor, ASSISTANT_AREAS, type AiLimit, type Role } from "@crewtavo/core";
-import { CHAT_FILE_BYTES, CHAT_FILES_MOST, CHAT_LEVELS, CHAT_THINKING, chatFileKind, modelTakes, type ChatAccess, type ChatEvent, type ChatFile, type ChatModel } from "@crewtavo/core/assistantChat";
+import { CHAT_FILE_BYTES, CHAT_FILES_MOST, CHAT_LEVELS, CHAT_THINKING, chatFileKind, modelTakes, TAVO_NOTES_CHARS, type ChatAccess, type ChatEvent, type ChatFile, type ChatModel } from "@crewtavo/core/assistantChat";
+import { countryName } from "@crewtavo/core/countries";
+import { marketingOn } from "@crewtavo/core/marketing";
+import { PRESETS } from "@crewtavo/core/presets";
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
@@ -17,7 +20,9 @@ import { reportError } from "../lib/monitoring";
 import { adminClient, aiChatClient, type Db } from "../lib/supabase";
 import { countAiAsk } from "../services/ai";
 import { holdToBudget } from "../services/aiSpend";
-import { browsableModels, carryOn, chatAccessFor, chatAreasFor, chatFolder, chatModelFor, chatModels, chatServices, decide, messageView, questionNote, serviceOf, type MessageRow, type Turn } from "../services/assistantChat";
+import { CATALOG, type AppId } from "../integrations/registry";
+import { browsableModels, carryOn, chatAccessFor, chatAreasFor, chatFolder, chatModelFor, chatModels, chatServices, decide, messageView, questionNote, serviceOf, type BusinessFacts, type MessageRow, type Turn } from "../services/assistantChat";
+import { analyticsSettings } from "../services/analytics";
 
 export const assistant = new Hono<AppEnv>();
 
@@ -41,6 +46,9 @@ interface Company {
   name: string;
   timezone: string;
   country: string | null;
+  currency: string | null;
+  trade: string | null;
+  settings: Record<string, unknown>;
   enabled: boolean;
   readOnly: boolean;
   /** How far it may go for each role (core assistants.ts AiLimit). */
@@ -48,7 +56,7 @@ interface Company {
 }
 
 async function companyOf(admin: Db, companyId: string): Promise<Company> {
-  const { data, error } = await admin.from("companies").select("name, timezone, country, settings").eq("id", companyId).maybeSingle();
+  const { data, error } = await admin.from("companies").select("name, timezone, country, currency, trade_preset, settings").eq("id", companyId).maybeSingle();
   if (error) throw dbError(error);
   if (!data) throw new HttpError(404, "That company isn't there anymore.");
   const switches = (data.settings as { assistants?: { enabled?: boolean; read_only?: boolean; roles?: unknown } } | null)?.assistants ?? {};
@@ -56,6 +64,9 @@ async function companyOf(admin: Db, companyId: string): Promise<Company> {
     name: data.name,
     timezone: data.timezone ?? "UTC",
     country: data.country ?? null,
+    currency: data.currency ?? null,
+    trade: data.trade_preset ?? null,
+    settings: (data.settings ?? {}) as Record<string, unknown>,
     enabled: switches.enabled !== false,
     readOnly: switches.read_only === true,
     limitFor: (role) => aiLimitFor(switches, role),
@@ -106,6 +117,39 @@ assistant.get("/assistant/models/all", requireUser, requireCompany(ADMINS), asyn
   return c.json({ models: all.filter((m, i) => all.findIndex((o) => o.id === m.id) === i) });
 });
 
+/**
+ * What Tavo is told of the business with each question, from its own records: its trade, country and
+ * currency, the apps it has on (as the Apps page counts them, routes/apps.ts), and the owner's notes.
+ */
+async function businessOf(c: Context<AppEnv>, admin: Db, company: Company): Promise<BusinessFacts> {
+  const { data } = await admin.from("integrations").select("provider").eq("company_id", c.var.companyId).eq("status", "connected");
+  const s = company.settings;
+  const on = (key: string) => (s[key] as { enabled?: boolean } | undefined)?.enabled === true;
+  const builtIn: Partial<Record<AppId, boolean>> = {
+    team_chat: on("team_chat"),
+    website_analytics: analyticsSettings(s).enabled === true,
+    website_forms: on("website_forms"),
+    careers: on("careers"),
+    drive: on("drive"),
+    marketing: marketingOn(s),
+    paving: on("paving_app"),
+    roofing: on("roofing_app"),
+    snow: on("snow_app"),
+  };
+  const ids = new Set<string>([...(data ?? []).map((r) => r.provider), ...Object.entries(builtIn).filter(([, v]) => v).map(([k]) => k)]);
+  // Stripe set up for the whole server counts as the company's, as on the Apps page.
+  if (c.env.STRIPE_SECRET_KEY) ids.add("stripe");
+  const notes = ((s.assistants as { notes?: unknown } | undefined)?.notes);
+  return {
+    trade: (company.trade && PRESETS[company.trade]?.name) || null,
+    country: company.country ? countryName(company.country) : null,
+    currency: company.currency,
+    // The AI apps it answers with aren't what a client's work needs.
+    apps: CATALOG.filter((a) => ids.has(a.id) && a.category !== "AI").map((a) => a.name),
+    notes: typeof notes === "string" && notes.trim() ? notes.trim().slice(0, TAVO_NOTES_CHARS) : null,
+  };
+}
+
 /** The person asking, for their own ChatGPT plan. */
 const askerOf = (c: Context<AppEnv>) => ({ userId: c.var.userId, role: c.var.role, permissions: c.var.permissions });
 
@@ -135,7 +179,7 @@ async function prepare(c: Context<AppEnv>, asked: { model: string; thinking: Tur
   const profile = await admin.from("profiles").select("full_name").eq("user_id", c.var.userId).maybeSingle();
   // Look only for this role works as the company's own: the tools that change things aren't offered.
   const readOnly = company.readOnly || limit === "read";
-  return { admin, company, readOnly, services, model, access, thinking: asked.thinking, name: profile.data?.full_name ?? null, origin: await ownOrigin(c), spent };
+  return { admin, company, readOnly, services, model, access, thinking: asked.thinking, name: profile.data?.full_name ?? null, origin: await ownOrigin(c), spent, business: await businessOf(c, admin, company) };
 }
 type Prepared = Awaited<ReturnType<typeof prepare>>;
 
@@ -156,6 +200,7 @@ function turnFor(c: Context<AppEnv>, p: Prepared, model: ChatModel, history: Mes
       access: null,
       origin: p.origin,
       assistants: { enabled: p.company.enabled, read_only: p.readOnly },
+      chatFiles: history.filter((r) => r.role === "user").flatMap((r) => r.files ?? []),
     },
     access: p.access,
     readOnly: p.readOnly,
@@ -300,7 +345,7 @@ assistant.post("/assistant/ask", requireUser, requireCompany(), async (c) => {
   try {
     await tidy(c, p, rows);
     const context = body.context ?? null;
-    const note = questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, company: p.company.name, access: p.access, context });
+    const note = questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, permissions: c.var.permissions, company: p.company.name, business: p.business, access: p.access, context });
     const question = await p.admin.from("assistant_messages").insert({ chat_id: chatId, role: "user", text: body.text, context, note, files } as never).select("*").single();
     if (question.error) throw dbError(question.error);
     const answer = await p.admin.from("assistant_messages").insert({ chat_id: chatId, role: "assistant", reply_to: question.data.id, state: "working", model: p.model.id }).select("*").single();
@@ -340,7 +385,7 @@ assistant.post("/assistant/answers/:id/retry", requireUser, requireCompany(), as
   try {
     // Asked again with what's chosen now: the question's note says so, and what the earlier tries already changed.
     const already = rows.filter((r) => r.reply_to === question.id).flatMap((r) => r.steps.filter((s) => s.changed && s.ok).map((s) => s.label));
-    const note = questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, company: p.company.name, access: p.access, context: question.context, already: already.slice(0, 40) });
+    const note = questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, permissions: c.var.permissions, company: p.company.name, business: p.business, access: p.access, context: question.context, already: already.slice(0, 40) });
     const updated = await p.admin.from("assistant_messages").update({ note }).eq("id", question.id);
     if (updated.error) throw dbError(updated.error);
     question.note = note;

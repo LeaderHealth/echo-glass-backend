@@ -8,7 +8,9 @@ import {
   currencyOffered,
   inOptionBase,
   moneyPrefix,
+  discountedLine,
   lineTotal,
+  regularPrice,
   optionBaseTotal,
   optionLines,
   optionTierLabels,
@@ -350,5 +352,22 @@ describe("the tax on quotes and invoices", () => {
     expect(taxLineLabel("GST/HST", "0.130000")).toBe("GST/HST (13%)");
     expect(taxLineLabel("Tax", 0.0825)).toBe("Tax (8.25%)");
     expect([taxLineLabel("VAT", 0), taxLineLabel("VAT", null), taxLineLabel("VAT", undefined), taxLineLabel("VAT", "")]).toEqual(["VAT", "VAT", "VAT", "VAT"]);
+  });
+});
+
+describe("a quote line's own discount", () => {
+  it("shows the regular price only when it's sold for less", () => {
+    expect(regularPrice({ list_price: 95, unit_price: 80 })).toBe(95);
+    expect(regularPrice({ list_price: "95.00", unit_price: "95.00" })).toBeNull();
+    expect(regularPrice({ list_price: null, unit_price: 80 })).toBeNull();
+    expect(regularPrice({ unit_price: 80 })).toBeNull();
+  });
+  it("takes a discount off the regular price, and puts it back", () => {
+    expect(discountedLine({ unit_price: 95 }, 15)).toEqual({ unit_price: 80, list_price: 95 });
+    // Typed again on a line already discounted: off its regular price, not off the price it's at now.
+    expect(discountedLine({ list_price: 95, unit_price: 80 }, 20)).toEqual({ unit_price: 75, list_price: 95 });
+    expect(discountedLine({ list_price: 95, unit_price: 80 }, 0)).toEqual({ unit_price: 95, list_price: null });
+    expect(discountedLine({ unit_price: 0.3 }, 0.1)).toEqual({ unit_price: 0.2, list_price: 0.3 });
+    expect(discountedLine({ unit_price: 50 }, 80)).toEqual({ unit_price: 0, list_price: 50 });
   });
 });

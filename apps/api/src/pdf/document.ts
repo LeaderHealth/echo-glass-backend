@@ -190,7 +190,7 @@ export function documentView({ template, company, data, pictures, currency, time
       total: o.total != null ? money(o.total) : null,
       chosen: o.chosen,
     })),
-    lines: data.lines.map((line) => ({ name: line.name, description: line.description ?? "", quantity: quantityLabel(line.quantity, line.unit), price: money(line.unit_price), amount: money(line.total) })),
+    lines: data.lines.map((line) => ({ name: line.name, description: line.description ?? "", quantity: quantityLabel(line.quantity, line.unit), price: money(line.unit_price), was: line.list_price != null ? money(line.list_price) : "", amount: money(line.total) })),
     totals: totals(data, company, money),
     notes: paragraphs(data.notes),
     terms: paragraphs(template.terms),

@@ -1,3 +1,4 @@
+import { LEVEL_PERMISSIONS } from "@crewtavo/core";
 import type { ChatEvent, ChatFile } from "@crewtavo/core/assistantChat";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
@@ -39,7 +40,7 @@ function turn(events: ChatEvent[], fields: Partial<Turn> = {}, url = OLLAMA_CLOU
   return {
     env: { CREWTAVO_OLLAMA_PRIVATE_HOSTS: "localhost, 192.168.1.20" } as Env,
     admin: admin as unknown as Turn["admin"],
-    ctx: { userId: "u1", companyId: "co1", access: null } as unknown as Turn["ctx"],
+    ctx: { userId: "u1", companyId: "co1", access: null, role: "owner", permissions: [...LEVEL_PERMISSIONS.owner] } as unknown as Turn["ctx"],
     access: { level: "ask", areas: [] },
     readOnly: false,
     model: { id: "ollama:qwen3:8b", service: "ollama", name: "qwen3:8b", about: "", cant: ["pdfs"] },

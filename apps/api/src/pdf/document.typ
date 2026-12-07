@@ -327,7 +327,11 @@
       }
     },
     t(l.quantity, fill: TEXT-2),
-    t(l.price, fill: TEXT-2),
+    {
+      // A line sold for less: its regular price crossed out above its price.
+      if l.was != "" { block(strike(words(l.was, size: 11.5, fill: TEXT-3))) }
+      t(l.price, fill: TEXT-2)
+    },
     t(l.amount, weight: 600),
   )).flatten(),
 )
