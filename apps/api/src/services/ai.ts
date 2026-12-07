@@ -18,6 +18,7 @@
  * exactly what it had before OpenAI could be used at all.
  */
 import Anthropic from "@anthropic-ai/sdk";
+import { ADMINS, type Permission, type Role } from "@crewtavo/core";
 import { serviceUrl, type Env } from "../env";
 import { ELIGIBLE, loadPlan, notePlanProblem, notePlanUnsupported, planAccess, PlanTrouble, refreshPlanModels, USAGE_URL, type Person, type PlanRow } from "../integrations/chatgptPlan";
 import { answerOf, askWithPlan, checkOpenAiKey, listKeyModels, OpenAiProblem, pickModel, respondWithKey, responsesBody, type OpenAiAsk, type OpenAiModel } from "../integrations/openai";
@@ -72,6 +73,8 @@ export const aiChoice = (settings: unknown): "claude" | "chatgpt" | null => {
 
 /** Whether a company lets everyone on its team connect their own ChatGPT plan (settings.ai.team_plans; off until an owner or admin turns it on). */
 export const teamPlans = (settings: unknown) => (settings as { ai?: { team_plans?: unknown } } | null)?.ai?.team_plans === true;
+/** Who may use their own ChatGPT plan here: owners and admins who manage apps, and the rest of the team once the company allows it. */
+export const mayUsePlan = (role: Role, permissions: readonly Permission[], settings: unknown) => (ADMINS.includes(role) && permissions.includes("apps")) || teamPlans(settings);
 
 export type CompanyAi =
   /** `own`: the company's key, not the deployment's. */

@@ -23,7 +23,7 @@ interface Group {
 }
 
 /** Whose a model is, where its maker isn't named: Ollama's are its own group. */
-export const makerOf = (m: ChatModel) => m.maker ?? ({ claude: "Claude", chatgpt: "ChatGPT", ollama: "Ollama", openrouter: "Other" } as const)[m.service];
+export const makerOf = (m: ChatModel) => m.maker ?? ({ claude: "Claude", chatgpt: "ChatGPT", ollama: "Ollama", openrouter: "Other", plan: "ChatGPT" } as const)[m.service];
 
 /** The list as it shows: found ones when searching, else recent, most used, then by maker (the makers with the most used models first). */
 export function modelGroups(all: ChatModel[], recent: ChatModel[], query: string): Group[] {

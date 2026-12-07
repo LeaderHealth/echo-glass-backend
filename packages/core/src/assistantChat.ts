@@ -75,7 +75,8 @@ export function chatAlwaysAsks(level: ChatLevel, tool: string, input: unknown): 
 export type ChatThinking = "off" | "standard" | "extended";
 export const CHAT_THINKING: readonly ChatThinking[] = ["off", "standard", "extended"];
 
-export type ChatService = "claude" | "chatgpt" | "openrouter" | "ollama";
+/** "plan": the person's own ChatGPT plan (Apps → ChatGPT), which answers only their own chats. */
+export type ChatService = "claude" | "chatgpt" | "openrouter" | "ollama" | "plan";
 export interface ChatModel {
   id: string;
   service: ChatService;
@@ -94,8 +95,11 @@ export interface ChatModel {
 /** Ollama's models are kept as "ollama:" and the name Ollama gives them ("ollama:qwen3:8b"), since those names look like anyone's. */
 export const OLLAMA_MODEL = "ollama:";
 export const isOllamaModel = (id: string | null | undefined): boolean => typeof id === "string" && id.startsWith(OLLAMA_MODEL);
+/** A ChatGPT plan's models are kept as "plan:" and OpenAI's slug ("plan:gpt-6.1-sol"), apart from the same model on the company's key. */
+export const PLAN_MODEL = "plan:";
+export const isPlanModel = (id: string | null | undefined): boolean => typeof id === "string" && id.startsWith(PLAN_MODEL);
 /** OpenRouter's models are "maker/model"; Claude's and OpenAI's own ids never hold a slash. */
-export const isRouterModel = (id: string | null | undefined): boolean => typeof id === "string" && id.includes("/") && !isOllamaModel(id);
+export const isRouterModel = (id: string | null | undefined): boolean => typeof id === "string" && id.includes("/") && !isOllamaModel(id) && !isPlanModel(id);
 
 /**
  * A photo or file sent with a question (assistant_messages.files). It's stored in the person's own

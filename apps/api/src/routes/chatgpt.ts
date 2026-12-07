@@ -39,7 +39,7 @@ import { requireCompany, requireUser } from "../lib/auth";
 import { asJson, dbError, HttpError, readJson } from "../lib/http";
 import { allow } from "../lib/limit";
 import { adminClient } from "../lib/supabase";
-import { companyAi, teamPlans, type OpenAiSettings } from "../services/ai";
+import { companyAi, mayUsePlan, teamPlans, type OpenAiSettings } from "../services/ai";
 
 export const chatgpt = new Hono<AppEnv>();
 
@@ -104,8 +104,7 @@ async function companySettings(c: Ctx): Promise<unknown> {
   return data?.settings ?? {};
 }
 
-/** Owners and admins who manage apps can connect their plan; so can the rest of the team once the company allows it. */
-const mayConnect = (c: Ctx, settings: unknown) => (ADMINS.includes(c.var.role) && c.var.permissions.includes("apps")) || teamPlans(settings);
+const mayConnect = (c: Ctx, settings: unknown) => mayUsePlan(c.var.role, c.var.permissions, settings);
 const NOT_ALLOWED = "Your company hasn't turned on using your own ChatGPT plan. An owner or admin can, under Apps → ChatGPT.";
 const SLOW_DOWN = "That's a lot of sign-ins in an hour. Wait a while and try again.";
 

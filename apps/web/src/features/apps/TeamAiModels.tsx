@@ -22,7 +22,7 @@ import styles from "../assistant/assistant.module.css";
 import { dotted, kit, Row } from "./PanelKit";
 
 /** Whose app a model comes through, for a row found by searching. */
-const THROUGH: Record<ChatModel["service"], string> = { claude: "Claude", chatgpt: "ChatGPT", ollama: "Ollama", openrouter: "OpenRouter" };
+const THROUGH: Record<ChatModel["service"], string> = { claude: "Claude", chatgpt: "ChatGPT", ollama: "Ollama", openrouter: "OpenRouter", plan: "Your ChatGPT plan" };
 
 export function TeamAiModels() {
   const session = useSession();

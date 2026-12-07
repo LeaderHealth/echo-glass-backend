@@ -6,7 +6,8 @@
  * answer carries on from there.
  *
  * Which service answers is the model the person picks: Claude with the company's Claude key or the
- * deployment's, ChatGPT with the company's OpenAI key (a person's own ChatGPT plan isn't used here).
+ * deployment's, ChatGPT with the company's OpenAI key, OpenRouter, Ollama, or the person's own
+ * ChatGPT plan (Apps → ChatGPT), which answers only their own chats and costs the company nothing.
  *
  * An answer keeps the service's own record of what it did (`transcript`: its tool calls and their
  * results, kept exactly as they were so the conversation can carry on), and what the page shows
@@ -19,6 +20,7 @@ import {
   CLAUDE_CHAT_MODELS,
   DEFAULT_CLAUDE_CHAT_MODEL,
   OLLAMA_MODEL,
+  PLAN_MODEL,
   chatAlwaysAsks,
   chatFileKind,
   ALIAS_MODEL,
@@ -26,6 +28,7 @@ import {
   chatModelsAllowed,
   type ChatAlias,
   isOllamaModel,
+  isPlanModel,
   isRouterModel,
   modelTakes,
   runsWithoutAsking,
@@ -45,7 +48,8 @@ import { z } from "zod";
 import { TOOLS } from "../assistant-tools";
 import type { ToolContext } from "../assistant-tools/tool";
 import type { Env } from "../env";
-import { OpenAiProblem, pickModel, respondWithKey } from "../integrations/openai";
+import { loadPlan, planAccess, PlanTrouble, USAGE_URL, type Person } from "../integrations/chatgptPlan";
+import { OpenAiProblem, pickModel, respondWithKey, respondWithPlan, type OpenAiModel } from "../integrations/openai";
 import { chatWithOllama, isOllamaCloud, ollamaModels, OllamaProblem, ollamaWords, type OllamaModel, type OllamaServer } from "../integrations/ollama";
 import { completeWithKey, openRouterModels, OpenRouterProblem, type RouterAnswer, type RouterModel } from "../integrations/openrouter";
 import { loadSecret } from "../integrations/tokens";
@@ -53,7 +57,7 @@ import { ASSISTANT_INSTRUCTIONS, summarizeCall } from "../lib/assistants";
 import { HttpError } from "../lib/http";
 import { reportError } from "../lib/monitoring";
 import type { Db } from "../lib/supabase";
-import { aiChoice, BUSY, claudeApi, companyAnthropicKey, CUT_OFF, DECLINED, HAD_A_PROBLEM, type OpenAiSettings } from "./ai";
+import { aiChoice, BUSY, claudeApi, companyAnthropicKey, CUT_OFF, DECLINED, HAD_A_PROBLEM, mayUsePlan, type OpenAiSettings } from "./ai";
 import { claudeTokens, openAiTokens, recordAiUse, type OpenAiUsage } from "./aiSpend";
 
 // ---------------------------------------------------------------------------------------------
@@ -73,6 +77,15 @@ export interface ChatServices {
   only: readonly string[] | null;
   /** The company's own names for models; with any, they're all the chat offers, and `only` is the models behind them. */
   aliases: ChatAlias[];
+  /** The person's own ChatGPT plan, while it's connected and the company lets them use it: its models are offered beside the company's, whatever the company chose for those. */
+  plan: { person: Person; models: OpenAiModel[]; model: string | null; unsupported: string[] } | null;
+}
+
+/** Who's asking, when the chat is theirs: their own ChatGPT plan can answer too. */
+export interface ChatAsker {
+  userId: string;
+  role: Role;
+  permissions: readonly Permission[];
 }
 
 /** Where the company's Ollama is, and its key if it has one; null when Ollama isn't installed. */
@@ -86,18 +99,25 @@ async function ollamaServer(env: Env, admin: Db, companyId: string): Promise<Oll
 
 /**
  * The services a company's chat can use: its own Claude key or the deployment's, its OpenAI key, its
- * OpenRouter key and its Ollama. `all` leaves out the company's own choice of models, for the
- * screen where an owner or admin makes it.
+ * OpenRouter key and its Ollama, and the asker's own ChatGPT plan. `all` leaves out the company's
+ * own choice of models, for the screen where an owner or admin makes it.
  */
-export async function chatServices(env: Env, admin: Db, companyId: string, all = false): Promise<ChatServices> {
+export async function chatServices(env: Env, admin: Db, companyId: string, all = false, asker?: ChatAsker): Promise<ChatServices> {
   const key = (provider: "chatgpt" | "openrouter") => loadSecret(env, admin, companyId, provider).then((s) => s?.api_key ?? null, () => null);
-  const [own, openai, router, ollamaAt, company] = await Promise.all([
+  const person = asker ? { userId: asker.userId, companyId } : null;
+  const [own, openai, router, ollamaAt, company, planRow] = await Promise.all([
     companyAnthropicKey(env, admin, companyId),
     key("chatgpt"),
     key("openrouter"),
     ollamaServer(env, admin, companyId).catch(() => null),
     admin.from("companies").select("settings").eq("id", companyId).maybeSingle(),
+    person ? loadPlan(admin, person).catch(() => null) : null,
   ]);
+  // Their plan, while it's signed in and they may still use it here (the company may have stopped letting the team).
+  const plan =
+    person && planRow && planRow.status === "connected" && planRow.problem !== "sign_in" && planRow.models.length && mayUsePlan(asker!.role, asker!.permissions, company.data?.settings)
+      ? { person, models: planRow.models, model: planRow.model, unsupported: planRow.unsupported }
+      : null;
   const chosen = (company.data?.settings as { assistants?: { models?: unknown; aliases?: unknown } } | null)?.assistants;
   const aliases = all ? [] : chatAliases(chosen);
   const only = all ? null : aliases.length ? [...new Set(aliases.map((a) => a.model))] : chatModelsAllowed(chosen);
@@ -117,7 +137,7 @@ export async function chatServices(env: Env, admin: Db, companyId: string, all =
   let preferred: ChatServices["preferred"] = openai && !own ? "chatgpt" : "claude";
   if (own && openai) preferred = aiChoice(company.data?.settings) ?? "claude";
   if (!claudeKey) preferred = "chatgpt";
-  return { claude: claudeKey ? { apiKey: claudeKey } : null, chatgpt, openrouter, ollama, preferred, only, aliases };
+  return { claude: claudeKey ? { apiKey: claudeKey } : null, chatgpt, openrouter, ollama, preferred, only, aliases, plan };
 }
 
 /** How many of OpenRouter's and of Ollama's models sit in the model menu itself: the first of each list. The rest are a search away (GET /assistant/models). */
@@ -133,6 +153,8 @@ export const ollamaChatModel = (server: Pick<OllamaServer, "url">, m: OllamaMode
   ...(m.context ? { context: m.context } : {}),
   cant: m.vision ? ["pdfs"] : ["photos", "pdfs"],
 });
+/** One of the person's ChatGPT plan's models as the chat offers it: under "Your ChatGPT plan" in the menu, so it needs no more words. */
+export const planChatModel = (m: OpenAiModel): ChatModel => ({ id: PLAN_MODEL + m.slug, service: "plan", name: m.display_name, about: "" });
 
 /**
  * The model asked for, if the company's services offer it: one of the menu's, or any of OpenRouter's
@@ -146,6 +168,11 @@ export function chatModelFor(env: Env, services: ChatServices, id: string): Chat
 }
 
 function realModelFor(env: Env, services: ChatServices, id: string): ChatModel | null {
+  // The person's own plan isn't the company's to choose models for.
+  if (isPlanModel(id)) {
+    const listed = services.plan?.models.find((m) => PLAN_MODEL + m.slug === id);
+    return listed ? planChatModel(listed) : null;
+  }
   if (services.only && !services.only.includes(id)) return null;
   const listed = realModels(env, services).models.find((m) => m.id === id);
   if (listed) return listed;
@@ -166,10 +193,17 @@ function realModelFor(env: Env, services: ChatServices, id: string): ChatModel |
 /**
  * The models offered and the one picked to begin with: the company's own names for models, in its
  * order, when it has any (one whose model isn't available just now is left out); else Claude's,
- * ChatGPT's, then the first of OpenRouter's and of Ollama's.
+ * ChatGPT's, then the first of OpenRouter's and of Ollama's. Then the person's own plan's, which are
+ * picked first only when the company offers none.
  */
 export function chatModels(env: Env, services: ChatServices): { models: ChatModel[]; model: string | null } {
-  if (!services.aliases.length) return realModels(env, services);
+  const company = services.aliases.length ? namedModels(env, services) : realModels(env, services);
+  const plan = (services.plan?.models ?? []).map(planChatModel);
+  const theirs = plan.find((m) => m.id === PLAN_MODEL + services.plan?.model) ?? plan[0];
+  return { models: [...company.models, ...plan], model: company.model ?? theirs?.id ?? null };
+}
+
+function namedModels(env: Env, services: ChatServices): { models: ChatModel[]; model: string | null } {
   const models = services.aliases.flatMap((a): ChatModel[] => {
     const real = realModelFor(env, services, a.model);
     if (!real) return [];
@@ -533,7 +567,8 @@ export interface Turn {
 /** The most rounds of tool calls one answer makes before it stops and says so. */
 const MOST_ROUNDS = 16;
 
-export const serviceOf = (model: string | null): ChatModel["service"] => (isOllamaModel(model) ? "ollama" : isRouterModel(model) ? "openrouter" : model && !model.startsWith("claude") ? "chatgpt" : "claude");
+export const serviceOf = (model: string | null): ChatModel["service"] =>
+  isPlanModel(model) ? "plan" : isOllamaModel(model) ? "ollama" : isRouterModel(model) ? "openrouter" : model && !model.startsWith("claude") ? "chatgpt" : "claude";
 
 export function messageView(row: MessageRow): ChatMessage {
   return {
@@ -728,6 +763,18 @@ function problemWords(error: unknown, turn: Turn): string {
   if (error instanceof Anthropic.PermissionDeniedError || error instanceof Anthropic.NotFoundError) return `The Claude key can't use ${model.name}. Pick another model.`;
   if (error instanceof Anthropic.RateLimitError) return BUSY;
   if (error instanceof Anthropic.APIError) return HAD_A_PROBLEM;
+  if (model.service === "plan") {
+    const OTHER = "or pick another model";
+    if (error instanceof PlanTrouble) return error.kind === "sign_in" ? `Your ChatGPT sign-in has ended. Sign in again under Apps → ChatGPT, ${OTHER}.` : `Your ChatGPT plan couldn't be reached just now. Try again in a moment, ${OTHER}.`;
+    if (error instanceof OpenAiProblem) {
+      if (error.kind === "key") return `ChatGPT didn't accept your sign-in. Sign in again under Apps → ChatGPT, ${OTHER}.`;
+      if (error.kind === "usage_limit") return `You've reached your ChatGPT plan's usage limit for now (see ${USAGE_URL}). Try again later, ${OTHER}.`;
+      if (error.kind === "not_eligible" || error.kind === "not_allowed") return `ChatGPT says your plan can't be used here. ChatGPT Plus and Pro plans can. Pick another model.`;
+      if (error.kind === "unavailable") return `ChatGPT isn't answering on your plan right now. Try again in a moment, ${OTHER}.`;
+      if (error.kind === "unsupported") return `Your ChatGPT plan can't take part of this ask, such as a photo or PDF with it. Ask without it, ${OTHER}.`;
+      if (error.kind === "model") return `Your ChatGPT plan can't use ${model.name} anymore. Pick another model.`;
+    }
+  }
   if (error instanceof OpenAiProblem) {
     if (error.kind === "key") return "The OpenAI key on the Apps page didn't work. Check that it was copied correctly.";
     if (error.kind === "model") return `The OpenAI key can't use ${model.name}. Pick another model.`;
@@ -774,7 +821,7 @@ interface Provider {
   said(text: string): unknown;
 }
 
-const provider = (turn: Turn): Provider => ({ claude: CLAUDE, chatgpt: OPENAI, openrouter: OPENROUTER, ollama: OLLAMA })[turn.model.service];
+const provider = (turn: Turn): Provider => ({ claude: CLAUDE, chatgpt: OPENAI, openrouter: OPENROUTER, ollama: OLLAMA, plan: PLAN })[turn.model.service];
 
 // ---------------------------------------------------------------------------------------------
 // Photos and files sent with a question
@@ -1059,6 +1106,85 @@ const OPENAI: Provider = {
   },
   note: (text) => ({ role: "developer", content: text }),
   said: (text) => ({ role: "assistant", content: text }),
+};
+
+/**
+ * The person's own ChatGPT plan: OpenAI's Responses API as with a key, on their plan's token, which
+ * must stream and takes no max_output_tokens (developers.openai.com/siwc, Preview limitations). The
+ * plan pays, so it's recorded at no cost to the company.
+ */
+const PLAN: Provider = {
+  async step(turn, input, write, think) {
+    const plan = turn.services.plan!;
+    openaiTools ??= chatToolDefs().map((d) => ({ type: "function", name: d.name, description: d.description, parameters: d.schema, strict: false }));
+    const body = (effort: string | null, summary = true) => ({
+      model: turn.model.id.slice(PLAN_MODEL.length),
+      instructions: SYSTEM,
+      input,
+      tools: openaiTools,
+      store: false,
+      ...(effort ? { reasoning: { effort, ...(summary ? { summary: "auto" } : {}) }, include: ["reasoning.encrypted_content"] } : {}),
+    });
+    const began = Date.now();
+    let wroteAt: number | null = null;
+    const onText = (piece: string) => {
+      write(piece, wroteAt === null);
+      wroteAt ??= Date.now();
+    };
+    const ask = async (asked: Record<string, unknown>) => {
+      try {
+        return await respondWithPlan(await planAccess(turn.env, turn.admin, plan.person), asked, 180_000, onText);
+      } catch (error) {
+        if (!(error instanceof OpenAiProblem) || error.kind !== "key") throw error;
+        // OpenAI turned the token down: renewed once, and asked again.
+        return respondWithPlan(await planAccess(turn.env, turn.admin, plan.person, true), asked, 180_000, onText);
+      }
+    };
+    const effort = plan.unsupported.includes("effort") ? null : EFFORT[turn.thinking];
+    const unsupported = (error: unknown, param: RegExp) => error instanceof OpenAiProblem && error.kind === "unsupported" && param.test(error.param ?? "");
+    let response: { model?: string; usage?: OpenAiUsage; output?: OpenAiItem[] };
+    try {
+      response = await ask(body(effort));
+    } catch (error) {
+      if (effort && unsupported(error, /^reasoning\.summary/)) response = await ask(body(effort, false)).catch((again: unknown) => {
+        if (!unsupported(again, /^(reasoning|include)/)) throw again;
+        return ask(body(null));
+      });
+      else if (effort && unsupported(error, /^(reasoning|include)/)) response = await ask(body(null));
+      else throw error;
+    }
+    const output = response.output ?? [];
+    const summaries = output.filter((item) => item.type === "reasoning").map((item) => (item.summary ?? []).map((s) => s.text ?? "").filter(Boolean).join("\n\n")).filter(Boolean);
+    if ((response.usage?.output_tokens_details?.reasoning_tokens ?? 0) > 0) {
+      summaries.forEach((text) => think(text, true, 0));
+      // It thought until it began to write (or to call its tools).
+      think("", false, (wroteAt ?? Date.now()) - began);
+    }
+    await recordAiUse(turn.admin, turn.ctx, turn.model.id, openAiTokens(response.usage), 0);
+    const text = output.filter((item) => item.type === "message").flatMap((item) => item.content ?? []).filter((part) => part.type === "output_text").map((part) => part.text ?? "").join("");
+    // Its words came as they were written; any the stream didn't carry are written now.
+    if (text && wroteAt === null) write(text, true);
+    const calls = output.flatMap((item) => {
+      if (item.type !== "function_call" || !item.call_id || !item.name) return [];
+      let parsed: unknown = {};
+      try {
+        parsed = JSON.parse(item.arguments || "{}");
+      } catch {
+        parsed = {};
+      }
+      return [{ id: item.call_id, name: item.name, input: parsed }];
+    });
+    const refused = output.some((item) => item.type === "message" && item.content?.some((p) => p.type === "refusal")) && !text;
+    return {
+      entries: output.map((item) => (item.type === "reasoning" ? item : { ...item, id: undefined })),
+      calls,
+      stop: refused ? "refused" : calls.length ? "tools" : "end",
+    };
+  },
+  results: OPENAI.results,
+  user: OPENAI.user,
+  note: OPENAI.note,
+  said: OPENAI.said,
 };
 
 let routerTools: unknown[] | null = null;

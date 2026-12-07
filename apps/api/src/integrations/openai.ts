@@ -152,7 +152,7 @@ export function responsesBody(ask: OpenAiAsk, route: "key" | "plan"): Record<str
   };
 }
 
-interface ResponseObject {
+export interface ResponseObject {
   status?: string;
   error?: ErrorBody;
   incomplete_details?: { reason?: string } | null;
@@ -204,8 +204,27 @@ interface StreamEvent {
   error?: ErrorBody;
 }
 
+/**
+ * A Responses request on a person's ChatGPT plan token, which must stream: the finished response as
+ * `response.completed` carries it (tool calls and reasoning included), with `onText` told each piece
+ * of its words as they come. Throws the problem it ended in.
+ */
+export async function respondWithPlan(accessToken: string, body: Record<string, unknown>, timeoutMs: number, onText?: (piece: string) => void): Promise<ResponseObject & Record<string, unknown>> {
+  const response = await reach(`${OPENAI_API}/responses`, { method: "POST", headers: { ...headers(accessToken), Accept: "text/event-stream" }, body: JSON.stringify({ ...body, stream: true }) }, timeoutMs);
+  if (!response.ok) throw await httpProblem(response, "plan");
+  if (!response.body) throw new OpenAiProblem("interrupted", response.status);
+  return (await readEvents(response.body, onText)).response as ResponseObject & Record<string, unknown>;
+}
+
 /** The answer a Responses event stream carries (server-sent events), or the problem it ended in. */
 export async function readStream(body: ReadableStream<Uint8Array>): Promise<string> {
+  const { response, text, refused } = await readEvents(body);
+  if (refused && !text.trim()) throw new OpenAiProblem("declined", 200);
+  return answerOf({ ...response, status: "completed" }, "plan", text);
+}
+
+/** A Responses event stream read to `response.completed`: the response it carries, the words that came before it, and whether it refused. */
+async function readEvents(body: ReadableStream<Uint8Array>, onText?: (piece: string) => void): Promise<{ response: ResponseObject; text: string; refused: boolean }> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -227,7 +246,10 @@ export async function readStream(body: ReadableStream<Uint8Array>): Promise<stri
       return null;
     }
     const type = event.type ?? named;
-    if (type === "response.output_text.delta" && typeof event.delta === "string") text += event.delta;
+    if (type === "response.output_text.delta" && typeof event.delta === "string") {
+      text += event.delta;
+      onText?.(event.delta);
+    }
     else if (type === "response.refusal.delta" || type === "response.refusal.done") refused = true;
     else if (type === "response.failed") throw problemOf(event.response?.error, 200, "plan");
     else if (type === "response.incomplete") throw new OpenAiProblem(event.response?.incomplete_details?.reason === "content_filter" ? "declined" : "cut_off", 200);
@@ -249,9 +271,7 @@ export async function readStream(body: ReadableStream<Uint8Array>): Promise<stri
       buffer = done ? "" : (blocks.pop() ?? "");
       for (const block of blocks) {
         const completed = take(block);
-        if (!completed) continue;
-        if (refused && !text.trim()) throw new OpenAiProblem("declined", 200);
-        return answerOf({ ...completed, status: "completed" }, "plan", text);
+        if (completed) return { response: completed, text, refused };
       }
       if (done) throw new OpenAiProblem("interrupted", 200);
     }

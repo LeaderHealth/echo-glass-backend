@@ -23,6 +23,7 @@ import { SectionSkeleton } from "@/components/ui/Skeleton";
 import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { assistantKeys } from "../assistant/data";
 import { kit, Row, Step, Steps, SwitchLine } from "./PanelKit";
 import { Select } from "@/components/ui/Select";
 
@@ -90,6 +91,8 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
     if (plan) queryClient.setQueryData<PlanData>(key, (old) => (old ? { ...old, plan } : old));
     queryClient.invalidateQueries({ queryKey: key });
     queryClient.invalidateQueries({ queryKey: ["apps"] });
+    // Its models come and go in Tavo's menu.
+    queryClient.invalidateQueries({ queryKey: assistantKeys.all(session.company.id) });
     // AI turns on, or off, for this person across the app (lib/session.tsx).
     session.refresh();
   };
@@ -196,7 +199,7 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
             />
           </div>
           <p className={note}>
-            Yours alone: what you ask Crewtavo's AI yourself (a rewrite, a caption, a reply, an answer from your guides, a receipt you add) is answered on your ChatGPT account.
+            Yours alone: what you ask Crewtavo's AI yourself (a rewrite, a caption, a reply, an answer from your guides, a receipt you add) is answered on your ChatGPT account, and so is Tavo when you pick one of your plan's models.
             Other people's asks, and anything Crewtavo drafts by itself, {fallback ? "use the company's own key" : "need a key of the company's"}.
           </p>
         </>

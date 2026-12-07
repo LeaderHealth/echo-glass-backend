@@ -332,7 +332,7 @@ function ModelPicker({ options, prefs, setPrefs, model }: { options: AssistantOp
   const pick = (m: ChatModel, description: string) => ({ label: m.name, description: description || undefined, checked: m.id === model?.id, onSelect: () => setPrefs({ model: m.id }) });
   // The company's own names for models are the whole list, shown as models are: no apps to group them by, nothing of what's behind them.
   const named = options.models.some((m) => m.target);
-  const items: MenuEntry[] = named ? options.models.map((m) => pick(m, m.about)) : [
+  const items: MenuEntry[] = named ? options.models.filter((m) => m.service !== "plan").map((m) => pick(m, m.about)) : [
     ...group("claude", "Claude"),
     { separator: true },
     ...group("chatgpt", "ChatGPT"),
@@ -343,6 +343,9 @@ function ModelPicker({ options, prefs, setPrefs, model }: { options: AssistantOp
     { heading: "OpenRouter" },
     ...routed.map((m) => pick(m, [m.maker, modelPrice(m)].filter(Boolean).join(" · "))),
   ];
+  // The person's own ChatGPT plan: theirs, so after the company's, under its own heading.
+  const plan = group("plan", "Your ChatGPT plan");
+  if (plan.length) items.push({ separator: true }, ...plan);
   items.push(
     { separator: true, hidden: !more },
     { label: "All models", icon: "search" as const, end: String(more), onSelect: () => setBrowsing(true), hidden: !more },
@@ -367,7 +370,7 @@ function ModelPicker({ options, prefs, setPrefs, model }: { options: AssistantOp
             <Icon name="chevronDown" size={12} />
           </span>
         }
-        footer={{ text: "Each AI service bills your company." }}
+        footer={{ text: model?.service === "plan" ? "Your ChatGPT plan pays for this one." : "Each AI service bills your company." }}
       />
       {more > 0 && <ModelBrowser open={browsing} onClose={() => setBrowsing(false)} current={model?.id ?? null} recent={prefs.recent} onPick={(m) => setPrefs({ model: m.id, recent: withRecent(prefs.recent, m) })} />}
     </>

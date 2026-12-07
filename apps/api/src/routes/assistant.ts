@@ -66,7 +66,7 @@ assistant.get("/assistant/options", requireUser, requireCompany(), async (c) => 
   const admin = adminClient(c.env);
   const [company, services, profile] = await Promise.all([
     companyOf(admin, c.var.companyId),
-    chatServices(c.env, admin, c.var.companyId),
+    chatServices(c.env, admin, c.var.companyId, false, askerOf(c)),
     admin.from("profiles").select("full_name").eq("user_id", c.var.userId).maybeSingle(),
   ]);
   const { models, model } = chatModels(c.env, services);
@@ -106,6 +106,9 @@ assistant.get("/assistant/models/all", requireUser, requireCompany(ADMINS), asyn
   return c.json({ models: all.filter((m, i) => all.findIndex((o) => o.id === m.id) === i) });
 });
 
+/** The person asking, for their own ChatGPT plan. */
+const askerOf = (c: Context<AppEnv>) => ({ userId: c.var.userId, role: c.var.role, permissions: c.var.permissions });
+
 /** Everything an answer needs, checked before it starts streaming (so a problem is an ordinary error). */
 async function prepare(c: Context<AppEnv>, asked: { model: string; thinking: Turn["thinking"]; access: { level: ChatAccess["level"]; areas: string[] } }, settling = false) {
   const admin = adminClient(c.env);
@@ -113,8 +116,8 @@ async function prepare(c: Context<AppEnv>, asked: { model: string; thinking: Tur
   if (!company.enabled) throw new HttpError(403, OFF);
   const limit = company.limitFor(c.var.role);
   if (limit === "off") throw new HttpError(403, ROLE_OFF);
-  const services = await chatServices(c.env, admin, c.var.companyId);
-  if (!services.claude && !services.chatgpt && !services.openrouter && !services.ollama) throw new HttpError(501, NO_CHAT_AI);
+  const services = await chatServices(c.env, admin, c.var.companyId, false, askerOf(c));
+  if (!services.claude && !services.chatgpt && !services.openrouter && !services.ollama && !services.plan) throw new HttpError(501, NO_CHAT_AI);
   const model = chatModelFor(c.env, services, asked.model);
   if (!model) throw new HttpError(400, "That model isn't available here anymore. Pick another.");
   const access = chatAccessFor(asked.access as ChatAccess, c.var.role, c.var.permissions, company.readOnly, limit);
@@ -123,7 +126,8 @@ async function prepare(c: Context<AppEnv>, asked: { model: string; thinking: Tur
   let spent: string | undefined;
   try {
     await countAiAsk(c.env, c.var.companyId, c.var.userId);
-    await holdToBudget(admin, c.var.companyId, c.var.userId);
+    // The person's own ChatGPT plan costs the company nothing, so the company's budget doesn't hold it back.
+    if (model.service !== "plan") await holdToBudget(admin, c.var.companyId, c.var.userId);
   } catch (error) {
     if (!settling || !(error instanceof HttpError) || error.status !== 429) throw error;
     spent = error.message;
