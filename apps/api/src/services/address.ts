@@ -281,7 +281,7 @@ async function announce(env: Env, admin: Db, row: Row) {
   if (!row.started_by) return;
   const { data: person } = await admin.from("profiles").select("email, full_name").eq("user_id", row.started_by).maybeSingle();
   if (!person?.email) return;
-  const name = company?.name ?? "Crewtavo";
+  const name = company?.name ?? "Echo Glass";
   const text = [
     `${person.full_name ? `Hi ${person.full_name.split(/\s+/)[0]},\n\n` : ""}Echo Glass is now at ${url}. Invites, quotes, invoices and the client hub use it from now on.`,
     `Everyone signs in once on the new address. On phones, open ${url} and add it to the home screen again, then turn notifications back on.`,

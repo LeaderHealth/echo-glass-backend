@@ -61,6 +61,9 @@ const TEXT_KEYS = new Set(["success", "error", "title", "body", "message", "labe
 const TEXT_CALLS = /^(toast(\.\w+)?|alert|window\.alert|window\.confirm|window\.prompt|new Error|set(Problem|Error|Note|Message|Failed|Warning)|useDocumentTitle|done)$/;
 /** Text that reads the same in every language. */
 const SAME_EVERYWHERE = new Set(["Echo Glass", "Google", "Apple", "Android", "iPhone", "iPad", "Stripe", "Railway", "Claude", "PDF", "SMS", "GPS", "Email", "OK", "Windows", "Mac", "Edge", "Chrome", "Firefox", "Safari"]);
+// Template fragments can include separators such as " · " before a multi-word brand.
+const letters = (text) => text.replace(/[^A-Za-z-]/g, "");
+const SAME_IN_FRAGMENTS = new Set([...SAME_EVERYWHERE].map(letters));
 
 const isTranslateCall = (node) =>
   ts.isCallExpression(node) &&
@@ -440,7 +443,7 @@ function looseStrings(sf, found, add) {
       const text = wordsOf(node);
       const shown = ts.isTemplateExpression(node) ? node.getText(sf) : node.text;
       const key = `${lineOf(sf, node)}:${shown}`;
-      const reads = /[A-Za-z]{2,}/.test(text) && !SAME_EVERYWHERE.has(text.replace(/[^A-Za-z-]/g, "")) && !isCode(text) && !/^(https?:|\/|\.\/|#[0-9a-f]{3,8}$|[a-z]+\/[a-z+.-]+$)/i.test(text.trim());
+      const reads = /[A-Za-z]{2,}/.test(text) && !SAME_IN_FRAGMENTS.has(letters(text)) && !isCode(text) && !/^(https?:|\/|\.\/|#[0-9a-f]{3,8}$|[a-z]+\/[a-z+.-]+$)/i.test(text.trim());
       const asWords = wordy(node) || ((oneCapitalised(text) || lowerWords(text)) && isChosen(node));
       if (reads && !seen.has(key) && !insideTranslate(node) && asWords && !standsInCode(node)) {
         seen.add(key);
