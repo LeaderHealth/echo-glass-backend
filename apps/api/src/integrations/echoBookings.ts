@@ -10,6 +10,7 @@ export async function syncEchoPage(source: postgres.Sql, ops: postgres.Sql, comp
   return ops.begin(async (tx) => {
     const [{ acquired }] = await tx`select pg_try_advisory_xact_lock(hashtextextended('echo-sync', 0)) as acquired`;
     if (!acquired) return { busy: true };
+    await tx`set local lock_timeout = '3s'`;
     const [business] = await tx`
       select c.id, cursor.after_id from public.companies c
       left join private.echo_cursor cursor on cursor.company_id = c.id
@@ -37,10 +38,10 @@ export async function syncEchoPage(source: postgres.Sql, ops: postgres.Sql, comp
         where id in ${source(changed.map((r) => r.id))} and created_at >= ${since}::timestamptz`;
       for (const { booking } of bookings) {
         try {
-          const [result] = await tx.savepoint((sp) => sp`
+          const [{ outcome }] = await tx.savepoint((sp) => sp<{ outcome: string }[]>`
             select private.import_echo_installation(${company}, ${sp.json(booking)}) as outcome`);
-          if (result.outcome === "created" || result.outcome === "time_received" || result.outcome === "refunded") {
-            counts[result.outcome as keyof typeof counts]++;
+          if (outcome === "created" || outcome === "time_received" || outcome === "refunded") {
+            counts[outcome]++;
           }
         } catch (error) {
           // Keep going; retry this record on the next pass. Raw errors can contain customer data.

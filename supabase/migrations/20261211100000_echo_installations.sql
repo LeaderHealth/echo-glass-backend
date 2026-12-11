@@ -52,8 +52,8 @@ begin
     select i.client_id into strict client from public.invoices i
       where i.company_id = p_company and i.id = current_row.invoice_id and i.source_id = source
         and i.kind = 'deposit' and i.status = 'paid' and i.amount_paid = deposit for update;
-    insert into public.payments (company_id, client_id, invoice_id, amount, method, received_at, notes)
-      values (p_company, client, current_row.invoice_id, -deposit, 'card', paid_at, 'Refunded by Echo Glass website');
+    insert into public.payments (company_id, client_id, invoice_id, amount, method, processor, received_at, notes)
+      values (p_company, client, current_row.invoice_id, -deposit, 'card', 'Echo Glass website', paid_at, 'Refunded via Stripe');
     update public.invoices set status = 'void' where company_id = p_company and id = current_row.invoice_id;
     perform private.job_notify(p_company, current_row.job_id, 'Website deposit refunded',
       'Review the installation, schedule and any final invoice before proceeding.');
@@ -104,8 +104,10 @@ begin
             (paid_at at time zone 'America/Chicago')::date) returning id into deposit_invoice;
   insert into public.invoice_line_items (company_id, invoice_id, name, unit_price, taxable)
     values (p_company, deposit_invoice, 'Website deposit', deposit, false);
-  insert into public.payments (company_id, client_id, invoice_id, amount, method, received_at, notes)
-    values (p_company, client, deposit_invoice, deposit, 'card', paid_at, 'Paid on Echo Glass website via Stripe');
+  -- Processor-backed payments cannot be edited like manual entries. The
+  -- website owns the Stripe reference and is the only place to issue a refund.
+  insert into public.payments (company_id, client_id, invoice_id, amount, method, processor, received_at, notes)
+    values (p_company, client, deposit_invoice, deposit, 'card', 'Echo Glass website', paid_at, 'Paid via Stripe');
   update public.invoices set status = 'paid' where company_id = p_company and id = deposit_invoice;
   insert into private.echo_installations (company_id, booking_id, job_id, visit_id, invoice_id, scheduled)
     values (p_company, booking, job, visit, deposit_invoice, starts is not null);

@@ -4,6 +4,7 @@
 begin;
 create role echo_booking_reader login noinherit;
 alter role echo_booking_reader set default_transaction_read_only = on;
+alter role echo_booking_reader set statement_timeout = '15s';
 create schema echo_export;
 revoke all on schema echo_export from public;
 
@@ -19,7 +20,7 @@ join lateral (
   from public.booking_payment_operations o
   where o.booking_id = b.id and o.currency = 'usd'
     and o.amount_cents = b.deposit_amount_cents and o.stripe_payment_intent_id is not null
-    and o.status = b.payment_status
+    and o.status::text = b.payment_status::text
     -- Hosted Checkout records its mode in the session id. Wallet payments
     -- have no Checkout session and require an explicit live-mode flag.
     and ((o.stripe_checkout_session_id ~ '^cs_live_[A-Za-z0-9]+$' and o.livemode is not false)

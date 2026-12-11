@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import postgres from "postgres";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { syncEchoBookings, syncEchoPage } from "../src/integrations/echoBookings";
 
 it("does nothing until enabled and requires an explicit company and import cutoff", async () => {
@@ -24,7 +24,7 @@ it.skipIf(!process.env.ECHO_TEST_PGHOST)("imports only verified live website boo
       begin;
       create table public.booking_services (id int, name text);
       create table public.bookings (
-        id uuid default gen_random_uuid(), service_id int, created_at timestamptz default now(),
+        id uuid default gen_random_uuid(), service_id int, created_at timestamptz default '2026-12-01',
         customer_name text default 'Fixture', customer_email text, customer_phone text,
         address_line1 text default '1 Example St', address_line2 text, city text, postal_code text, customer_notes text,
         starts_at timestamptz, ends_at timestamptz, quoted_total_cents int default 54500,
@@ -60,6 +60,24 @@ it.skipIf(!process.env.ECHO_TEST_PGHOST)("imports only verified live website boo
     await website`set local role echo_booking_reader`;
     expect(await sync()).toEqual({ created: 0, time_received: 1, refunded: 1, failed: 0 });
     expect(await sync()).toEqual({ created: 0, time_received: 0, refunded: 0, failed: 0 });
+
+    // One bad record does not roll back the other import or expose details.
+    await website`reset role`;
+    await website`update public.bookings set status = 'confirmed', address_line1 = null where service_id = 7`;
+    await website`update public.bookings set created_at = now() where service_id = 6`;
+    await website`set local role echo_booking_reader`;
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await sync()).toMatchObject({ created: 1, failed: 1 });
+      expect(log).toHaveBeenCalledWith("Echo booking import failed", expect.any(String), "23502");
+    } finally {
+      log.mockRestore();
+    }
+    await website`reset role`;
+    await website`update public.bookings set address_line1 = '2 Example St' where service_id = 7`;
+    await website`set local role echo_booking_reader`;
+    expect(await sync()).toMatchObject({ created: 1, failed: 0 });
+    expect(await ops`select count(*)::int from public.clients where company_id = ${company}`.values()).toEqual([[4]]);
   } finally {
     await website`rollback`;
     await ops`delete from public.companies where id = ${company}`;
