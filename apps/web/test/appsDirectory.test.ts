@@ -31,7 +31,7 @@ describe("an app's row in the directory", () => {
   });
 
   it("drops \" - Crewtavo\" from a built-in app's name, under Built by Crewtavo", () => {
-    expect(shortName({ name: "Team Chat - Crewtavo" })).toBe("Team Chat");
+    expect(shortName({ name: "Team Chat - Echo Glass" })).toBe("Team Chat");
     expect(shortName({ name: "Facebook & Instagram" })).toBe("Facebook & Instagram");
   });
 

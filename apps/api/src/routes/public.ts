@@ -106,7 +106,7 @@ export async function link(c: Parameters<typeof appUrl>[0], kinds: LinkKind[] = 
 }
 
 /** An invoice reached through a copy of a link made without the money. */
-export const NO_MONEY_INVOICE = "This copy of the link leaves out invoices and payments. Open the invoice in Crewtavo instead.";
+export const NO_MONEY_INVOICE = "This copy of the link leaves out invoices and payments. Open the invoice in Echo Glass instead.";
 
 /**
  * Stops a quote, invoice or client link the office has replaced: "Reset this client's links" on the

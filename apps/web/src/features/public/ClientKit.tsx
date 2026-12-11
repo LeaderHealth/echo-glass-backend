@@ -6,6 +6,7 @@
 import { documentColor } from "@crewtavo/core/documents";
 import type { CSSProperties, ReactNode, Ref } from "react";
 import { cx } from "@/components/ui/Button";
+import { BRAND_NAME, BrandMark as GlassMark } from "@/components/shell/BrandMark";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { contrastRatio, initials, inkOn } from "@/features/documents/words";
@@ -63,6 +64,7 @@ export function ClientBody({ children, width }: { children: ReactNode; width?: "
 
 /** The business's logo, or its initials on its color. */
 export function BrandMark({ name, logo }: { name: string; logo?: string | null }) {
+  if (!logo && name === BRAND_NAME) return <GlassMark className={k.markImg} size={40} />;
   return logo ? <img className={k.markImg} src={logo} alt="" /> : <span className={k.mark} aria-hidden="true">{initials(name)}</span>;
 }
 

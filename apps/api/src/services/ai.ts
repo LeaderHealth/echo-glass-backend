@@ -159,7 +159,7 @@ export async function checkAnthropicKey(env: Env, apiKey: string): Promise<strin
     if (error instanceof Anthropic.AuthenticationError) return "Anthropic turned the Claude key down. Check that it was copied correctly on the Apps page, or make a new one in the Claude Console.";
     if (noSuchModel(error)) return cantUseModel(env);
     if (error instanceof Anthropic.RateLimitError) return "Anthropic is busy right now. Try again in a minute.";
-    return "Crewtavo couldn't reach Anthropic to check the Claude key. Try again in a minute.";
+    return "Echo Glass couldn't reach Anthropic to check the Claude key. Try again in a minute.";
   }
 }
 

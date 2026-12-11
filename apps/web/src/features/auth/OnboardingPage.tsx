@@ -8,6 +8,7 @@ import { countryChoices, countryFor, countryName, currencyForCountry } from "@cr
 import type { TradePreset } from "@crewtavo/core/presets";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { BRAND_NAME, BrandMark } from "@/components/shell/BrandMark";
 import { initials } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Field, FormError } from "@/components/ui/Field";
@@ -69,6 +70,7 @@ const TRADE_ICONS: Record<string, IconName> = {
   lawn_exterior: "plant", paving: "paving", pest_control: "bug", plumbing: "drop", pool_service: "waves", roofing_exteriors: "roofing",
 };
 function TradeIcon({ id, size = 18 }: { id: string; size?: number }) {
+  if (id === "glass_mirrors") return <BrandMark size={size} />;
   return <Icon name={TRADE_ICONS[id] ?? "apps"} size={size} />;
 }
 
@@ -105,9 +107,9 @@ function TradePreview({ trade, full }: { trade: PresetSummary; full: TradePreset
       <p className={styles.previewText}>{trade.description}</p>
       {full && (
         <>
-          <p className={styles.asideHint} style={{ margin: "18px 0 12px" }}>Already in Crewtavo when you open it:</p>
+          <p className={styles.asideHint} style={{ margin: "18px 0 12px" }}>Included at setup:</p>
           <ul className={styles.list}>
-            <li><Icon name="check" size={16} /><span><b>{full.services.length} services with prices</b><br />{someOf(full.services.map((s) => s.name))}</span></li>
+            <li><Icon name="check" size={16} /><span><b>{full.services.length} services</b><br />{someOf(full.services.map((s) => s.name))}</span></li>
             {full.checklists.length > 0 && <li><Icon name="check" size={16} /><span><b>Checklists for the crew</b><br />{someOf(full.checklists.map((c) => c.name))}</span></li>}
             {full.intake_forms.length > 0 && <li><Icon name="check" size={16} /><span><b>Forms for your website</b><br />{someOf(full.intake_forms.map((f) => f.name))}</span></li>}
             {(full.packages?.length ?? 0) > 0 && <li><Icon name="check" size={16} /><span><b>Roof packages</b><br />{someOf(full.packages!.map((p) => p.name))}</span></li>}
@@ -150,7 +152,7 @@ function buildParts(p: TradePreset | undefined) {
   const n = p?.services.length;
   return [
     { doing: "Creating your business", done: "Created your business" },
-    n ? { doing: `Adding ${n} services with prices`, done: `Added ${n} services with prices` } : { doing: "Adding your services and prices", done: "Added your services and prices" },
+    n ? { doing: `Adding ${n} services`, done: `Added ${n} services` } : { doing: "Adding your services", done: "Added your services" },
     { doing: "Setting up checklists and forms", done: "Set up checklists and forms" },
     ...(p?.weather_rules.length ? [{ doing: "Adding weather rules", done: "Added weather rules" }] : []),
   ];
@@ -161,12 +163,12 @@ export function OnboardingPage({ onCreated, onSignOut }: { onCreated: () => void
   const presets = useQuery({ queryKey: ["presets"], queryFn: () => api.get<PresetSummary[]>("/presets") });
   const details = usePresetDetails();
   const [step, setStep] = useState<Step>(1);
-  const [name, setName] = useState("");
-  const [preset, setPreset] = useState("general");
+  const [name, setName] = useState<string>(BRAND_NAME);
+  const [preset, setPreset] = useState("glass_mirrors");
   const [search, setSearch] = useState("");
   // The trade the pointer is on: the picture beside the list shows it until the pointer leaves.
   const [pointed, setPointed] = useState<string | null>(null);
-  const [timezone, setTimezone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York");
+  const [timezone, setTimezone] = useState("America/Chicago");
   const [country, setCountry] = useState(() => countryFor(timezone));
   const [currency, setCurrency] = useState(() => currencyFor(timezone));
   const countries = useMemo(() => countryChoices(), []);
@@ -238,7 +240,8 @@ export function OnboardingPage({ onCreated, onSignOut }: { onCreated: () => void
 
   const found = searchTrades(presets.data ?? [], search);
   // General / Other and the trade picked stay in the list whatever's typed.
-  const shown = presets.data?.filter((p) => p.id === "general" || p.id === preset || found.includes(p));
+  const shown = presets.data?.filter((p) => p.id === "general" || p.id === preset || found.includes(p))
+    .sort((a, b) => Number(b.id === "glass_mirrors") - Number(a.id === "glass_mirrors"));
   const status = !search.trim() || !presets.data ? ""
     : found.length ? `${found.length} ${found.length === 1 ? "trade matches" : "trades match"}`
     : "No trade matches. General / Other works for any business.";
@@ -300,7 +303,7 @@ export function OnboardingPage({ onCreated, onSignOut }: { onCreated: () => void
           <p className={styles.sub}>It goes on your quotes, invoices and the page your clients see.</p>
           <div className={styles.form}>
             <Field label="Business name" requiredMessage="Enter your business name. It goes on your quotes and invoices." error={nameProblem}>
-              <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Ridgeline Outdoor" required maxLength={200} autoFocus autoComplete="organization" />
+              <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={BRAND_NAME} required maxLength={200} autoFocus autoComplete="organization" />
             </Field>
           </div>
           {!changing && (
@@ -364,7 +367,7 @@ export function OnboardingPage({ onCreated, onSignOut }: { onCreated: () => void
           <div className={`input-group ${styles.tradeSearch}`}>
             <span className="addon"><Icon name="search" size={16} /></span>
             {/* Enter only searches; it doesn't go on. */}
-            <input className="input" type="search" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} placeholder="Search trades, like plumbing or pool" aria-label="Search trades" maxLength={80} />
+            <input className="input" type="search" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} placeholder="Search trades" aria-label="Search trades" maxLength={80} />
           </div>
           <span className={styles.tradeStatus} role="status">{status}</span>
           <fieldset className={styles.trades}>

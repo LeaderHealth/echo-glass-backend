@@ -25,13 +25,13 @@ export function InstallAppCard() {
       <Icon name={hint === "ios" ? "share" : "apps"} size={16} />
       {hint === "ios" ? (
         <div className="grow">
-          <div>{t("Add Crewtavo to your Home Screen")}</div>
+          <div>{t("Add Echo Glass to your Home Screen")}</div>
           <T text="Tap Share {icon}, then <b>Add to Home Screen</b>. It opens like any other app." icon={<span style={{ verticalAlign: "-2px" }}><Icon name="share" size={14} /></span>} b={(s) => <strong>{s}</strong>} />
           {signIn && <> {signIn}</>}
         </div>
       ) : (
         <div className="grow">
-          <div>{t("Get the Crewtavo app")}</div>
+          <div>{t("Get the Echo Glass app")}</div>
           {t("It opens from your home screen like any other app.")}
           {/* Outlined: the green button on My day is the visit to do now. */}
           <div className="field-ask-acts"><InstallAppButton size="sm" variant="secondary" /></div>

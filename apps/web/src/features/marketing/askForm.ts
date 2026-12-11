@@ -122,8 +122,8 @@ export function askSendProblems(channel: AskChannel, features: { sms: boolean; e
   const emails = channel !== "sms";
   return {
     text: !texts || features.sms ? null
-      : emails && features.email ? "Texting isn't set up on this Crewtavo, so asks go by email only, or fail for clients with no email."
-      : "Texting isn't set up on this Crewtavo, so asks can't go by text.",
+      : emails && features.email ? "Texting isn't set up on this workspace, so asks go by email only, or fail for clients with no email."
+      : "Texting isn't set up on this workspace, so asks can't go by text.",
     email: emails && !features.email ? "Email isn't connected yet, so asks can't go by email." : null,
   };
 }

@@ -24,7 +24,7 @@ const as = (role: string, settings: Record<string, unknown> = {}) => {
 };
 
 const OVERVIEW: HostingOverview = {
-  projectName: "Crewtavo",
+  projectName: "Echo Glass",
   plan: "hobby",
   period: { start: "2026-11-01T00:00:00.000Z", end: "2026-12-01T00:00:00.000Z" },
   project: { cost: 3.1, perDay: 0.2, forecast: 7.4, services: [] },
@@ -51,8 +51,8 @@ describe("Railway's spending limit", () => {
     const page = text(html);
     expect(page).toContain("Set a spending limit in Railway");
     expect(page).toContain("only Railway can stop the bill");
-    expect(page).toContain("Crewtavo can't set it for you, since it never sees your Railway billing.");
-    expect(page).toContain("like $15: Crewtavo stops too when it's reached. Railway's lowest is $10.");
+    expect(page).toContain("Echo Glass can't set it for you, since it never sees your Railway billing.");
+    expect(page).toContain("like $15: Echo Glass stops too when it's reached. Railway's lowest is $10.");
     expect(html).toContain('href="https://railway.com/workspace/usage"');
     expect(page).toContain("I've set it");
 

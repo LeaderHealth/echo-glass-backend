@@ -9,7 +9,7 @@ export default {
   // services/delivery.ts
   "{count} updates from {company}:": "{count} novedades de {company}:",
   "{count} updates from {company}": "{count} novedades de {company}",
-  "You get these because of your notification settings. Change them in Crewtavo under Settings → Profile: {link}": "Te llegan por tu configuración de notificaciones. Cámbiala en Crewtavo en Configuración → Perfil: {link}",
-  "You get these because of your notification settings. Change them in Crewtavo under Settings → Profile.": "Te llegan por tu configuración de notificaciones. Cámbiala en Crewtavo en Configuración → Perfil.",
+  "You get these because of your notification settings. Change them in Echo Glass under Settings → Profile: {link}": "Te llegan por tu configuración de notificaciones. Cámbiala en Echo Glass en Configuración → Perfil: {link}",
+  "You get these because of your notification settings. Change them in Echo Glass under Settings → Profile.": "Te llegan por tu configuración de notificaciones. Cámbiala en Echo Glass en Configuración → Perfil.",
   " (+{count} more)": " (+{count} más)",
 } satisfies Catalog;

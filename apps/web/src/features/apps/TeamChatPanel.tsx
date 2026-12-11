@@ -43,7 +43,7 @@ export function TeamChatPanel() {
   return (
     <Section className={kit.panel} id="app-setup" title="Team chat is on" action={<Link to="/chat/settings"><Icon name="settings" size={14} />Chat settings</Link>}>
       <p className={kit.text}>
-        Everyone on your team has <strong>Team chat</strong> in the menu. Crewtavo started you with <strong>Announcements</strong>, <strong>#general</strong>, a channel for each
+        Everyone on your team has <strong>Team chat</strong> in the menu. Echo Glass started you with <strong>Announcements</strong>, <strong>#general</strong>, a channel for each
         crew and one for the office. Set up channels and who sees each one in Chat settings: field crew start with only their own crew's.
       </p>
       <DirectMessagesSwitch />

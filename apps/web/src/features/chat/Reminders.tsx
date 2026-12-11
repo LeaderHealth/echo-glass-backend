@@ -114,7 +114,7 @@ function RemindersDialog({ open, onClose, reminders, state }: { open: boolean; o
               <li key={r.id} className={f.laterRow}>
                 <span className={f.laterWhen}><Icon name="alarm" size={12} />{laterLabel(r.remind_at, company.timezone)}</span>
                 <span className={f.laterText}>
-                  <strong>{r.message.author?.name ?? "Crewtavo"}</strong>
+                  <strong>{r.message.author?.name ?? "Echo Glass"}</strong>
                   {channel && <> · {channelLabel(channel)}</>}
                   {" — "}
                   {words}

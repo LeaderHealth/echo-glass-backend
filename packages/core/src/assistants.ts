@@ -153,7 +153,7 @@ const AREA_NOUNS: Record<AssistantArea, string> = {
 
 /** What "Full access, no money" says to a change it can't make. The database says the same (hooks.before_request). */
 export const MONEY_REFUSAL =
-  "This assistant can't change money: prices, quotes, invoices, payments, pay or promo codes. To let it, give it Full access in Crewtavo, under Settings → AI assistants.";
+  "This assistant can't change money: prices, quotes, invoices, payments, pay or promo codes. To let it, give it Full access in Echo Glass, under Settings → AI assistants.";
 
 /** Why an assistant can't make a change, and where to allow it. The database says the same (hooks.before_request). */
 export function assistantRefusal(area: AssistantArea, deleting = false, access: AssistantAccess = READ_ONLY_ACCESS): string {
@@ -161,8 +161,8 @@ export function assistantRefusal(area: AssistantArea, deleting = false, access: 
     return MONEY_REFUSAL;
   }
   return deleting && access.level === "areas"
-    ? "This assistant can't delete things. Only an assistant with full access can, in Crewtavo, under Settings → AI assistants."
-    : `This assistant can't change ${AREA_NOUNS[area]}. To let it, choose what it can change in Crewtavo, under Settings → AI assistants.`;
+    ? "This assistant can't delete things. Only an assistant with full access can, in Echo Glass, under Settings → AI assistants."
+    : `This assistant can't change ${AREA_NOUNS[area]}. To let it, choose what it can change in Echo Glass, under Settings → AI assistants.`;
 }
 
 /** "Read only", "Can change: Price list and job prices, Crews", "Full access", "Full access, no money". */
@@ -272,7 +272,7 @@ export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
   pay_history: "Looked at pay history",
   // Setup
   search_sops: "Searched the knowledge base",
-  read_crewtavo_docs: "Read Crewtavo's help",
+  read_crewtavo_docs: "Read Echo Glass's help",
   equipment_maintenance: "Checked equipment maintenance",
   equipment_paperwork: "Checked tags and inspection",
   get_company_settings: "Looked at company settings",

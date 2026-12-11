@@ -377,7 +377,7 @@ async function pushInvoice(ctx: Ctx, invoiceId: string, update = false): Promise
   // An organization can have adjustments turned off, and Zoho then leaves ours out: the invoice is
   // there without its tax, and a payment in full won't fit. Said, with where to turn them on.
   if (tax > 0 && theirs.total !== undefined && toCents(theirs.total) === beforeTax) {
-    throw new IntegrationError(`Zoho Books left the tax off invoice #${invoice.number}. Crewtavo sends it as an adjustment: turn on Adjustments in Zoho Books (Settings, Preferences, General), then press Try again.`);
+    throw new IntegrationError(`Zoho Books left the tax off invoice #${invoice.number}. Echo Glass sends it as an adjustment: turn on Adjustments in Zoho Books (Settings, Preferences, General), then press Try again.`);
   }
   return theirs.invoice_id;
 }

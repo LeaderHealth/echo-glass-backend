@@ -178,7 +178,7 @@ describe("fal.ai", () => {
     expect(falProblem(422, about("image_url", "image_load_error", "Failed to load the image"))).toMatch(/couldn't read the map picture/);
     expect(falProblem(422, about("image_url", "image_too_large", "Image too large"))).toMatch(/couldn't read the map picture/);
     expect(falProblem(422, about("max_masks", "less_than_equal", "Input should be less than or equal to 32"))).toBe(
-      "fal.ai refused part of what Crewtavo asked for (max_masks: Input should be less than or equal to 32). Zooming in won't change that.",
+      "fal.ai refused part of what Echo Glass asked for (max_masks: Input should be less than or equal to 32). Zooming in won't change that.",
     );
     // An answer with no reason to read keeps the old advice.
     expect(falProblem(422, "")).toMatch(/couldn't read the map picture/);

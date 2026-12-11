@@ -144,9 +144,9 @@ describe("Quo's app page", () => {
 
   it("says on Uninstall where texts go next", () => {
     expect(quoUninstallWords(true)).toMatch(/^Texts stop going out from your Quo number, and go out through your Twilio account again\. Your API key is removed/);
-    expect(quoUninstallWords(false)).toMatch(/^Texts stop going out from your Quo number\. Your API key is removed from Crewtavo, and the webhook Crewtavo made in Quo is taken out\. Nothing already on clients' timelines is deleted/);
+    expect(quoUninstallWords(false)).toMatch(/^Texts stop going out from your Quo number\. Your API key is removed from Echo Glass, and the webhook Echo Glass made in Quo is taken out\. Nothing already on clients' timelines is deleted/);
     // Twilio's, while Quo sends the texts: they keep going, and only Twilio's keys go.
-    expect(twilioUninstallWords(true)).toMatch(/^Texts keep going out from your Quo number, and your Twilio account's keys are removed from Crewtavo\./);
-    expect(twilioUninstallWords(false)).toMatch(/^Texts stop going out from your number, and your Twilio account's keys are removed from Crewtavo\./);
+    expect(twilioUninstallWords(true)).toMatch(/^Texts keep going out from your Quo number, and your Twilio account's keys are removed from Echo Glass\./);
+    expect(twilioUninstallWords(false)).toMatch(/^Texts stop going out from your number, and your Twilio account's keys are removed from Echo Glass\./);
   });
 });

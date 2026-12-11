@@ -16,7 +16,7 @@ export const SETUP_STEPS: Record<SetupStep, { title: string; text: string }> = {
   name: { title: "Name your business", text: "It goes on your quotes, invoices and client page." },
   trade: { title: "Pick your trade", text: "Services, checklists and forms to start from." },
   terms: { title: "Agree to the terms", text: "The short version, the full terms a click away." },
-  railway: { title: "Connect Railway", text: "So Crewtavo shows what it costs and warns you in time." },
+  railway: { title: "Connect Railway", text: "So Echo Glass shows what it costs and warns you in time." },
   address: { title: "Your web address", text: "If you'd like one now. It can wait." },
 };
 

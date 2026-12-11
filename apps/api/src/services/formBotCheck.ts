@@ -234,7 +234,7 @@ export async function saveTurnstile(env: Env, admin: Db, companyId: string, site
  * Plain old JavaScript, so it runs wherever the website does; when anything fails it does nothing.
  */
 export function checkScript(checkUrl: string, formKey: string): string {
-  return `/* Crewtavo: checks that a person is sending this website's form. */
+  return `/* Echo Glass: checks that a person is sending this website's form. */
 (function () {
   "use strict";
   var ASK = ${JSON.stringify(checkUrl)}, PATH = ${JSON.stringify(`/f/${formKey}`)}, FIELD = ${JSON.stringify(CHECK_FIELD)}, FRESH = ${CHECK_REFRESH_MS}, RETRY = ${CHECK_RETRY_MS};

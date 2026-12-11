@@ -62,7 +62,7 @@ export async function addedByAssistant(admin: Db, companyId: string, clientIds: 
 
 /** An assistant asked to send to an address it put on file itself (addedByAssistant). */
 export const addedByAssistantRefusal = (to: string | null) =>
-  `${to ? `${to} was` : "This client's email and phone were"} put on file by an AI assistant, so an assistant doesn't send to ${to ? "it" : "them"}. Send this from Crewtavo instead.`;
+  `${to ? `${to} was` : "This client's email and phone were"} put on file by an AI assistant, so an assistant doesn't send to ${to ? "it" : "them"}. Send this from Echo Glass instead.`;
 
 /**
  * What clientRecipients needs beyond the client: their contacts, whether the company sends to

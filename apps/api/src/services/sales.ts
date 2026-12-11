@@ -83,7 +83,7 @@ export const assistantSendSchema = z.object({
 
 /** An assistant asked to send to an address that isn't the client's or one of their contacts'. */
 export const notOnFile = (to: string) =>
-  `An AI assistant only sends quotes and invoices to the client and their contacts on file, and ${to} isn't one of them. Send it from Crewtavo instead.`;
+  `An AI assistant only sends quotes and invoices to the client and their contacts on file, and ${to} isn't one of them. Send it from Echo Glass instead.`;
 
 type Deliverable = { id: string; number: number | null; status?: string; client_id: string | null; total?: number; balance_due?: number; recurrence_rule?: string | null; client: { display_name: string; email: string | null; phone: string | null } | null };
 

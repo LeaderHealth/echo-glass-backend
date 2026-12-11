@@ -230,8 +230,8 @@ export function applicationEmail(input: { formName: string; application: Applica
       `New job application from your website's ${formName}.`,
       short.join("\n"),
       ...long,
-      attached.length ? `${attached.join("\n")}\nOpen ${files.length === 1 ? "it" : "them"} in Crewtavo.` : null,
-      link ?? "It's in Applicants in Crewtavo.",
+      attached.length ? `${attached.join("\n")}\nOpen ${files.length === 1 ? "it" : "them"} in Echo Glass.` : null,
+      link ?? "It's in Applicants in Echo Glass.",
       a.email ? `Reply to this email to answer ${first || "them"}.` : null,
     ].filter(Boolean).join("\n\n"),
   };

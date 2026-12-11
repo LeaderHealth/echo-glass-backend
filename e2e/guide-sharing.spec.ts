@@ -28,7 +28,7 @@ test("a guide shared by link: only people added → anyone with the link → a n
     const share = office.getByRole("dialog", { name: /^Share / });
     // It starts restricted, with nobody but the team.
     await expect(share.getByRole("button", { name: "General access: Restricted" })).toBeVisible();
-    await expect(share.getByRole("list", { name: "People with access" }).getByRole("listitem")).toHaveText(["Your teamReads it in Crewtavo, signed in"]);
+    await expect(share.getByRole("list", { name: "People with access" }).getByRole("listitem")).toHaveText(["Your teamReads it in Echo Glass, signed in"]);
     // The link Copy link copies: /g/ and the share's token, which the owner can read.
     const linkOf = async () => `/g/${must(await data.db.from("sop_shares").select("token").eq("page_id", guide.id).single(), "share").token}`;
     const link = await linkOf();

@@ -22,7 +22,7 @@ export function SpareKeysCard() {
   return (
     <Section level={3} title={t("Key file")} action={<button type="button" onClick={() => setMaking(true)}><Icon name="lock" size={14} />{t("Get a new key file")}</button>}>
       <div className="set-stack">
-        <p className="set-note">{t("If you forget your password while Crewtavo can't email you, uploading your key file gets you back in.")}</p>
+        <p className="set-note">{t("If you forget your password while Echo Glass can't email you, uploading your key file gets you back in.")}</p>
         {status.data && (left === 0 ? (
           <div className="callout callout-warning">
             <Icon name="alert" size={16} />

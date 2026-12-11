@@ -143,7 +143,7 @@ async function sender(c: Ctx) {
 /** Why nobody is emailed a guide's link right now, or null when they can be. */
 async function cantEmail(c: Ctx, guide: Guide): Promise<string | null> {
   if (guide.status !== "published") return "It's a draft, so nobody was emailed. Publish it, then email them the link.";
-  if (!(await emailReady(c.env, c.var.companyId))) return "Email isn't set up in Crewtavo, so nobody was emailed. Connect it in Settings, then email them the link.";
+  if (!(await emailReady(c.env, c.var.companyId))) return "Email isn't set up in Echo Glass, so nobody was emailed. Connect it in Settings, then email them the link.";
   return null;
 }
 
@@ -360,7 +360,7 @@ guideShares.post("/public/guides/:token/code", async (c) => {
 
 async function sendCode(env: Env, base: string, view: View, to: string, code: string) {
   if (!(await allowStrict(env, "guide-code:all", CODES_AN_HOUR, 3600))) {
-    console.warn("A guide's code wasn't emailed: this Crewtavo has sent its limit of them for the hour.");
+    console.warn("A guide's code wasn't emailed: this workspace has sent its limit of them for the hour.");
     return;
   }
   const { data: company } = await adminClient(env).from("companies").select("name, settings").eq("id", view.company_id).maybeSingle();

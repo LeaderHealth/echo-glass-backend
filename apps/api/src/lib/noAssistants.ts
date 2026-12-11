@@ -12,7 +12,7 @@ import { assistantClient } from "./assistants";
 import { HttpError } from "./http";
 
 export const NO_LINKS_FOR_ASSISTANTS =
-  "An AI assistant can't get links or addresses that open Crewtavo by themselves. Someone on the team can copy the link in Crewtavo.";
+  "An AI assistant can't get links or addresses that open Echo Glass by themselves. Someone on the team can copy the link in Echo Glass.";
 
 /** Whether this request's token is an AI assistant's (an OAuth client's), not a person's own sign-in. */
 export const byAssistant = (token: string | undefined) => Boolean(token && assistantClient(token));

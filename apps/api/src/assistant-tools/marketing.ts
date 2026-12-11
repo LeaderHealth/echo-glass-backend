@@ -60,7 +60,7 @@ export const marketingTools = {
 
   list_campaigns: tool({
     description:
-      "Email campaigns, newest first, with how each did (sent, opened, clicked, work booked). With campaign_id, that one in full: its subject, body and audience. Automated ones (kind automated) send by themselves and are changed in Crewtavo.",
+      "Email campaigns, newest first, with how each did (sent, opened, clicked, work booked). With campaign_id, that one in full: its subject, body and audience. Automated ones (kind automated) send by themselves and are changed in Echo Glass.",
     input: z.object({ campaign_id: z.uuid().optional(), ...companyArg }),
     run: async (ctx, a) => {
       marketer(ctx);
@@ -90,14 +90,14 @@ export const marketingTools = {
       const [saved] = a.campaign_id
         ? await rows(ctx.db.from("campaigns").update(fields).eq("id", a.campaign_id).eq("company_id", ctx.companyId).eq("status", "draft").neq("kind", "automated").select("id, audience"))
         : [await one(ctx.db.from("campaigns").insert({ name: "Untitled campaign", ...fields, company_id: ctx.companyId }).select("id, audience").single(), "The campaign")];
-      if (!saved) throw new Error("Only a draft campaign can be changed (stop a scheduled one with cancel_campaign first). Automated campaigns are changed in Crewtavo.");
+      if (!saved) throw new Error("Only a draft campaign can be changed (stop a scheduled one with cancel_campaign first). Automated campaigns are changed in Echo Glass.");
       const reach = await rows(ctx.db.rpc("campaign_audience", { p_company_id: ctx.companyId, p_audience: saved.audience }));
       return { campaign_id: saved.id, status: "draft", audience_count: reach.length };
     },
   }),
   send_campaign: tool({
     description:
-      "Send a draft campaign to everyone in its audience now (it starts going out within a minute), or at scheduled_at. This emails clients: tell the person how many it reaches (save_campaign says) and confirm first. Up to 5,000 recipients. Clients whose email an AI assistant put on file aren't sent it (the answer says how many): the person sends to them from Crewtavo.",
+      "Send a draft campaign to everyone in its audience now (it starts going out within a minute), or at scheduled_at. This emails clients: tell the person how many it reaches (save_campaign says) and confirm first. Up to 5,000 recipients. Clients whose email an AI assistant put on file aren't sent it (the answer says how many): the person sends to them from Echo Glass.",
     input: z.object({ campaign_id: z.uuid(), scheduled_at: z.iso.datetime({ offset: true }).optional(), ...companyArg }),
     area: "marketing",
     run: async (ctx, a) => {

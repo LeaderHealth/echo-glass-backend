@@ -50,8 +50,8 @@ describe("an offer in one line", () => {
     expect(moneyShort(2040, "ZAR")).toBe("R 2,040");
     expect(moneyShort(2040, null)).toBe("$2,040");
     const roof = { title: "Smith roof", dates: ["2026-11-03"], lines: [{ basis: "per_unit", unit: "sq", quantity: 24, amount: 2040 }], total: 2040, currency: "GBP" };
-    expect(offerText(roof)).toBe("Smith roof, Tue Nov 3, 24 squares, £2,040. Open Crewtavo to accept or decline.");
-    expect(changeText({ title: "Smith roof", total: 2210, agreed: 2040, currency: "GBP" })).toBe("New price for Smith roof: £2,210 (was £2,040). Open Crewtavo to accept or decline.");
+    expect(offerText(roof)).toBe("Smith roof, Tue Nov 3, 24 squares, £2,040. Open Echo Glass to accept or decline.");
+    expect(changeText({ title: "Smith roof", total: 2210, agreed: 2040, currency: "GBP" })).toBe("New price for Smith roof: £2,210 (was £2,040). Open Echo Glass to accept or decline.");
   });
 
   it("says quantities as the database does", () => {
@@ -84,10 +84,10 @@ describe("an offer in one line", () => {
       total: 2330,
     };
     expect(offerLine(roof)).toBe("Smith roof, Tue Nov 3, 24 squares, $2,330");
-    expect(offerText(roof)).toBe("Smith roof, Tue Nov 3, 24 squares, $2,330. Open Crewtavo to accept or decline.");
+    expect(offerText(roof)).toBe("Smith roof, Tue Nov 3, 24 squares, $2,330. Open Echo Glass to accept or decline.");
     // Nothing per unit, and no dates yet: the job and the price.
     expect(offerLine({ title: "Jones gutters", dates: [], lines: [{ basis: "per_job", unit: "job", quantity: 1, amount: 600 }], total: 600 })).toBe("Jones gutters, $600");
-    expect(changeText({ title: "Smith roof", total: 2210, agreed: "2040.00" })).toBe("New price for Smith roof: $2,210 (was $2,040). Open Crewtavo to accept or decline.");
+    expect(changeText({ title: "Smith roof", total: 2210, agreed: "2040.00" })).toBe("New price for Smith roof: $2,210 (was $2,040). Open Echo Glass to accept or decline.");
   });
 
   it("says when to answer by, in the company's time zone, as the text carries it", () => {
@@ -97,10 +97,10 @@ describe("an offer in one line", () => {
     expect(offerTimeWords(new Date("2026-11-03T05:05:00Z"), "America/Los_Angeles")).toBe("Mon Nov 2, 9:05 PM");
     const roof = { title: "Smith roof", dates: ["2026-11-03"], lines: [{ basis: "per_unit", unit: "sq", quantity: 24, amount: 2040 }], total: 2040 };
     expect(offerText(roof, { respondBy: "2026-11-02T22:00:00Z", timeZone: "America/New_York" }))
-      .toBe("Smith roof, Tue Nov 3, 24 squares, $2,040. Answer by Mon Nov 2, 5:00 PM. Open Crewtavo to accept or decline.");
-    expect(offerText(roof, { respondBy: null, timeZone: "America/New_York" })).toBe("Smith roof, Tue Nov 3, 24 squares, $2,040. Open Crewtavo to accept or decline.");
+      .toBe("Smith roof, Tue Nov 3, 24 squares, $2,040. Answer by Mon Nov 2, 5:00 PM. Open Echo Glass to accept or decline.");
+    expect(offerText(roof, { respondBy: null, timeZone: "America/New_York" })).toBe("Smith roof, Tue Nov 3, 24 squares, $2,040. Open Echo Glass to accept or decline.");
     expect(changeText({ title: "Smith roof", total: 2210, agreed: 2040 }, { respondBy: "2026-11-02T22:00:00Z", timeZone: "America/New_York" }))
-      .toBe("New price for Smith roof: $2,210 (was $2,040). Answer by Mon Nov 2, 5:00 PM. Open Crewtavo to accept or decline.");
+      .toBe("New price for Smith roof: $2,210 (was $2,040). Answer by Mon Nov 2, 5:00 PM. Open Echo Glass to accept or decline.");
   });
 
   it("writes the days and the time to answer by the way the business's country does, as the database will", () => {
@@ -111,7 +111,7 @@ describe("an offer in one line", () => {
     expect(offerTimeWords("2026-11-02T22:00:00Z", "America/Toronto", "CA")).toBe("Mon Nov 2, 5:00 p.m.");
     const roof = { title: "Smith roof", dates: ["2026-11-03"], lines: [{ basis: "per_unit", unit: "sq", quantity: 24, amount: 2040 }], total: 2040, currency: "GBP", country: "GB" };
     expect(offerText(roof, { respondBy: "2026-11-02T17:00:00Z", timeZone: "Europe/London", country: "GB" }))
-      .toBe("Smith roof, Tue 3 Nov, 24 squares, £2,040. Answer by Mon 2 Nov, 17:00. Open Crewtavo to accept or decline.");
+      .toBe("Smith roof, Tue 3 Nov, 24 squares, £2,040. Answer by Mon 2 Nov, 17:00. Open Echo Glass to accept or decline.");
     const item: InsuranceWarningItem = { requirement: "workers_comp", problem: "ends_before_work", kind: "workers_comp", document_id: "d1", expires_on: "2026-11-01", work_until: "2026-11-05", waiting: false };
     expect(insuranceWarningText(item, "office", "GB")).toBe("Their workers' comp certificate ends 1 Nov, before the last day of work (5 Nov).");
     expect(insuranceWarningText(item, "office", "US")).toBe(insuranceWarningText(item, "office"));

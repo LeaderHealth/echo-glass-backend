@@ -333,7 +333,7 @@ describe("what the crew is told on My day", () => {
   it("says the clock starts when Crewtavo is open at the property, not when they pull in", async () => {
     const { readFileSync } = await import("node:fs");
     const card = readFileSync(new URL("../src/features/field/GeofenceCard.tsx", import.meta.url), "utf8");
-    expect(card).toContain("Your clock starts when Crewtavo is open on this phone at your next visit, not when you pull in.");
+    expect(card).toContain("Your clock starts when Echo Glass is open on this phone at your next visit, not when you pull in.");
     expect(card).toContain("It can't tell while the phone is locked.");
     expect(card).not.toContain("Your clock starts when you get to a visit");
   });

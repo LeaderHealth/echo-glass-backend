@@ -142,9 +142,9 @@ const PICTURE_STAGES = [
 
 /** A day of the app drawn small beside sign-in: a picture, so it's read as one (the headline says what it shows). */
 const DAY = [
-  { at: 8, what: msg("Weekly mowing"), who: "Rosa D.", hue: "#2f6f6a", status: "completed" }, // i18n-ignore: a person's name
-  { at: 10.5, what: msg("Leaf cleanup"), who: "Maya O.", hue: "#2f6f6a", status: "in_progress" }, // i18n-ignore: a person's name
-  { at: 13, what: msg("Holiday lights"), who: "Henderson", hue: "#6b3fa0", status: "scheduled" },
+  { at: 8, what: msg("Site measurement"), who: "Rosa D.", hue: "#116381", status: "completed" }, // i18n-ignore: a person's name
+  { at: 10.5, what: msg("Mirror installation"), who: "Maya O.", hue: "#116381", status: "in_progress" }, // i18n-ignore: a person's name
+  { at: 13, what: msg("Backlit mirror"), who: "Henderson", hue: "#6b3fa0", status: "scheduled" },
 ] as const;
 
 /**
@@ -155,7 +155,7 @@ function DayPicture() {
   const at = (hours: number) => formatTime(new Date(2026, 10, 21, Math.floor(hours), (hours % 1) * 60).toISOString());
   return (
     <div className={styles.panel}>
-      <p className={styles.panelHead}>{t("Requests, quotes, the schedule, invoices and your crews in one place.")}</p>
+      <p className={styles.panelHead}>{t("From the first measurement to the final invoice.")}</p>
       <div className={styles.shot} aria-hidden="true">
         <div className={styles.shotStrip}>
           {PICTURE_STAGES.map((s) => (
@@ -260,6 +260,8 @@ export function LoginPage({ notice = null }: { notice?: string | null } = {}) {
   const [confirming, setConfirming] = useState<{ email: string; password: string } | null>(null);
   useSignInWhenConfirmed(confirming);
   const google = settings.data?.external?.google ?? false;
+  // The instance may have a company mailbox even without a server-wide sender.
+  const canEmail = config.data?.features.emailCodes !== false;
 
   useEffect(() => {
     if (!cooldown) return;
@@ -361,10 +363,10 @@ export function LoginPage({ notice = null }: { notice?: string | null } = {}) {
       <AuthLayout>
         <div className={styles.flow}>
           <h1 className={styles.title}>{t("We can't email you a link")}</h1>
-          <p className={styles.sub}>{t("This Crewtavo isn't set up to send email yet, so here's how to get back in:")}</p>
+          <p className={styles.sub}>{t("This workspace isn't set up to send email yet, so here's how to get back in:")}</p>
           <ul className={styles.list} style={{ marginTop: 20 }}>
             <li><Icon name="users" size={16} /><span><T text="<b>On a team?</b> Ask the owner or an admin for a reset link. They make one under <b>Settings → People</b>, next to your name." b={(s) => <b>{s}</b>} /></span></li>
-            <li><Icon name="lock" size={16} /><span><T text="<b>The owner?</b> Upload the key file you saved when you set up Crewtavo." b={(s) => <b>{s}</b>} /></span></li>
+            <li><Icon name="lock" size={16} /><span><T text="<b>The owner?</b> Upload the key file you saved when you set up Echo Glass." b={(s) => <b>{s}</b>} /></span></li>
           </ul>
           <div className={styles.acts} data-stack="">
             <Button variant="primary" icon="lock" onClick={() => { setEmailOff(false); switchTo("recover"); }}>{t("I'm the owner: use my key file")}</Button>
@@ -421,17 +423,17 @@ export function LoginPage({ notice = null }: { notice?: string | null } = {}) {
   const heading = { sign_in: t("Sign in"), sign_up: t("Create your account"), magic_link: t("Sign in with email"), forgot: t("Reset your password"), recover: typingKey ? t("Type a spare key") : t("Use your key file") }[mode];
   const top =
     mode === "sign_in" ? (
-      signupOpen(settings.data) && <><span className={styles.topLead}>{t("New to Crewtavo?")}</span><button type="button" className="link-btn" onClick={() => switchTo("sign_up")}>{t("Create an account")}</button></>
+      signupOpen(settings.data) && <><span className={styles.topLead}>{t("New to Echo Glass?")}</span><button type="button" className="link-btn" onClick={() => switchTo("sign_up")}>{t("Create an account")}</button></>
     ) : mode === "sign_up" ? (
       <><span className={styles.topLead}>{t("Already have an account? ")}</span><button type="button" className="link-btn" onClick={() => switchTo("sign_in")}>{t("Sign in")}</button></>
     ) : null;
 
   return (
-    <AuthLayout {...signInAside()} top={top}>
+    <AuthLayout {...signInAside()} top={top} foot={<a href="/license">{t("Terms and license")}</a>}>
       <form className={styles.flow} onSubmit={submit} noValidate={false}>
         <h1 className={styles.title}>{heading}</h1>
         {mode === "sign_up" && <p className={styles.sub}>{t("Next you'll set up your business, then invite your team.")}</p>}
-        {mode === "recover" && !typingKey && <p className={styles.sub}><T text="Upload the key file you saved when you set up Crewtavo. It's called <b>{file}</b>." b={(s) => <strong>{s}</strong>} file={KEY_FILE_NAME} /></p>}
+        {mode === "recover" && !typingKey && <p className={styles.sub}><T text="Upload the key file you saved when you set up Echo Glass. It's called <b>{file}</b>." b={(s) => <strong>{s}</strong>} file={KEY_FILE_NAME} /></p>}
         {mode === "recover" && typingKey && <p className={styles.sub}>{t("Enter your email and one of the keys from your key file or printout. Each key works once.")}</p>}
 
         <div className={styles.form}>
@@ -448,7 +450,7 @@ export function LoginPage({ notice = null }: { notice?: string | null } = {}) {
           )}
           {(mode === "sign_in" || mode === "sign_up") && (
             <div className={styles.labelRow}>
-              {mode === "sign_in" && <button type="button" className={`link-btn ${styles.forgot}`} onClick={() => switchTo("forgot")}>{t("Forgot password?")}</button>}
+              {mode === "sign_in" && <button type="button" className={`link-btn ${styles.forgot}`} onClick={() => canEmail ? switchTo("forgot") : setEmailOff(true)}>{t("Forgot password?")}</button>}
               <Field label={t("Password")} hint={mode === "sign_up" ? t("At least 8 characters.") : undefined}>
                 <PasswordInput value={password} onChange={(next) => { setPassword(next); setError(null); }} autoComplete={mode === "sign_up" ? "new-password" : "current-password"} minLength={mode === "sign_up" ? 8 : 1} />
               </Field>
@@ -465,9 +467,9 @@ export function LoginPage({ notice = null }: { notice?: string | null } = {}) {
               {{ sign_in: t("Sign in"), sign_up: t("Create account"), magic_link: t("Email me a link"), forgot: t("Send reset link"), recover: t("Continue") }[mode]}
             </Button>
           )}
-          {(mode === "sign_in" || (mode === "sign_up" && google)) && <div className={styles.or}>{t("or")}</div>}
+          {((mode === "sign_in" && (canEmail || google)) || (mode === "sign_up" && google)) && <div className={styles.or}>{t("or")}</div>}
           {google && (mode === "sign_in" || mode === "sign_up") && <Button loading={busy === "google"} disabled={Boolean(busy)} onClick={withGoogle} icon="globe">{t("Continue with Google")}</Button>}
-          {mode === "sign_in" && <Button icon="mail" onClick={() => switchTo("magic_link")}>{t("Email me a sign-in link")}</Button>}
+          {mode === "sign_in" && canEmail && <Button icon="mail" onClick={() => switchTo("magic_link")}>{t("Email me a sign-in link")}</Button>}
         </div>
 
         <div className={styles.ways}>

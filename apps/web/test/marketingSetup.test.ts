@@ -21,9 +21,9 @@ describe("folded setup", () => {
   it("says under the folded line that asks can't go out, as the open form does under Send by", () => {
     const on = { sms: true, email: true };
     expect(askSendProblems("both", on)).toEqual({ text: null, email: null });
-    expect(askSendProblems("sms", { sms: false, email: true })).toEqual({ text: "Texting isn't set up on this Crewtavo, so asks can't go by text.", email: null });
-    expect(askSendProblems("both", { sms: false, email: true }).text).toBe("Texting isn't set up on this Crewtavo, so asks go by email only, or fail for clients with no email.");
-    expect(askSendProblems("both", { sms: false, email: false })).toEqual({ text: "Texting isn't set up on this Crewtavo, so asks can't go by text.", email: "Email isn't connected yet, so asks can't go by email." });
+    expect(askSendProblems("sms", { sms: false, email: true })).toEqual({ text: "Texting isn't set up on this workspace, so asks can't go by text.", email: null });
+    expect(askSendProblems("both", { sms: false, email: true }).text).toBe("Texting isn't set up on this workspace, so asks go by email only, or fail for clients with no email.");
+    expect(askSendProblems("both", { sms: false, email: false })).toEqual({ text: "Texting isn't set up on this workspace, so asks can't go by text.", email: "Email isn't connected yet, so asks can't go by email." });
     expect(askSendProblems("email", { sms: false, email: false })).toEqual({ text: null, email: "Email isn't connected yet, so asks can't go by email." });
     expect(askSendProblems("email", { sms: false, email: true })).toEqual({ text: null, email: null });
     // The folded switch turns asking on at once, so what it can't do is said there too, not only once Edit is pressed.

@@ -98,7 +98,7 @@ async function addAsNote(c: Ctx, job: { id: string; instructions: string | null 
   const text = [words, ...heard].filter(Boolean).join("\n").slice(0, 4000);
   if (!text) throw new HttpError(400, "This message has no words to add. Add its photos and files instead.");
   const company = await db.from("companies").select("timezone").eq("id", companyId).maybeSingle();
-  const note = `**From Team chat:** ${shaped.author?.name ?? "Crewtavo"}, ${whenWritten(message.created_at, company.data?.timezone ?? null)}\n${text}`;
+  const note = `**From Team chat:** ${shaped.author?.name ?? "Echo Glass"}, ${whenWritten(message.created_at, company.data?.timezone ?? null)}\n${text}`;
   const instructions = job.instructions?.trim() ? `${job.instructions.trimEnd()}\n\n${note}` : note;
   const { data, error } = await db.from("jobs").update({ instructions }).eq("id", job.id).select("id").maybeSingle();
   if (error) throw dbError(error);

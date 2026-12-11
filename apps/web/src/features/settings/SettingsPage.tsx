@@ -47,7 +47,7 @@ import { WeatherSettings } from "./WeatherSettings";
 
 /** One line under a section's title: what it's for. Sections with their own words at the top have none. */
 const LEDES: Partial<Record<SettingsTab, string>> = {
-  profile: msg("Your name, photo and password, and how Crewtavo looks and reaches you."),
+  profile: msg("Your name, photo and password, and how Echo Glass looks and reaches you."),
   company: msg("Your business details, shown on quotes, invoices and the Client Hub."),
   schedule: msg("How the schedule snaps, and how each crew's stops are put in order."),
   templates: msg("How your estimates, proposals and invoices look. Change anything below and the page follows."),
@@ -57,14 +57,14 @@ const LEDES: Partial<Record<SettingsTab, string>> = {
   "custom-fields": msg("Your own fields, like a gate code, a permit number or a unit's model. They're filled in where each record is edited, and show on it once they have a value. Crews see a visit's job and property fields."),
   maps: msg("The imagery Measure draws on, and where address suggestions come from."),
   data: msg("Bring work over from Jobber, download everything you keep here, and the nightly backups."),
-  "client-notifications": msg("What Crewtavo tells your clients by itself. Each message is a rule in Automations, where you can change its words."),
+  "client-notifications": msg("What Echo Glass tells your clients by itself. Each message is a rule in Automations, where you can change its words."),
   team: msg("Who can sign in, what they can do, and what an hour of their time costs."),
   roles: msg("What each kind of person on your team can see and change."),
   crews: msg("The people on a crew are on its visits: they see them on My day, get them in their calendar and hear when one changes. Pick people on a visit to send only them."),
   "sales-areas": msg("New requests go to the salesperson who covers the property's zip code, from your forms, the phone or anywhere else, and a quote made from one goes to the same person. They get a notification."),
   checklists: msg("What crews fill in on a visit: inspections, safety steps and sign-offs, each step able to open the guide for how it's done."),
   calendars: msg("Other calendars on your schedule, and your visits in your own calendar."),
-  assistants: msg("Add Crewtavo to Claude or ChatGPT, and choose what each assistant may change."),
+  assistants: msg("Add Echo Glass to Claude or ChatGPT, and choose what each assistant may change."),
   license: msg("The Crewtavo Terms, the license, and who agreed to them."),
 };
 

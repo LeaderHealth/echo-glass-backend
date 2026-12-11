@@ -229,7 +229,7 @@ describe("a message from the website's own form", () => {
       expect(String(email.html)).not.toContain("evil.example");
       expect(String(email.html)).not.toContain("display:inline-block");
       expect(String(email.text)).not.toContain("evil.example");
-      expect(String(email.text)).toContain("It's in Requests in Crewtavo.");
+      expect(String(email.text)).toContain("It's in Requests in Echo Glass.");
     }
   });
 

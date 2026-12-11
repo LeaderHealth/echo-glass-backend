@@ -228,7 +228,7 @@ describe("pasting the address the browser landed on", () => {
     for (const client_id of ["", "dynamic_agent_client"]) {
       const { state } = await begin();
       const address = `${CALLBACK}?${new URLSearchParams({ code: "code-pat-1", scope: GRANTED, state, ...(client_id ? { client_id } : {}) })}`;
-      expect(await refusal(plans.finishSignIn(env, admin, pat, address))).toEqual([400, "ChatGPT didn't finish registering Crewtavo for your account. Press Continue with ChatGPT and try again."]);
+      expect(await refusal(plans.finishSignIn(env, admin, pat, address))).toEqual([400, "ChatGPT didn't finish registering Echo Glass for your account. Press Continue with ChatGPT and try again."]);
     }
     expect(ai.calls).toEqual([]);
     expect(planRow()).toBeUndefined();
@@ -263,7 +263,7 @@ describe("pasting the address the browser landed on", () => {
   it("keeps a new registration whose code OpenAI wouldn't exchange, so signing in once more is for it and never registers again", async () => {
     const { state } = await begin();
     ai.token = () => ({ status: 400, body: { error: "invalid_grant" } });
-    expect(await refusal(plans.finishSignIn(env, admin, pat, landed(state)))).toEqual([400, "ChatGPT set Crewtavo up for your account but didn't finish signing you in. Press Continue with ChatGPT once more to finish."]);
+    expect(await refusal(plans.finishSignIn(env, admin, pat, landed(state)))).toEqual([400, "ChatGPT set Echo Glass up for your account but didn't finish signing you in. Press Continue with ChatGPT once more to finish."]);
     expect(planRow()).toMatchObject({ client_id: "oaiapp_pat" });
     expect(planRow()!.status ?? "disconnected").toBe("disconnected");
     expect(await tokens()).toBeNull();

@@ -253,7 +253,7 @@ formInbox.post("/f/:key", async (c) => {
       return refuse(c, json, 403, "This form only takes messages from its own website.", company);
     }
     const sent = await sentFields(c);
-    if (!sent) return refuse(c, json, 400, "The form didn't send anything Crewtavo can read. Its method should be POST.", company);
+    if (!sent) return refuse(c, json, 400, "The form didn't send anything Echo Glass can read. Its method should be POST.", company);
     if (form.kind === "careers") return await takeApplication(c, json, form, sent);
     const cleaned = cleanFields(sent);
     if (!cleaned.ok) return refuse(c, json, 413, cleaned.error, company);
@@ -488,7 +488,7 @@ const changes = z.object({
 });
 
 const NO_TURNSTILE_KEYS = "Add your Cloudflare Turnstile keys first, then turn it on for this form.";
-const TURNSTILE_KEYS_UNREADABLE = "This Crewtavo can't read your Turnstile keys any more. Enter them again, then turn it on for this form.";
+const TURNSTILE_KEYS_UNREADABLE = "This workspace can't read your Turnstile keys any more. Enter them again, then turn it on for this form.";
 const NO_CHECK_TO_REFUSE_BY = "This form has no check for a message to come without. Choose one first.";
 const NO_TEST_YET = "No message has come through with the check yet. Send a test from your website first, then turn this on.";
 const CHECK_JUST_CHANGED = "A check that was just changed hasn't seen a message yet. Save it, send a test from your website, then turn this on.";

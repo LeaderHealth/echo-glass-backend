@@ -258,7 +258,7 @@ export async function startCampaign(env: Env, db: Db, companyId: string, id: str
   const added = assistant ? (await addedByAssistant(admin, companyId, matched.map((a) => a.client_id))).clients : new Set<string>();
   const audience = matched.filter((a) => !added.has(a.client_id));
   if (!audience.length) {
-    throw new HttpError(400, matched.length ? "Everyone in this audience has an email an AI assistant put on file, so an assistant doesn't send to them. Send it from Crewtavo instead." : "No one matches this audience. Clients need an email address and must not have unsubscribed.");
+    throw new HttpError(400, matched.length ? "Everyone in this audience has an email an AI assistant put on file, so an assistant doesn't send to them. Send it from Echo Glass instead." : "No one matches this audience. Clients need an email address and must not have unsubscribed.");
   }
   if (audience.length > 5000) throw new HttpError(400, "Campaigns are limited to 5,000 recipients. Narrow the audience.");
 
@@ -286,7 +286,7 @@ export async function startCampaign(env: Env, db: Db, companyId: string, id: str
   return {
     status: scheduled ? ("scheduled" as const) : ("sending" as const),
     recipients: audience.length,
-    ...(leftOut ? { left_out: leftOut, note: `${leftOut} ${leftOut === 1 ? "client has an email" : "clients have emails"} an AI assistant put on file, so ${leftOut === 1 ? "it isn't" : "they aren't"} sent this. Send to them from Crewtavo.` } : {}),
+    ...(leftOut ? { left_out: leftOut, note: `${leftOut} ${leftOut === 1 ? "client has an email" : "clients have emails"} an AI assistant put on file, so ${leftOut === 1 ? "it isn't" : "they aren't"} sent this. Send to them from Echo Glass.` } : {}),
   };
 }
 

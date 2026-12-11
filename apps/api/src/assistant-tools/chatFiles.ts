@@ -34,7 +34,7 @@ export const chatFileTools = {
     }),
     area: "records",
     run: async (ctx, a) => {
-      if (!ctx.chatFiles) throw new Error("Only Crewtavo's own AI chat can do this, with a photo attached there.");
+      if (!ctx.chatFiles) throw new Error("Only Echo Glass's own AI chat can do this, with a photo attached there.");
       const own = `${ctx.companyId}/ai-chat/${ctx.userId}/`;
       const files = ctx.chatFiles.filter((f) => f.path.startsWith(own)).reverse();
       const file = files.find((f) => f.name === a.file_name) ?? files.find((f) => f.name.toLowerCase() === a.file_name.toLowerCase());

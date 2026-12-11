@@ -13,7 +13,7 @@ import { localDate, localTime, type Sky } from "@crewtavo/core";
 import { placeKey } from "./external";
 
 // NWS asks every caller to say who it is; a key isn't needed.
-const HEADERS = { "User-Agent": "Crewtavo (crewtavo.com)", Accept: "application/geo+json" };
+const HEADERS = { "User-Agent": "Echo Glass (crewtavo.com)", Accept: "application/geo+json" };
 const HOUR = 3_600_000;
 
 async function ask<T>(url: string): Promise<T | null> {

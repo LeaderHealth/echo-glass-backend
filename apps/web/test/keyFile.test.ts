@@ -15,7 +15,7 @@ describe("key file", () => {
   });
 
   it("copes with a file someone opened and saved again", () => {
-    const edited = "﻿Crewtavo key file\r\nAccount:  pat@example.com \r\n1. y0jz-fzk1-fp0b\r\n1. Y0JZ-FZK1-FP0B\r\n";
+    const edited = "﻿Echo Glass key file\r\nAccount:  pat@example.com \r\n1. y0jz-fzk1-fp0b\r\n1. Y0JZ-FZK1-FP0B\r\n";
     expect(readKeyFile(edited)).toEqual({ email: "pat@example.com", keys: ["Y0JZ-FZK1-FP0B"] });
   });
 

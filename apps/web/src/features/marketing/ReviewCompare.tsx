@@ -171,7 +171,7 @@ function CompareCard() {
             {/* Where the figures come from and what it costs is an (i), so the page says what it does first. */}
             <p className={styles.note}>
               See your Google rating and number of reviews next to up to five nearby competitors'.
-              <InfoTip text={`Your browser reads them from Google Places with ${ownKey ? "your Google key from Settings → Maps" : googleKey ? "the Google key this Crewtavo was set up with" : "a Google key"} when you press Compare now: one lookup for each place every time, which Google may bill to the key's account. Crewtavo doesn't keep what Google says.`} />
+              <InfoTip text={`Your browser reads them from Google Places with ${ownKey ? "your Google key from Settings → Maps" : googleKey ? "the Google key this workspace was set up with" : "a Google key"} when you press Compare now: one lookup for each place every time, which Google may bill to the key's account. Echo Glass doesn't keep what Google says.`} />
             </p>
             {!googleKey && <NoKey />}
             {!s.can_switch && <p className={styles.note}>An owner or admin can turn it on here.</p>}
@@ -201,8 +201,8 @@ function CompareCard() {
             <FormError error={remove.error ?? toggle.error} />
             <p className={styles.fine}>
               {run.at
-                ? `Google's figures as of ${formatTime(run.at)}. Crewtavo doesn't keep them, so there's no change over time to show: Compare now reads them from Google again.`
-                : "Compare now reads each place's rating and number of reviews from Google: one lookup for each place every time, which Google may bill to the key's account. Crewtavo doesn't keep what Google says, only which places to ask about."}
+                ? `Google's figures as of ${formatTime(run.at)}. Echo Glass doesn't keep them, so there's no change over time to show: Compare now reads them from Google again.`
+                : "Compare now reads each place's rating and number of reviews from Google: one lookup for each place every time, which Google may bill to the key's account. Echo Glass doesn't keep what Google says, only which places to ask about."}
               {waiting && !run.running ? " You can compare again in a minute." : ""}
             </p>
           </>
@@ -374,7 +374,7 @@ function AddPlaceDialog({ googleKey, places, onClose, onAdded }: { googleKey: st
 
   async function find(kind: "name" | "trade") {
     const text = kind === "name" ? searchText(q, company.address) : tradeSearchText(company.trade_preset, company.address);
-    if (!text) return setSearch({ busy: null, error: "Add your company's town in Settings → Company, so Crewtavo knows where to look. You can still search by name.", results: null });
+    if (!text) return setSearch({ busy: null, error: "Add your company's town in Settings → Company, so Echo Glass knows where to look. You can still search by name.", results: null });
     setSearch({ busy: kind, error: null, results: null });
     try {
       const found = await searchPlaces(googleKey, text);

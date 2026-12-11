@@ -95,7 +95,7 @@ export function MessageRow({
       <button type="button" className={p.result} onClick={onOpen}>
         <span className={p.meta}>
           <span className={p.where}>{channel ? <ChannelIcon channel={channel} size={12} /> : <Icon name="hash" size={12} />}<span>{channel ? channelLabel(channel) : t("A channel")}</span></span>
-          <span className={p.who} style={author ? { color: roleColor(author.color) } : undefined}>{author?.name ?? "Crewtavo"}</span>
+          <span className={p.who} style={author ? { color: roleColor(author.color) } : undefined}>{author?.name ?? "Echo Glass"}</span>
           <time dateTime={message.created_at}>{dayLabel(message.created_at)}, {timeLabel(message.created_at)}</time>
         </span>
         {plain ? (

@@ -146,7 +146,7 @@ email.put("/email", ...requireEmailOwner, async (c) => {
     const result = await sendWithMailbox(c.env, settings, secret, {
       to,
       subject: `Email is connected for ${company.name}`,
-      ...renderEmail({ companyName: company.name, logo: logoImage(appUrl(c), c.var.companyId, company.settings), text: `This is a test from Crewtavo.\n\nQuotes, invoices, reminders and team notifications for ${company.name} will now be sent from ${settings.from_email}. Replies go to ${company.email || settings.from_email}.` }),
+      ...renderEmail({ companyName: company.name, logo: logoImage(appUrl(c), c.var.companyId, company.settings), text: `This is a test from Echo Glass.\n\nQuotes, invoices, reminders and team notifications for ${company.name} will now be sent from ${settings.from_email}. Replies go to ${company.email || settings.from_email}.` }),
       replyTo: company.email ?? undefined,
       fromName: company.name,
     }, smtpReach(c.env));
@@ -187,7 +187,7 @@ email.post("/email/test", ...requireEmailAdmin, async (c) => {
   forgetMailbox(c.var.companyId);
   const result = await sendEmail(
     c.env,
-    { to, subject: `Test email from ${company.name}`, ...renderEmail({ companyName: company.name, logo: logoImage(appUrl(c), c.var.companyId, company.settings), text: "This is a test from Crewtavo. If you can read it, email is working." }), replyTo: company.email ?? undefined, fromName: company.name },
+    { to, subject: `Test email from ${company.name}`, ...renderEmail({ companyName: company.name, logo: logoImage(appUrl(c), c.var.companyId, company.settings), text: "This is a test from Echo Glass. If you can read it, email is working." }), replyTo: company.email ?? undefined, fromName: company.name },
     c.var.companyId,
   );
   if (!result.sent) throw new HttpError(400, result.reason ?? "The test email wasn't sent.");

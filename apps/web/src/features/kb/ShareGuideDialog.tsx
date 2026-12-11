@@ -143,7 +143,7 @@ export function ShareGuideDialog({ pageId, title, onClose }: { pageId: string; t
             <div className="callout callout-warning" role="status" style={{ marginTop: 12 }}>
               <Icon name="mail" size={16} />
               <div className="grow">
-                Email isn't set up in Crewtavo yet, so nobody can be sent the link or a code. <Link to="/settings?tab=email" className="strong">Connect your email</Link>{d.access === "anyone" ? " to email it from here." : ", or let anyone with the link open it."}
+                Email isn't set up in Echo Glass yet, so nobody can be sent the link or a code. <Link to="/settings?tab=email" className="strong">Connect your email</Link>{d.access === "anyone" ? " to email it from here." : ", or let anyone with the link open it."}
               </div>
             </div>
           )}
@@ -154,7 +154,7 @@ export function ShareGuideDialog({ pageId, title, onClose }: { pageId: string; t
               <span className={cx(s.ava, s.avaSq)} aria-hidden="true"><Icon name="users" size={15} /></span>
               <span style={{ minWidth: 0 }}>
                 <span className={s.who}>Your team</span>
-                <span className={s.ps}>Reads it in Crewtavo, signed in</span>
+                <span className={s.ps}>Reads it in Echo Glass, signed in</span>
               </span>
               <span />
             </li>

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * `npm run instance`: run a whole Crewtavo instance on this computer with Docker, the same services
+ * `npm run instance`: run a whole Echo Glass instance on this computer with Docker, the same services
  * the Railway template creates (docker-compose.yml, deploy/README.md). The first run writes
  * .env.instance with random secrets; keep that file, since the database is locked with them.
  *
@@ -34,12 +34,12 @@ if (!existsSync(envFile)) {
   writeFileSync(
     envFile,
     [
-      "# Secrets for the Crewtavo instance on this computer (npm run instance). Keep this file:",
+      "# Secrets for the Echo Glass instance on this computer (npm run instance). Keep this file:",
       "# the database and every sign-in depend on these values.",
       `POSTGRES_PASSWORD=${hex(24)}`,
       `JWT_SECRET=${hex(32)}`,
       "",
-      "# The address you open Crewtavo at, and the port on this computer.",
+      "# The address you open Echo Glass at, and the port on this computer.",
       "APP_URL=http://localhost:8080",
       "CREWTAVO_PORT=8080",
       "",
@@ -58,7 +58,7 @@ if (command === "logs") process.exit(compose("logs", "-f", "--tail", "100"));
 const url = readFileSync(envFile, "utf8").match(/^APP_URL=(.+)$/m)?.[1]?.trim() || "http://localhost:8080";
 const port = readFileSync(envFile, "utf8").match(/^CREWTAVO_PORT=(\d+)$/m)?.[1] ?? "8080";
 
-/** Starts (or updates) every service and waits until Crewtavo answers. */
+/** Starts (or updates) every service and waits until Echo Glass answers. */
 async function start(waiting) {
   // --remove-orphans: services an older version had (such as realtime) are stopped and removed.
   if (compose("up", "--build", "--detach", "--remove-orphans") !== 0) process.exit(1);
@@ -85,15 +85,15 @@ if (command === "restore") {
   }
   // The instance is brought up first (a new one sets itself up), then everything but the database
   // stops while the backup goes in, so nothing reads a database that's being replaced.
-  await start("Starting Crewtavo before restoring");
+  await start("Starting Echo Glass before restoring");
   if (compose("stop", "crewtavo", "auth", "rest", "storage") !== 0) process.exit(1);
   const restored = compose("run", "--rm", "--no-deps", "-v", `${dirname(file)}:/backup:ro`, "crewtavo", "node", "scripts/restore.mjs", `/backup/${basename(file)}`, ...process.argv.slice(4));
   // Started again either way: a restore that failed changed nothing.
-  await start("Starting Crewtavo again");
+  await start("Starting Echo Glass again");
   if (restored !== 0) process.exit(restored);
-  console.log(`The backup is restored. Crewtavo is running at ${url}`);
+  console.log(`The backup is restored. Echo Glass is running at ${url}`);
   process.exit(0);
 }
 
-await start("Waiting for Crewtavo to start (the first time takes a couple of minutes)");
-console.log(`Crewtavo is running at ${url}`);
+await start("Waiting for Echo Glass to start (the first time takes a couple of minutes)");
+console.log(`Echo Glass is running at ${url}`);

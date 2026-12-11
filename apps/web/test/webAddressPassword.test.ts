@@ -24,7 +24,7 @@ afterEach(() => {
 const OVERVIEW: AddressOverview = {
   current: "https://crewtavo-production.up.railway.app",
   platform: "railway",
-  railway: { connected: false, oauth: true, settingsUrl: null, variablesUrl: null, tokensUrl: null, projectName: "Crewtavo", error: null, domains: [] },
+  railway: { connected: false, oauth: true, settingsUrl: null, variablesUrl: null, tokensUrl: null, projectName: "Echo Glass", error: null, domains: [] },
   suggestion: null,
   change: null,
 };
@@ -35,32 +35,32 @@ describe("moving where Crewtavo's links point", () => {
   it("asks for the password with the address", () => {
     const html = render(createElement(ChooseAddress, { overview: OVERVIEW, onDone: () => undefined }));
     expect(html).toContain("Choose your address");
-    expect(html).toContain("Your Crewtavo password");
+    expect(html).toContain("Your Echo Glass password");
     expect(html).toMatch(/<input[^>]*type="password"[^>]*autoComplete="current-password"[^>]*required=""/);
   });
 
   it("is the owner's to choose: an admin is told so, with nothing to fill in", () => {
     viewer.role = "admin";
     const html = render(createElement(ChooseAddress, { overview: OVERVIEW, onDone: () => undefined }));
-    expect(html).toContain("Only the owner can choose Crewtavo&#x27;s web address");
-    expect(html).not.toContain("Your Crewtavo password");
+    expect(html).toContain("Only the owner can choose Echo Glass&#x27;s web address");
+    expect(html).not.toContain("Your Echo Glass password");
     // The setup step, before there's a session: the owner's.
     viewer.role = null;
-    expect(render(createElement(ChooseAddress, { overview: OVERVIEW, onDone: () => undefined }))).toContain("Your Crewtavo password");
+    expect(render(createElement(ChooseAddress, { overview: OVERVIEW, onDone: () => undefined }))).toContain("Your Echo Glass password");
   });
 
   it("and with a Railway project token", () => {
     const html = render(createElement(RailwayTokenForm, { tokensUrl: null }));
     expect(html).toContain("Project token");
-    expect(html).toContain("Your Crewtavo password");
+    expect(html).toContain("Your Echo Glass password");
     expect(html).toMatch(/<input[^>]*type="password"[^>]*autoComplete="current-password"[^>]*required=""/);
   });
 
   it("asks once Log in with Railway is pressed, before Railway's screen opens", () => {
-    const html = render(createElement(ConnectRailway, { returnTo: "settings", projectName: "Crewtavo" }));
+    const html = render(createElement(ConnectRailway, { returnTo: "settings", projectName: "Echo Glass" }));
     expect(html).toContain("Log in with Railway");
     // The password is asked in a dialog when it's pressed, not on the page.
-    expect(html).not.toContain("Your Crewtavo password");
+    expect(html).not.toContain("Your Echo Glass password");
   });
 });
 

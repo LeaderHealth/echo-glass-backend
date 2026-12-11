@@ -691,7 +691,7 @@ export function MeasurePage() {
     goTo({ lat: s.lat, lng: s.lng, zoom: s.kind === "address" ? 19 : s.kind === "street" ? 17 : 15, country: s.country, place }, s.from === "google");
   };
   const locate = () => {
-    if (!window.isSecureContext) return toast.error("Browsers only share your location with HTTPS pages. Open Crewtavo at its https:// address, or search for the address.");
+    if (!window.isSecureContext) return toast.error("Browsers only share your location with HTTPS pages. Open Echo Glass at its https:// address, or search for the address.");
     if (!navigator.geolocation) return toast.error("This browser can't share its location. Search for the address instead.");
     navigator.geolocation.getCurrentPosition(
       (p) => mapRef.current?.jumpTo(p.coords.longitude, p.coords.latitude, 19),

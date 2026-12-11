@@ -15,7 +15,7 @@ describe("putting a photo from the chat onto a record", () => {
   });
 
   it("only from the chat, and only a photo the person attached there themselves", async () => {
-    await expect(run(ctx(), args)).rejects.toThrow("Only Crewtavo's own AI chat");
+    await expect(run(ctx(), args)).rejects.toThrow("Only Echo Glass's own AI chat");
     // Someone else's chat folder, or another company's, isn't theirs to file.
     const theirs = [{ path: "co1/ai-chat/u2/a.jpg", name: "yard.jpg", type: "image/jpeg", size: 1 }, { path: "co2/ai-chat/u1/b.jpg", name: "yard.jpg", type: "image/jpeg", size: 1 }];
     await expect(run(ctx(theirs), args)).rejects.toThrow("No photo called yard.jpg was attached in this chat. Attached: none.");

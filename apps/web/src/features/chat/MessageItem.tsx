@@ -350,7 +350,7 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
             {author ? (
               <button type="button" className={s.name} style={{ color: nameColor }} onClick={() => ctx.onPerson(author.id)}>{author.name}</button>
             ) : (
-              <span className={s.name} style={{ cursor: "default" }}>Crewtavo</span>
+              <span className={s.name} style={{ cursor: "default" }}>Echo Glass</span>
             )}
             <span className={s.role}>{author ? author.role_label : t("App")}</span>
             <time className={s.time} dateTime={message.created_at} title={new Date(message.created_at).toLocaleString(browserOrSpanish())}>{timeLabel(message.created_at)}</time>
@@ -430,7 +430,7 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
           )}
           <Menu
             label={t("More")}
-            title={author?.name ?? "Crewtavo"}
+            title={author?.name ?? "Echo Glass"}
             align="end"
             triggerClassName={`icon-btn ${s.icon}`}
             trigger={<Icon name="more" size={16} />}

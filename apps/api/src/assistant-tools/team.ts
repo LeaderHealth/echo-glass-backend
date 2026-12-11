@@ -26,7 +26,7 @@ const LEVELS = STAFF as [Role, ...Role[]];
 const ASSISTANT_GIVES: readonly string[] = ["crew_lead", "field_crew"];
 
 /** Giving office or estimator access from an assistant. */
-export const OFFICE_FROM_TEAM_PAGE = "An AI assistant only gives crew lead or field crew access. Give office or estimator access from Settings → People in Crewtavo.";
+export const OFFICE_FROM_TEAM_PAGE = "An AI assistant only gives crew lead or field crew access. Give office or estimator access from Settings → People in Echo Glass.";
 
 /**
  * Refuses giving more than crew lead access, as a level or a custom role (whose base role is its
@@ -75,7 +75,7 @@ export const teamTools = {
   }),
   invite_person: tool({
     description:
-      "Invite someone to the team by email as a crew lead or field crew (a level, or a custom role_id from list_team based on one). Crewtavo emails them a link to set up their account; someone who already has an account just gets access. Office, estimator, admin and owner access are given in Crewtavo, under Settings → People. Confirm the email and role with the person first.",
+      "Invite someone to the team by email as a crew lead or field crew (a level, or a custom role_id from list_team based on one). Echo Glass emails them a link to set up their account; someone who already has an account just gets access. Office, estimator, admin and owner access are given in Echo Glass, under Settings → People. Confirm the email and role with the person first.",
     input: z.object({
       email: z.email(),
       full_name: z.string().trim().max(120).optional(),
@@ -92,11 +92,11 @@ export const teamTools = {
         { db: ctx.db, env: ctx.env, companyId: ctx.companyId, userId: ctx.userId, role: ctx.role, baseUrl: (ctx.env.APP_URL ?? ctx.origin).replace(/\/$/, "") },
         { email: a.email, full_name: a.full_name, role: a.role, role_id: a.role_id },
       );
-      return { ...result, ...(!result.emailed && { note: `The invite email didn't go out (${result.reason ?? "email isn't set up"}). The person can be sent a new link from Settings → People in Crewtavo.` }) };
+      return { ...result, ...(!result.emailed && { note: `The invite email didn't go out (${result.reason ?? "email isn't set up"}). The person can be sent a new link from Settings → People in Echo Glass.` }) };
     },
   }),
   change_role: tool({
-    description: "Change someone's role to crew lead or field crew: a level (crew_lead, field_crew) or a custom role (role_id) based on one. Nobody can be given more access than you have; you can't change your own role. Office, estimator, admin and owner access are given in Crewtavo, under Settings → People.",
+    description: "Change someone's role to crew lead or field crew: a level (crew_lead, field_crew) or a custom role (role_id) based on one. Nobody can be given more access than you have; you can't change your own role. Office, estimator, admin and owner access are given in Echo Glass, under Settings → People.",
     input: z.object({ user_id: z.uuid(), role: z.enum(LEVELS).optional(), role_id: z.uuid().nullable().optional(), ...companyArg }),
     area: "team",
     run: async (ctx, a) => {
@@ -126,7 +126,7 @@ export const teamTools = {
     },
   }),
   restore_person: tool({
-    description: "Give a crew lead or field crew whose access was taken away their access back, with the role they had. Anyone else's (office, estimator, admin or owner) is given back in Crewtavo, under Settings → People.",
+    description: "Give a crew lead or field crew whose access was taken away their access back, with the role they had. Anyone else's (office, estimator, admin or owner) is given back in Echo Glass, under Settings → People.",
     input: z.object({ user_id: z.uuid(), ...companyArg }),
     area: "team",
     run: async (ctx, a) => {
@@ -140,7 +140,7 @@ export const teamTools = {
     },
   }),
   save_role: tool({
-    description: `Make a custom role (no role_id) or change one: a name, the level it's based on (not owner), and the areas it can use, from: ${PERMISSIONS.map((p) => `${p.key} (${p.label})`).join(", ")}. A role can only have areas its level allows, and you can't give areas you don't have. A role based on admin that gets apps, settings or team is admin access, given in Crewtavo, which asks for the person's password.`,
+    description: `Make a custom role (no role_id) or change one: a name, the level it's based on (not owner), and the areas it can use, from: ${PERMISSIONS.map((p) => `${p.key} (${p.label})`).join(", ")}. A role can only have areas its level allows, and you can't give areas you don't have. A role based on admin that gets apps, settings or team is admin access, given in Echo Glass, which asks for the person's password.`,
     input: z.object({
       role_id: z.uuid().optional(),
       name: z.string().trim().min(1).max(60),

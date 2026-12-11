@@ -1,0 +1,58 @@
+{
+  "id": "glass_mirrors",
+  "name": "Glass & Mirrors",
+  "description": "Mirror estimates, site measurements, installation photos and customer sign-off. Set your own catalog prices.",
+  "services": [
+    { "name": "Site measurement and service call", "unit": "visit", "unit_price": 0 },
+    { "name": "Standard mirror installation", "unit": "panel", "unit_price": 0 },
+    { "name": "Backlit mirror installation", "unit": "panel", "unit_price": 0 },
+    { "name": "Custom mirror cutout", "unit": "ea", "unit_price": 0 },
+    { "name": "Existing mirror removal", "unit": "panel", "unit_price": 0 }
+  ],
+  "formulas": [],
+  "intake_forms": [
+    {
+      "name": "Request a mirror estimate",
+      "slug": "mirror-estimate",
+      "kind": "request",
+      "requires_approval": true,
+      "lead_time_days": 1,
+      "questions": [
+        { "key": "address", "label": "Installation address", "type": "address", "required": true },
+        { "key": "style", "label": "Mirror style", "type": "choice", "options": ["Standard", "Backlit", "Not sure yet"], "required": true },
+        { "key": "walls", "label": "How many walls? Include approximate width and height in inches if known.", "type": "long_text", "required": true },
+        { "key": "access", "label": "Any stairs, tight turns, outlets or existing mirrors?", "type": "long_text", "required": false },
+        { "key": "photos", "label": "Wall and access photos", "type": "photos", "required": false }
+      ]
+    }
+  ],
+  "custom_fields": [
+    { "key": "mirror_layout", "label": "Panel sizes and layout (inches)", "type": "text", "records": ["quote", "job"] },
+    { "key": "mirror_finish", "label": "Mirror style", "type": "choice", "choices": ["Standard", "Backlit", "Mixed"], "records": ["quote", "job"] },
+    { "key": "mirror_cutouts", "label": "Cutouts and obstructions", "type": "text", "records": ["quote", "job"] }
+  ],
+  "checklists": [
+    {
+      "name": "Mirror site measurement",
+      "services": ["Site measurement and service call"],
+      "items": [
+        { "key": "dimensions", "label": "Wall dimensions in inches and proposed panel layout", "type": "text", "required": true },
+        { "key": "access", "label": "Record access restrictions, outlets and trim", "type": "text", "required": true },
+        { "key": "wall", "label": "Wall photo", "type": "photo", "required": true }
+      ]
+    },
+    {
+      "name": "Mirror visit closeout",
+      "every_job": true,
+      "items": [
+        { "key": "scope", "label": "Confirm scope and location with customer", "type": "check", "required": true },
+        { "key": "finish", "label": "Work area left clean", "type": "check", "required": true },
+        { "key": "photo", "label": "Completed work photo", "type": "photo", "required": false },
+        { "key": "follow_up", "label": "Outstanding work or concerns", "type": "text", "required": false },
+        { "key": "signoff", "label": "Customer sign-off", "type": "signature", "required": false }
+      ]
+    }
+  ],
+  "weather_rules": [],
+  "sop_categories": ["Measuring and layout", "Site access", "Mirror installation", "Customer handoff"]
+}

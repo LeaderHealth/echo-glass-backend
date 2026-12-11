@@ -62,7 +62,9 @@
   --on-solid: #ffffff;
   /* Fallback behind white initials (avatars, business tile): stays dark in both modes. */
   --avatar: #0f2a35;
-  --brand-ink: #182430;
+  --brand-ink: #123d52;
+  --brand-action: #116381;
+  --brand-hover: #123d52;
 
   --green: #3a7b22;         /* green words: 4.5:1 or better on the phone's ground (#f2f1ed), a shade under the fill */
   --green-dark: #2c611a;
@@ -130,7 +132,7 @@
   --shadow-sm: 0 1px 3px rgba(15, 42, 53, 0.07), 0 1px 2px rgba(15, 42, 53, 0.04);
   --shadow-md: 0 8px 20px -6px rgba(15, 42, 53, 0.14), 0 2px 6px -2px rgba(15, 42, 53, 0.06);
   --shadow-lg: 0 28px 56px -16px rgba(15, 42, 53, 0.3), 0 10px 20px -10px rgba(15, 42, 53, 0.12);
-  --ring: 0 0 0 3px rgba(59, 125, 35, 0.22);
+  --ring: 0 0 0 3px rgba(17, 99, 129, 0.25);
   --ring-danger: 0 0 0 3px rgba(180, 35, 24, 0.18);
 
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -214,7 +216,9 @@
   --solid-hover: var(--sand-11);
   --on-solid: var(--sand-1);
   --avatar: var(--sand-8);
-  --brand-ink: var(--sand-12);
+  --brand-ink: #a0efea;
+  --brand-action: #176986;
+  --brand-hover: #12556e;
 
   --green: var(--grass-10);
   --green-dark: var(--grass-11);
@@ -249,6 +253,6 @@
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 8px 20px -6px rgba(0, 0, 0, 0.55), 0 2px 6px -2px rgba(0, 0, 0, 0.4);
   --shadow-lg: 0 28px 56px -16px rgba(0, 0, 0, 0.75), 0 10px 20px -10px rgba(0, 0, 0, 0.5);
-  --ring: 0 0 0 3px rgba(70, 167, 88, 0.35);
+  --ring: 0 0 0 3px rgba(160, 239, 234, 0.35);
   --ring-danger: 0 0 0 3px rgba(229, 72, 77, 0.3);
 }

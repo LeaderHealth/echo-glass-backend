@@ -114,7 +114,7 @@ export function useRailwayReturn() {
   const result = params.get("railway");
   useEffect(() => {
     if (!result) return;
-    if (result === "connected") toast.success("Connected to Railway", { description: "Crewtavo can now warn you before Railway stops it, and set things up there for you." });
+    if (result === "connected") toast.success("Connected to Railway", { description: "Echo Glass can now warn you before Railway stops it, and set things up there for you." });
     else toast.error(RETURNS[result] ?? RETURNS.error!);
     queryClient.invalidateQueries({ queryKey: WEB_ADDRESS_KEY });
     // Settings → Hosting (HostingSettings.tsx) reads Railway through the same connection.
@@ -141,10 +141,10 @@ function CurrentAddress({ overview, onChange }: { overview: AddressOverview; onC
   const own = Boolean(overview.current) && !onRailwayAddress(overview.current);
   return (
     <>
-      <Section level={3} title="Crewtavo's web address">
+      <Section level={3} title="Echo Glass's web address">
         <div className={styles.body}>
           {overview.current ? <a className={styles.address} href={overview.current} target="_blank" rel="noreferrer"><BrowserBar address={bare(overview.current)} tone={own ? "new" : "old"} /></a> : <span className={styles.muted}>Not set yet</span>}
-          <p className="set-note">It's the address in every link Crewtavo sends: invites, quotes, invoices and the client hub.{own ? "" : ` On your own domain, like ${ADDRESS_PREFIX}.yourbusiness.com, those links look like your business.`}</p>
+          <p className="set-note">It's the address in every link Echo Glass sends: invites, quotes, invoices and the client hub.{own ? "" : ` On your own domain, like ${ADDRESS_PREFIX}.yourbusiness.com, those links look like your business.`}</p>
           <div className={styles.actions}>
             <Button variant="primary" icon="globe" onClick={onChange}>{own ? "Use a different address" : "Use your own address"}</Button>
           </div>
@@ -159,10 +159,10 @@ function CurrentAddress({ overview, onChange }: { overview: AddressOverview; onC
 type Railway = NonNullable<AddressOverview["railway"]>;
 
 const STEPS = [
-  { title: "Log in with Railway", ahead: "So Crewtavo can set things up on Railway for you." },
+  { title: "Log in with Railway", ahead: "So Echo Glass can set things up on Railway for you." },
   { title: "Choose your domain", ahead: "Use the one your website already has, or get a new one." },
-  { title: "Connect your domain", ahead: "Add two records where you bought it. Crewtavo shows you how, or emails the steps to whoever looks after it. A domain bought on Railway skips this." },
-  { title: "Crewtavo switches over", ahead: "By itself, once the new address works. Usually within an hour." },
+  { title: "Connect your domain", ahead: "Add two records where you bought it. Echo Glass shows you how, or emails the steps to whoever looks after it. A domain bought on Railway skips this." },
+  { title: "Echo Glass switches over", ahead: "By itself, once the new address works. Usually within an hour." },
 ];
 
 /**
@@ -191,7 +191,7 @@ export function AddressSteps({ overview, returnTo, choosing, onChoosing, checkin
 
   const done = [railway.connected, Boolean(change), Boolean(change && recordsIn(change)), false];
   const current = picking ? 1 : done.indexOf(false);
-  const summaries = [`Crewtavo can make changes in ${railway.projectName ?? "your Railway project"}.`, change?.domain, "Your records are in.", null];
+  const summaries = [`Echo Glass can make changes in ${railway.projectName ?? "your Railway project"}.`, change?.domain, "Your records are in.", null];
   const now = (step: number): ReactNode => {
     if (step === 0) return <LoginStep railway={railway} returnTo={returnTo} onByHand={() => onChoosing(true)} />;
     if (step === 1) return picking ? <ChooseAddress overview={overview} onDone={() => onChoosing(false)} onDraft={setDraft} bare /> : <DomainChoice railway={railway} buying={buying} onBuying={setBuying} onUseMine={() => onChoosing(true)} />;
@@ -204,8 +204,8 @@ export function AddressSteps({ overview, returnTo, choosing, onChoosing, checkin
       <div className={styles.body}>
         <p className="set-note">
           {change
-            ? `Crewtavo stays at ${overview.current ? bare(overview.current) : "its current address"} until the new one works, so nothing changes for your team in the meantime.`
-            : "It's the address in every link Crewtavo sends: invites, quotes, invoices and the client hub. On your own domain, those links look like your business, and your website stays just as it is."}
+            ? `Echo Glass stays at ${overview.current ? bare(overview.current) : "its current address"} until the new one works, so nothing changes for your team in the meantime.`
+            : "It's the address in every link Echo Glass sends: invites, quotes, invoices and the client hub. On your own domain, those links look like your business, and your website stays just as it is."}
         </p>
       <AddressMove from={overview.current} to={change?.domain ?? (picking ? draft : null)} />
       <ol className={styles.timeline}>
@@ -243,7 +243,7 @@ function LoginStep({ railway, returnTo, onByHand }: { railway: Railway; returnTo
       {railway.oauth ? (
         <div className={styles.split}>
           <div className="stack-sm">
-            <span className={styles.lead}>Railway runs your Crewtavo. Once you log in, Crewtavo adds your address there and switches over by itself, so you never have to open Railway's settings.</span>
+            <span className={styles.lead}>Railway runs your workspace. Once you log in, Echo Glass adds your address there and switches over by itself, so you never have to open Railway's settings.</span>
             <ConnectRailway returnTo={returnTo} projectName={railway.projectName} />
           </div>
           <RailwaySketch projectName={railway.projectName} />
@@ -253,7 +253,7 @@ function LoginStep({ railway, returnTo, onByHand }: { railway: Railway; returnTo
       )}
       <span className={styles.lockNote}>
         <Icon name="lock" size={13} />
-        <span>Crewtavo only uses its own project, and you can take the access back any time in Settings.</span>
+        <span>Echo Glass only uses its own project, and you can take the access back any time in Settings.</span>
       </span>
       <details className={styles.details}>
         <summary>Can't log in with Railway?</summary>
@@ -311,7 +311,7 @@ function DomainChoice({ railway, buying, onBuying, onUseMine }: { railway: Railw
         <button type="button" className={styles.choice} onClick={onUseMine}>
           <span className={styles.choiceIcon}><Icon name="globe" size={18} /></span>
           <strong>Yes, use mine</strong>
-          <span className={styles.choiceText}>The one your website or work email uses. Crewtavo goes on {ADDRESS_PREFIX}. in front of it, and you add two records where you bought it.</span>
+          <span className={styles.choiceText}>The one your website or work email uses. Echo Glass goes on {ADDRESS_PREFIX}. in front of it, and you add two records where you bought it.</span>
         </button>
         {settingsUrl && (
           <button
@@ -346,7 +346,7 @@ function ConnectStep({ overview, change, checking, onCheck }: StepProps) {
       <RecordsCard overview={overview} change={change} bare />
       {quick && <SendSteps change={change} below={false} />}
       <span className="set-note">
-        Once the records are in, you can close this page. Crewtavo finishes by itself and lets you know when it's done.{" "}
+        Once the records are in, you can close this page. Echo Glass finishes by itself and lets you know when it's done.{" "}
         <button type="button" className="link-btn small" disabled={checking} onClick={onCheck}>{checking ? "Checking…" : "Check now"}</button>
       </span>
     </div>
@@ -359,7 +359,7 @@ function SwitchStep({ overview, change, checking, onCheck }: StepProps) {
   if (change.status === "switching") {
     return (
       <div className="stack-sm" aria-live="polite">
-        <span className={styles.okLine}><Spinner size={16} />Crewtavo is restarting at {addressUrl(change.domain)}. This takes a couple of minutes.</span>
+        <span className={styles.okLine}><Spinner size={16} />Echo Glass is restarting at {addressUrl(change.domain)}. This takes a couple of minutes.</span>
         <span className="set-note">This page keeps checking. If it stops updating, open <a href={addressUrl(change.domain)}>{change.domain}</a> and sign in there.</span>
       </div>
     );
@@ -368,7 +368,7 @@ function SwitchStep({ overview, change, checking, onCheck }: StepProps) {
   return (
     <div className="stack">
       {change.status === "failed" ? <Problem title="Switching didn't finish">{change.error ?? "Something went wrong. Try again."}</Problem> : change.error && <Problem>{change.error}</Problem>}
-      <span className={styles.lead}>{change.reachable ? "The new address works. Crewtavo is switching over to it." : "Your records are in. The new address usually starts working within a few minutes, sometimes up to an hour."}</span>
+      <span className={styles.lead}>{change.reachable ? "The new address works. Echo Glass is switching over to it." : "Your records are in. The new address usually starts working within a few minutes, sometimes up to an hour."}</span>
       <Progress overview={overview} change={change} />
       {lastStep ? (
         <LastStep overview={overview} domain={change.domain} />
@@ -379,7 +379,7 @@ function SwitchStep({ overview, change, checking, onCheck }: StepProps) {
         </div>
       ) : (
         <span className="set-note">
-          You can close this page. Crewtavo finishes by itself and lets you know when it's done.{" "}
+          You can close this page. Echo Glass finishes by itself and lets you know when it's done.{" "}
           <button type="button" className="link-btn small" disabled={checking} onClick={onCheck}>{checking ? "Checking…" : "Check now"}</button>
         </span>
       )}
@@ -431,13 +431,13 @@ export function ConnectRailway({ returnTo, projectName, label = "Log in with Rai
         <Button variant="primary" icon="arrowRight" loading={connect.isPending || connect.isSuccess} onClick={() => { connect.reset(); setAsking(true); }}>{label}</Button>
       </div>
       <span className="set-note">
-        On Railway's screen, press Authorize. To give Crewtavo only {projectName ? <strong>{projectName}</strong> : "this project"}, choose Change, then Selected projects, first.
+        On Railway's screen, press Authorize. To give Echo Glass only {projectName ? <strong>{projectName}</strong> : "this project"}, choose Change, then Selected projects, first.
       </span>
       {!asking && <FormError error={connect.error} />}
       {asking && (
         <PasswordDialog
           title="Log in with Railway"
-          body="With access, Crewtavo can set up your own web address and switch over to it by itself. Railway's screen opens next."
+          body="With access, Echo Glass can set up your own web address and switch over to it by itself. Railway's screen opens next."
           action="Continue to Railway"
           requiredMessage={RAILWAY_PASSWORD}
           busy={connect.isPending || connect.isSuccess}
@@ -450,13 +450,13 @@ export function ConnectRailway({ returnTo, projectName, label = "Log in with Rai
   );
 }
 
-const ADDRESS_PASSWORD = "Enter your password to change Crewtavo's web address.";
+const ADDRESS_PASSWORD = "Enter your password to change Echo Glass's web address.";
 const RAILWAY_PASSWORD = "Enter your password to connect Railway.";
 
 /** The person's own password, for choosing an address or connecting Railway, which both move where Crewtavo's links point (the API checks it). */
 function YourPassword({ value, onChange, requiredMessage, autoFocus }: { value: string; onChange: (password: string) => void; requiredMessage: string; autoFocus?: boolean }) {
   return (
-    <Field label="Your Crewtavo password" hint={PASSWORD_HINT} requiredMessage={requiredMessage}>
+    <Field label="Your Echo Glass password" hint={PASSWORD_HINT} requiredMessage={requiredMessage}>
       <input className="input" type="password" value={value} onChange={(e) => onChange(e.target.value)} autoComplete="current-password" maxLength={200} required autoFocus={autoFocus} style={{ maxWidth: 320 }} />
     </Field>
   );
@@ -538,7 +538,7 @@ function RailwayDomainList({ domains }: { domains: Railway["domains"] }) {
       {picked && (
         <PasswordDialog
           title={`Use ${picked}?`}
-          body="Crewtavo switches over to it once it works, and every link it sends uses it from then on."
+          body="Echo Glass switches over to it once it works, and every link it sends uses it from then on."
           action="Use this domain"
           requiredMessage={ADDRESS_PASSWORD}
           busy={use.isPending}
@@ -552,7 +552,7 @@ function RailwayDomainList({ domains }: { domains: Railway["domains"] }) {
 }
 
 /** Said to an admin where an owner would choose the address (POST /api/address/start is owners only). */
-const OWNER_CHOOSES = "Only the owner can choose Crewtavo's web address, since every link it sends points there, the owner's own password resets included.";
+const OWNER_CHOOSES = "Only the owner can choose Echo Glass's web address, since every link it sends points there, the owner's own password resets included.";
 
 type ChooseProps = { overview: AddressOverview; onDone: () => void; onDraft?: (domain: string | null) => void; bare?: boolean };
 
@@ -599,7 +599,7 @@ function AddressForm({ overview, onDone, onDraft, bare = false }: ChooseProps) {
   });
   const result = settled === domain ? check.data : undefined;
   const problem =
-    domain && domain === currentDomain ? "That's already Crewtavo's address."
+    domain && domain === currentDomain ? "That's already Echo Glass's address."
     : !typing && text.trim() && !domain ? (whole ? `That doesn't look like a web address. Type it like ${ADDRESS_PREFIX}.yourbusiness.com.` : text.includes(".") ? "That doesn't look like a domain. Type it like yourbusiness.com." : "Type the whole domain, with its ending, like yourbusiness.com.")
     : result?.problem ?? null;
   const provider = knownProvider(result?.provider ?? null);
@@ -643,7 +643,7 @@ function AddressForm({ overview, onDone, onDraft, bare = false }: ChooseProps) {
       {!bare && (
         <div className={styles.formHead}>
           <h3 className={styles.title}>Choose your address</h3>
-          <p className="set-note">Crewtavo goes on {ADDRESS_PREFIX}. in front of your business's domain, so your website and email stay just as they are. To finish, you'll sign in where the domain is managed, usually where you bought it.</p>
+          <p className="set-note">Echo Glass goes on {ADDRESS_PREFIX}. in front of your business's domain, so your website and email stay just as they are. To finish, you'll sign in where the domain is managed, usually where you bought it.</p>
         </div>
       )}
       <div className="stack-sm">
@@ -667,10 +667,10 @@ function AddressForm({ overview, onDone, onDraft, bare = false }: ChooseProps) {
       {domain && !problem && (
         <div className="stack-sm">
           {whole ? (
-            domain !== text.trim().toLowerCase() && <span className="set-note">Crewtavo will use {domain}.</span>
+            domain !== text.trim().toLowerCase() && <span className="set-note">Echo Glass will use {domain}.</span>
           ) : (
             <div className={styles.preview}>
-              <span className={styles.minor}>Crewtavo will be at</span>
+              <span className={styles.minor}>Echo Glass will be at</span>
               <BrowserBar address={domain} />
               <span className="set-note">Your website stays at {result?.zone ?? afterPrefix(domain)}.</span>
             </div>
@@ -719,7 +719,7 @@ export function Waiting({ overview, change, checking, onCheck }: { overview: Add
         {change.automatic && (
           <div className="callout callout-info">
             <Icon name="info" size={16} />
-            <span className="grow">{recordsIn(change) ? "You can close this page." : "Once the records are in, you can close this page."} Crewtavo finishes by itself and lets you know when it's done.</span>
+            <span className="grow">{recordsIn(change) ? "You can close this page." : "Once the records are in, you can close this page."} Echo Glass finishes by itself and lets you know when it's done.</span>
           </div>
         )}
         {lastStep ? (
@@ -744,9 +744,9 @@ export function Waiting({ overview, change, checking, onCheck }: { overview: Add
 }
 
 function summary(overview: AddressOverview, change: AddressChange): string {
-  if (change.reachable) return change.automatic || change.live ? "The new address works. Crewtavo is switching over to it." : "The new address works. One last step and Crewtavo switches over.";
+  if (change.reachable) return change.automatic || change.live ? "The new address works. Echo Glass is switching over to it." : "The new address works. One last step and Echo Glass switches over.";
   if (overview.platform !== "railway") {
-    return recordsIn(change) ? "Your domain points at your server. Next, put HTTPS in front of Crewtavo (below)." : "Point your domain at your server, then put HTTPS in front of Crewtavo. This page checks each step as you go.";
+    return recordsIn(change) ? "Your domain points at your server. Next, put HTTPS in front of Echo Glass (below)." : "Point your domain at your server, then put HTTPS in front of Echo Glass. This page checks each step as you go.";
   }
   if (recordsIn(change)) return "Your records are in. The new address usually starts working within a few minutes, sometimes up to an hour.";
   if (!change.automatic) return "Railway needs to know the new address, and your domain needs two records that point it here. This page checks each step as you go.";
@@ -757,8 +757,8 @@ function Progress({ overview, change }: { overview: AddressOverview; change: Add
   const items: Array<{ label: string; done: boolean; failed?: boolean }> = [
     { label: "Records in place", done: recordsIn(change) },
     ...(change.certificate === null && overview.platform !== "railway" ? [] : [{ label: "Secure connection (HTTPS) ready", done: change.certificate === "issued" || change.reachable, failed: change.certificate === "failed" }]),
-    { label: "The new address opens Crewtavo", done: change.reachable },
-    { label: "Crewtavo switched over", done: change.live },
+    { label: "The new address opens Echo Glass", done: change.reachable },
+    { label: "Echo Glass switched over", done: change.live },
   ];
   const current = items.findIndex((i) => !i.done);
   return (
@@ -782,7 +782,7 @@ function LastStep({ overview, domain }: { overview: AddressOverview; domain: str
   const finish = useAddressAction(() => api.post<AddressOverview>("/address/finish"), { inline: true });
   return (
     <div className={styles.panel}>
-      <strong className={styles.minor}>One last step: tell Crewtavo its new address</strong>
+      <strong className={styles.minor}>One last step: tell Echo Glass its new address</strong>
       <ol className={styles.steps}>
         {overview.platform === "railway" ? <RailwayAppUrl overview={overview} domain={domain} /> : <ServerAppUrl domain={domain} />}
       </ol>
@@ -833,16 +833,16 @@ function RailwayStep({ overview, domain }: { overview: AddressOverview; domain: 
   return (
     <Section level={3} title="Add the address on Railway">
       <div className={styles.body}>
-      <p className="set-note">Railway runs Crewtavo, so it needs to know the new address too.</p>
+      <p className="set-note">Railway runs Echo Glass, so it needs to know the new address too.</p>
       {railway?.error && !railway.connected && <Problem title="Railway couldn't be connected">{railway.error}</Problem>}
       {railway?.connected ? (
-        <span className={styles.okLine}><Icon name="check" size={16} />Crewtavo is connected to Railway and is adding the address there. This page updates by itself.</span>
+        <span className={styles.okLine}><Icon name="check" size={16} />Echo Glass is connected to Railway and is adding the address there. This page updates by itself.</span>
       ) : pasting || !oauth ? (
         <RailwayTokenForm tokensUrl={railway?.tokensUrl ?? null} onLogin={oauth ? () => setPasting(false) : undefined} />
       ) : (
         <div className="stack-sm">
           <ConnectRailway returnTo="settings" projectName={railway?.projectName ?? null} />
-          <span className="set-note">Recommended. Crewtavo adds the address in Railway for you, then switches over by itself once it works.</span>
+          <span className="set-note">Recommended. Echo Glass adds the address in Railway for you, then switches over by itself once it works.</span>
           <button type="button" className="link-btn small" style={{ justifySelf: "start" }} onClick={() => setPasting(true)}>Or paste a Railway token instead</button>
         </div>
       )}
@@ -878,7 +878,7 @@ export function RailwayTokenForm({ tokensUrl, onLogin, intro }: { tokensUrl: str
   const save = useAddressAction((value: { token: string; password: string }) => api.post<AddressOverview>("/railway/token", value), { inline: true, success: "Connected to Railway" });
   return (
     <form className="stack-sm" onSubmit={(e: FormEvent) => { e.preventDefault(); if (token.trim()) save.mutate({ token: token.trim(), password }, { onSettled: () => setPassword("") }); }}>
-      <span className="set-note">{intro ?? "With a project token, Crewtavo adds the address in Railway for you, then switches over by itself once it works."}</span>
+      <span className="set-note">{intro ?? "With a project token, Echo Glass adds the address in Railway for you, then switches over by itself once it works."}</span>
       <ol className={styles.steps}>
         <li>
           <div className="stack-sm">
@@ -886,7 +886,7 @@ export function RailwayTokenForm({ tokensUrl, onLogin, intro }: { tokensUrl: str
             {tokensUrl && <ExternalButton href={tokensUrl}>Open Tokens</ExternalButton>}
           </div>
         </li>
-        <li>Make a new token. Any name works, like Crewtavo. Pick the environment Crewtavo runs in (usually production).</li>
+        <li>Make a new token. Any name works, like Echo Glass. Pick the environment Echo Glass runs in (usually production).</li>
         <li>Copy the token and paste it here.</li>
       </ol>
       <Field label="Project token">
@@ -949,23 +949,23 @@ function RecordsCard({ overview, change, bare = false }: { overview: AddressOver
         {records.length > 0 && added === null && (
           <span className="set-note">
             {quick
-              ? `Your domain's DNS is at Cloudflare. Crewtavo can add ${records.length === 1 ? "the record" : `both records`} there for you.`
+              ? `Your domain's DNS is at Cloudflare. Echo Glass can add ${records.length === 1 ? "the record" : `both records`} there for you.`
               : known ? `Your domain's DNS is at ${known.label}. Sign in there and add ${byHand ? "both" : them}.` : `Sign in where your domain is managed (usually where you bought it) and add ${byHand ? "both" : them}.`}
           </span>
         )}
-        {byHand && <span className="set-note">Railway shows them once it has the address: the CNAME below, which points the address here, and a TXT record that proves the domain is yours. Crewtavo checks the CNAME; Railway shows a green check once both are in.</span>}
+        {byHand && <span className="set-note">Railway shows them once it has the address: the CNAME below, which points the address here, and a TXT record that proves the domain is yours. Echo Glass checks the CNAME; Railway shows a green check once both are in.</span>}
       {added !== null && (
         <div className="callout callout-good" role="status">
           <Icon name="check" size={16} />
           <div className="grow">
             <div>{added === 1 ? "Added 1 record in Cloudflare" : `Added ${added} records in Cloudflare`}</div>
-            <div>They usually show up as Done below within a few minutes. You can delete the token in Cloudflare now: Crewtavo used it once and didn't keep it.</div>
+            <div>They usually show up as Done below within a few minutes. You can delete the token in Cloudflare now: Echo Glass used it once and didn't keep it.</div>
           </div>
         </div>
       )}
       {!records.length ? (
         <span className="set-note">
-          {overview.platform !== "railway" ? "The record to add shows up here in a moment." : change.automatic ? "Crewtavo is adding the address on Railway. The records to add show up here in a moment." : "The records to add show up here once Railway has the address."}
+          {overview.platform !== "railway" ? "The record to add shows up here in a moment." : change.automatic ? "Echo Glass is adding the address on Railway. The records to add show up here in a moment." : "The records to add show up here once Railway has the address."}
         </span>
       ) : added !== null ? (
         list(false)
@@ -998,7 +998,7 @@ function RecordItem({ record, provider, number, unknown, steps = true }: { recor
   return (
     <li className={styles.record} data-status={record.status}>
       <div className={styles.recordHead}>
-        <strong>{number ? `${number}. ` : ""}{record.purpose === "route" ? "Points the address at Crewtavo" : "Shows Railway the domain is yours"}</strong>
+        <strong>{number ? `${number}. ` : ""}{record.purpose === "route" ? "Points the address at Echo Glass" : "Shows Railway the domain is yours"}</strong>
         <StatusPill label={status.label} tone={status.tone} />
       </div>
       <dl className={styles.fields}>
@@ -1040,7 +1040,7 @@ function SendSteps({ change, below = true }: { change: AddressChange; below?: bo
         <span className={styles.choiceIcon}><Icon name="users" size={18} /></span>
         <span className={styles.sendText}>
           <strong>Someone else looks after your domain?</strong>
-          <span>Send the steps to whoever set up your website. It takes them a couple of minutes, and Crewtavo notices when they're done.{below && " Or add the records yourself, below."}</span>
+          <span>Send the steps to whoever set up your website. It takes them a couple of minutes, and Echo Glass notices when they're done.{below && " Or add the records yourself, below."}</span>
         </span>
       </span>
       <div className={styles.actions}>
@@ -1058,11 +1058,11 @@ function recordsMessage(change: AddressChange, records: DnsRecordCheck[]): strin
   return [
     "Hi,",
     "",
-    `Could you add ${them} to ${change.zone ?? change.domain}${known ? ` (its DNS is at ${known.label})` : ""}? They point ${change.domain} at our Crewtavo.`,
+    `Could you add ${them} to ${change.zone ?? change.domain}${known ? ` (its DNS is at ${known.label})` : ""}? They point ${change.domain} at our workspace.`,
     "",
     ...records.flatMap((r, i) => [`${i + 1}. Type: ${r.type}`, `   Name: ${r.host}`, `   Value: ${r.value ?? "the value Railway shows for it"}`, ""]),
     ...(provider.hostNote ? [provider.hostNote, ""] : []),
-    "Crewtavo checks them by itself and switches over once they're in. Thanks.",
+    "Echo Glass checks them by itself and switches over once they're in. Thanks.",
   ].join("\n");
 }
 
@@ -1088,7 +1088,7 @@ function CloudflareAdd({ onAdded }: { onAdded: (count: number) => void }) {
             <ExternalButton href={cloudflareTokenUrl()}>Make a Cloudflare token</ExternalButton>
           </div>
         </li>
-        <li>Paste it here. Crewtavo uses it once to add the records, set to DNS only, and doesn't keep it.</li>
+        <li>Paste it here. Echo Glass uses it once to add the records, set to DNS only, and doesn't keep it.</li>
       </ol>
       <Field label="Cloudflare token">
         <input className="input" type="password" value={token} onChange={(e) => { setToken(e.target.value); add.reset(); }} autoComplete="off" spellCheck={false} maxLength={500} required />
@@ -1109,12 +1109,12 @@ function ServerSteps({ domain }: { domain: string }) {
       <ol className={styles.steps}>
         <li>
           <div className="stack-sm">
-            <span>Put HTTPS in front of Crewtavo. With Caddy, this Caddyfile does it, and Caddy gets the certificate by itself:</span>
+            <span>Put HTTPS in front of Echo Glass. With Caddy, this Caddyfile does it, and Caddy gets the certificate by itself:</span>
             <pre className={styles.code}>{caddyfile}</pre>
             <Button size="sm" icon="copy" style={{ justifySelf: "start" }} onClick={() => copyText(caddyfile, "Caddyfile copied")}>Copy Caddyfile</Button>
           </div>
         </li>
-        <li>Once the new address opens Crewtavo, tell Crewtavo about it:</li>
+        <li>Once the new address opens Echo Glass, tell Echo Glass about it:</li>
         <ServerAppUrl domain={domain} />
       </ol>
     </Section>
@@ -1128,7 +1128,7 @@ export function Switching({ change }: { change: AddressChange }) {
       <span className={styles.stateIcon}><Spinner size={18} /></span>
       <div className={styles.body}>
         <h3 className={styles.title}>Switching to {url}</h3>
-        <p className="set-note">Crewtavo is restarting with the new address. This takes a couple of minutes.</p>
+        <p className="set-note">Echo Glass is restarting with the new address. This takes a couple of minutes.</p>
         {change.error && <Problem>{change.error}</Problem>}
         <p className="set-note">This page keeps checking. If it stops updating, open <a href={url}>{change.domain}</a> and sign in there.</p>
       </div>
@@ -1143,7 +1143,7 @@ export function Done({ overview, change, onChange }: { overview: AddressOverview
       <section className={styles.state}>
         <span className={styles.stateIcon} data-tone="good"><Icon name="check" size={16} bold /></span>
         <div className={styles.body}>
-          <h3 className={styles.title}>Crewtavo is now at <a href={url}>{url}</a></h3>
+          <h3 className={styles.title}>Echo Glass is now at <a href={url}>{url}</a></h3>
           <div className={styles.actions}>
             {window.location.origin !== url && <a className="btn btn-primary" href={url}>Open the new address</a>}
             <Button variant="ghost" icon="globe" onClick={onChange}>Use a different address</Button>
@@ -1170,7 +1170,7 @@ export function Failed({ overview, change }: { overview: AddressOverview; change
     <>
       <Section level={3} title={`${change.domain} isn't working yet`}>
         <div className={styles.body}>
-          <p className="set-note">{overview.current ? `Crewtavo is still at ${bare(overview.current)}, so nothing has changed for your team.` : "Nothing has changed for your team."}</p>
+          <p className="set-note">{overview.current ? `Echo Glass is still at ${bare(overview.current)}, so nothing has changed for your team.` : "Nothing has changed for your team."}</p>
           <Problem title="Switching didn't finish">{change.error ?? "Something went wrong. Try again."}</Problem>
           <FormError error={finish.error} />
           <div className={styles.actions}>
@@ -1187,7 +1187,7 @@ export function Failed({ overview, change }: { overview: AddressOverview; change
 function StopButton({ overview, domain }: { overview: AddressOverview; domain: string }) {
   const stop = useAddressAction(() => api.delete<AddressOverview>("/address"), { success: "Stopped setting up the address" });
   const ask = async () => {
-    const stays = overview.current ? `Crewtavo stays at ${bare(overview.current)}` : "Crewtavo keeps its address";
+    const stays = overview.current ? `Echo Glass stays at ${bare(overview.current)}` : "Echo Glass keeps its address";
     if (await confirm({ title: `Stop setting up ${domain}?`, body: `${stays} and nothing changes for your team. You can start again any time.`, confirmLabel: "Stop setting it up", danger: true })) stop.mutate();
   };
   return <Button variant="ghost" loading={stop.isPending} onClick={ask}>Stop setting this up</Button>;
@@ -1199,13 +1199,13 @@ export function RailwayAccess({ overview }: { overview: AddressOverview }) {
   if (!overview.railway?.connected) return null;
   const busy = overview.change?.status === "waiting" || overview.change?.status === "switching";
   const ask = async () => {
-    const body = `${busy ? "Crewtavo won't be able to finish the new address by itself; you'd do the last steps on Railway by hand. " : ""}Crewtavo also stops warning you before Railway's trial runs out or the bill goes over your plan, and the owner is asked to connect again when they next open Crewtavo.`;
-    if (await confirm({ title: "Remove Crewtavo's Railway access?", body, confirmLabel: "Remove access", danger: true })) forget.mutate();
+    const body = `${busy ? "Echo Glass won't be able to finish the new address by itself; you'd do the last steps on Railway by hand. " : ""}Echo Glass also stops warning you before Railway's trial runs out or the bill goes over your plan, and the owner is asked to connect again when they next open Echo Glass.`;
+    if (await confirm({ title: "Remove Echo Glass's Railway access?", body, confirmLabel: "Remove access", danger: true })) forget.mutate();
   };
   return (
     <span className={styles.lockNote}>
       <Icon name="lock" size={13} />
-      <span>Crewtavo has access to your Railway project{overview.railway.projectName ? ` ${overview.railway.projectName}` : ""}.</span>
+      <span>Echo Glass has access to your Railway project{overview.railway.projectName ? ` ${overview.railway.projectName}` : ""}.</span>
       <button type="button" className="link-btn small" disabled={forget.isPending} onClick={ask}>Remove access</button>
     </span>
   );

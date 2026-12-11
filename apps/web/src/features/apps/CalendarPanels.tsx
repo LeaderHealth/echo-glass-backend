@@ -52,7 +52,7 @@ interface GoogleState {
 
 const COLORS = ["#2563eb", "#7c3aed", "#db2777", "#dc2626", "#ea580c", "#ca8a04", "#16a34a", "#0891b2", "#64748b"];
 const COLOR_NAMES: Record<string, string> = { "#2563eb": "Blue", "#7c3aed": "Violet", "#db2777": "Pink", "#dc2626": "Red", "#ea580c": "Orange", "#ca8a04": "Yellow", "#16a34a": "Green", "#0891b2": "Teal", "#64748b": "Slate" };
-const READ_AGAIN = "Read again every 15 minutes. Changes made here only affect Crewtavo.";
+const READ_AGAIN = "Read again every 15 minutes. Changes made here only affect Echo Glass.";
 
 export function useCalendars(enabled = true) {
   const session = useSession();
@@ -583,7 +583,7 @@ export function GoogleCalendarPanel() {
           }}
           hint={google.visits_calendar
             ? <>Visits go onto <strong>{google.visits_calendar.name}</strong> in {account}. New, moved and finished visits show up there within a few minutes. Share that calendar in Google to let others see the schedule.</>
-            : <>Crewtavo makes a calendar called <strong>{session.company.name} visits</strong> in {account} and keeps every visit on it, from last week through the next six months.</>}
+            : <>Echo Glass makes a calendar called <strong>{session.company.name} visits</strong> in {account} and keeps every visit on it, from last week through the next six months.</>}
         >
           {google.visits_calendar && google.last_sync_at && <span className={kit.hint}>Last change sent {timeAgo(google.last_sync_at)}.</span>}
         </SwitchLine>

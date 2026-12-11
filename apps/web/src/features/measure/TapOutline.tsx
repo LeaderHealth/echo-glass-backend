@@ -520,7 +520,7 @@ const slowNote = (slow: "no-webgpu" | "gpu-failed") =>
     ? "The graphics card wouldn't run the model, so it's on the processor: about 10 seconds for each new view or box."
     : window.isSecureContext
       ? "This browser has no WebGPU, so the model runs on the processor: about 10 seconds for each new view or box. Chrome, Edge and Safari 26 are fast."
-      : "This page isn't on HTTPS, so the browser keeps the model off the graphics card: about 10 seconds for each new view or box. Open Crewtavo at its https:// address to make it fast.";
+      : "This page isn't on HTTPS, so the browser keeps the model off the graphics card: about 10 seconds for each new view or box. Open Echo Glass at its https:// address to make it fast.";
 
 /** Over the map while tap to outline is on: what it's doing, what taps do, and Done. */
 export function TapBanner({ tap, choices }: { tap: TapOutline; choices: TapChoice[] }) {

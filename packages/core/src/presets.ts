@@ -5,6 +5,7 @@
 import cleaning from "./presets/cleaning.json";
 import electrical from "./presets/electrical.json";
 import general from "./presets/general.json";
+import glassMirrors from "./presets/glass_mirrors.json";
 import handyman from "./presets/handyman.json";
 import hvac from "./presets/hvac.json";
 import landscaping from "./presets/landscaping.json";
@@ -170,6 +171,7 @@ export const PRESETS: Record<string, TradePreset> = {
   general: general as TradePreset,
   cleaning: cleaning as TradePreset,
   electrical: electrical as TradePreset,
+  glass_mirrors: glassMirrors as TradePreset,
   handyman: handyman as TradePreset,
   hvac: hvac as TradePreset,
   landscaping: landscaping as TradePreset,

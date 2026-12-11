@@ -13,7 +13,7 @@ const jpeg = await renderReviewCard({
   stars: 5,
   text: "The crew showed up on time, worked fast and left the yard spotless. Our lawn has never looked this good. Thank you!",
   name: "Ana S.",
-  business: "Crewtavo Lawn Care",
+  business: "Echo Glass Lawn Care",
   colors: cardColors(null),
 });
 

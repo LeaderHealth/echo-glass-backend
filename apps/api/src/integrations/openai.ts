@@ -371,6 +371,6 @@ export async function checkOpenAiKey(env: Pick<Env, "LOOKALYKE_URL">, apiKey: st
     if (error.status === 403) return { problem: "That OpenAI key isn't allowed to list models. Give it All permissions, or Read on Models, at platform.openai.com/api-keys." };
     if (error.kind === "key") return { problem: "OpenAI turned the key down. Check that it was copied correctly, or make a new one at platform.openai.com/api-keys." };
     if (error.kind === "busy") return { problem: "OpenAI is busy right now. Try again in a minute." };
-    return { problem: "Crewtavo couldn't reach OpenAI to check the key. Try again in a minute." };
+    return { problem: "Echo Glass couldn't reach OpenAI to check the key. Try again in a minute." };
   }
 }

@@ -37,10 +37,10 @@ async function read(path: string): Promise<string> {
   try {
     response = await fetch(`${SITE}${path}`, { signal: AbortSignal.timeout(10_000), headers: { Accept: "text/markdown, text/plain" } });
   } catch {
-    throw new Error("Crewtavo's help site didn't answer. Answer from what you know, and say so.");
+    throw new Error("Echo Glass's help site didn't answer. Answer from what you know, and say so.");
   }
   if (response.status === 404) throw new Error("There's no help page by that name. Call read_crewtavo_docs without a page for the list.");
-  if (!response.ok) throw new Error("Crewtavo's help site didn't answer. Answer from what you know, and say so.");
+  if (!response.ok) throw new Error("Echo Glass's help site didn't answer. Answer from what you know, and say so.");
   const text = await response.text();
   kept.set(path, { at: Date.now(), text });
   return text;
@@ -49,7 +49,7 @@ async function read(path: string): Promise<string> {
 export const helpTools = {
   read_crewtavo_docs: tool({
     description:
-      "Crewtavo's own help docs (crewtavo.com/docs): how a screen or feature works, where a setting is, how to set something up. Without page: the list of pages, each with what it covers. With page: that page in full. Use it for how-to questions about Crewtavo before answering from memory, and link the person to the page (https://crewtavo.com/docs/<page>/). It describes the latest Crewtavo, which may be newer than this one.",
+      "Echo Glass's own help docs (crewtavo.com/docs): how a screen or feature works, where a setting is, how to set something up. Without page: the list of pages, each with what it covers. With page: that page in full. Use it for how-to questions about Echo Glass before answering from memory, and link the person to the page (https://crewtavo.com/docs/<page>/). It describes the latest Echo Glass, which may be newer than this one.",
     input: z.object({
       page: z.string().trim().regex(PAGE, "A page from the list, like billing/invoices").max(120).optional().describe('A page from the list, like "billing/invoices". Leave out for the list.'),
     }),

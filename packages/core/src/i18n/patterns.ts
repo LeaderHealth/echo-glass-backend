@@ -180,6 +180,11 @@ function fillCaptures(translation: string, groups: Record<string, string>, local
  * English, rather than half in each. Somebody's own words (a chat message) are never read at all.
  */
 export function translateNotice<N extends { kind?: string | null; title: string; body?: string | null }>(locale: Locale | string | null | undefined, notice: N): N {
+  // Keep the database's offer template as the Spanish lookup key. Only rebrand its fixed
+  // English suffix, never job names, customer notes or chat messages.
+  if (locale !== "es" && notice.kind === "jobs" && notice.title.endsWith("Open Crewtavo to accept or decline.")) {
+    return { ...notice, title: notice.title.replace(/Open Crewtavo to accept or decline\.$/, "Open Echo Glass to accept or decline.") };
+  }
   if (locale !== "es" || !tables.es || !notice.kind) return notice;
   for (const group of tables.es.notices) {
     if (group.kind !== notice.kind) continue;

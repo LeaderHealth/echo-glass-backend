@@ -24,7 +24,7 @@ export { LICENSE_TEXT, NOTICE_TEXT, TERMS_TEXT, TERMS_VERSION };
  * Where this version's source code is. The AGPL asks anyone running a modified Crewtavo for others to
  * offer them its source (section 13): a modified version points this at its own.
  */
-export const SOURCE_URL = "https://github.com/jviars/crewtavo";
+export const SOURCE_URL = "https://github.com/LeaderHealth/echo-glass-backend";
 
 /**
  * TERMS and NOTICE are wrapped at 100 characters for reading as files. Joins each paragraph's
@@ -78,6 +78,7 @@ export function LicenseNotice() {
   return (
     <div className={styles.notice}>
       <span className={styles.noticeText}>
+        Echo Glass Operations is a modified version based on Crewtavo, not an official release.{" "}
         Copyright (C) 2026 Joshua Viars. Crewtavo is free software under the GNU Affero General Public License, version 3, with the additional terms in its notice, and comes with no warranty. <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Source code</a>
         {" · "}<a href="/licenses.txt" target="_blank" rel="noopener noreferrer">Open-source licenses</a>
       </span>

@@ -154,7 +154,7 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
     try {
       text = await navigator.clipboard.readText();
     } catch {
-      return setClipNote("Your browser didn't let Crewtavo read what you copied. Paste the address into the box instead.");
+      return setClipNote("Your browser didn't let Echo Glass read what you copied. Paste the address into the box instead.");
     }
     if (!take(text)) setClipNote("What you copied isn't that address. Copy the whole address from the tab that couldn't be reached. It starts with http://127.0.0.1.");
   };
@@ -184,7 +184,7 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
     mutationFn: () => api.post<{ plan: PlanStatus; revoked: boolean }>("/ai/chatgpt/disconnect", {}),
     onSuccess: (res) => {
       if (res.revoked) toast.success("Your ChatGPT plan is disconnected");
-      else toast.info("Disconnected here, but ChatGPT didn't confirm it. To be sure, remove Crewtavo under Apps in your ChatGPT settings.");
+      else toast.info("Disconnected here, but ChatGPT didn't confirm it. To be sure, remove Echo Glass under Apps in your ChatGPT settings.");
       setSignIn(null);
       changed(res.plan);
     },
@@ -217,7 +217,7 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
   if (where === "settings" && !allowed && !connected && plan.problem !== "sign_in") return null;
 
   const askDisconnect = async () => {
-    const body = `Crewtavo signs out of your ChatGPT account, and what you ask the AI ${fallback ? `uses ${session.company.name}'s own key again` : "stops working until you connect again or an admin adds a key"}. You can connect again any time.`;
+    const body = `Echo Glass signs out of your ChatGPT account, and what you ask the AI ${fallback ? `uses ${session.company.name}'s own key again` : "stops working until you connect again or an admin adds a key"}. You can connect again any time.`;
     if (await confirm({ title: "Disconnect your ChatGPT plan?", body, confirmLabel: "Disconnect", danger: true })) disconnect.mutate();
   };
   const paste = (e: FormEvent) => {
@@ -256,8 +256,8 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
             />
           </div>
           <p className={note}>
-            Yours alone: what you ask Crewtavo's AI yourself (a rewrite, a caption, a reply, an answer from your guides, a receipt you add) is answered on your ChatGPT account, and so is Tavo when you pick one of your plan's models.
-            Other people's asks, and anything Crewtavo drafts by itself, {fallback ? "use the company's own key" : "need a key of the company's"}.
+            Yours alone: what you ask Echo Glass's AI yourself (a rewrite, a caption, a reply, an answer from your guides, a receipt you add) is answered on your ChatGPT account, and so is Echo Assistant when you pick one of your plan's models.
+            Other people's asks, and anything Echo Glass drafts by itself, {fallback ? "use the company's own key" : "need a key of the company's"}.
           </p>
         </>
       )}
@@ -299,7 +299,7 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
 
       {working && (
         plan.model_locked ? (
-          <p className={note}>Whoever runs this Crewtavo server set the model to <strong>{plan.model}</strong> (OPENAI_MODEL), so it isn't picked here.</p>
+          <p className={note}>Whoever runs this server set the model to <strong>{plan.model}</strong> (OPENAI_MODEL), so it isn't picked here.</p>
         ) : (
           <Field label="Model">
             <Select className="select" style={{ maxWidth: 320 }} value={picked ?? ""} disabled={model.isPending || models.isPending} onChange={(e) => model.mutate(e.target.value)} aria-label="Model your ChatGPT plan uses">
@@ -314,7 +314,7 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
         <>
           {plan.problem !== "sign_in" && (
             <p className={note}>
-              For you alone: what you ask Crewtavo's AI yourself is answered on your own ChatGPT account, and your plan pays for it. Other people's asks, and anything Crewtavo drafts by itself,
+              For you alone: what you ask Echo Glass's AI yourself is answered on your own ChatGPT account, and your plan pays for it. Other people's asks, and anything Echo Glass drafts by itself,
               use the company's key. {ELIGIBLE}
             </p>
           )}
@@ -335,7 +335,7 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
               <Steps>
                 <Step>
                   <span>
-                    ChatGPT's sign-in opened in a new tab. Sign in there and allow Crewtavo.{" "}
+                    ChatGPT's sign-in opened in a new tab. Sign in there and allow Echo Glass.{" "}
                     <a href={signIn.url} target="_blank" rel="noreferrer">Open it again <Icon name="external" size={12} /></a>
                   </span>
                 </Step>
@@ -416,7 +416,7 @@ export function TeamPlansSwitch() {
         disabled={save.isPending}
         onChange={change}
         hint={<>
-          Each person connects theirs under <Link to="/settings?tab=assistants" style={{ textDecoration: "underline" }}>Settings → AI assistants</Link>. What they ask Crewtavo's AI themselves then goes to OpenAI on their own ChatGPT account, and their plan pays for it.
+          Each person connects theirs under <Link to="/settings?tab=assistants" style={{ textDecoration: "underline" }}>Settings → AI assistants</Link>. What they ask Echo Glass's AI themselves then goes to OpenAI on their own ChatGPT account, and their plan pays for it.
           Off, only owners and admins can connect one. Subcontractors never can.
         </>}
       />

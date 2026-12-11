@@ -89,6 +89,7 @@ export const TRADE_TERMS: Record<string, string> = {
     "Skipped visits: if we can't do a visit, we'll tell you, and you won't be charged for it.\n" +
     "Our work: if something isn't right, tell us within two days and we'll come back or refund the visit.",
   general: GENERAL_TERMS,
+  glass_mirrors: DEFAULT_TERMS,
   paving: DEFAULT_TERMS,
   roofing_exteriors: DEFAULT_TERMS,
   landscaping: DEFAULT_TERMS,
