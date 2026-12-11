@@ -6,7 +6,6 @@ import { addDays, iceNotices, iceRisk, jobWeatherRules, lastDate, localDate, loc
 import type { Env } from "./env";
 import { OtherBooks, runAccountingJob, SentButUnrecorded } from "./integrations/accounting";
 import { pushNewlyUpcomingVisits, runCalendarJob, syncDueCalendars } from "./integrations/calendars";
-import { syncEchoBookings } from "./integrations/echoBookings";
 import { reconcileAutopayProcessing, reconcileBankPayments, syncStripeInvoice } from "./integrations/stripe";
 import { reportError } from "./lib/monitoring";
 import { emailConfigured, smsConfigured } from "./lib/notify";
@@ -42,7 +41,7 @@ import { sendDueChat } from "./services/chatLater";
 export const TASKS = [
   "automations", "campaigns", "notify", "outbox", "autopay", "calendars", "recurrence", "followups", "weather", "snow", "address",
   "railway", "hosting", "plans", "trash", "storage", "routes", "website", "reviews", "inactive", "review_sync",
-  "social", "backups", "profits", "installments", "postcards", "pins", "review_tidy", "chat_later", "echo_bookings", "chatgpt_plans",
+  "social", "backups", "profits", "installments", "postcards", "pins", "review_tidy", "chat_later", "chatgpt_plans",
 ] as const;
 export type TaskName = (typeof TASKS)[number];
 
@@ -52,7 +51,7 @@ export const CRON_TASKS: Record<string, TaskName[]> = {
   // being mailed make their next cards, and Lob is asked once an hour whether any card it accepted
   // in the last week failed (services/postcards.ts).
   // Team chat messages scheduled to be sent, and reminders about messages, whose minute has come (services/chatLater.ts).
-  "* * * * *": ["automations", "campaigns", "notify", "social", "postcards", "chat_later", "echo_bookings"],
+  "* * * * *": ["automations", "campaigns", "notify", "social", "postcards", "chat_later"],
   "*/2 * * * *": ["address"],
   // Review reminders go at 1:30pm in each company's time zone (services/reviews.ts). Autopay charges
   // what's due (services/autopay.ts) and sends the invoices over a bank account's limit to their
@@ -98,8 +97,6 @@ export const CRON_TASKS: Record<string, TaskName[]> = {
 
 export async function runTask(name: TaskName, env: Env): Promise<Record<string, unknown>> {
   switch (name) {
-    case "echo_bookings":
-      return syncEchoBookings(env);
     case "automations":
       return processAutomations(env, { limit: 50 });
     case "campaigns":
