@@ -78,6 +78,20 @@ it.skipIf(!process.env.ECHO_TEST_PGHOST)("imports only verified live website boo
     await website`set local role echo_booking_reader`;
     expect(await sync()).toMatchObject({ created: 1, failed: 0 });
     expect(await ops`select count(*)::int from public.clients where company_id = ${company}`.values()).toEqual([[4]]);
+
+    // Fill the first page with already-refunded reservations. An older
+    // booking on the next page should still receive its new time exactly once.
+    await website`reset role`;
+    await website`with skipped as (
+      insert into public.bookings (id, service_id, payment_status)
+        select lpad(n::text, 32, '0')::uuid, 1, 'refunded' from generate_series(1, 100) n returning id
+    ) insert into public.booking_payment_operations (booking_id, status, livemode)
+      select id, 'refunded', true from skipped`;
+    await website`update public.bookings set starts_at = now(), ends_at = now() + interval '1 hour' where service_id = 7`;
+    await website`set local role echo_booking_reader`;
+    expect(await sync()).toMatchObject({ created: 0, time_received: 0 });
+    expect(await sync()).toMatchObject({ created: 0, time_received: 1 });
+    expect(await ops`select after_id from private.echo_cursor where company_id = ${company}`.values()).toEqual([[null]]);
   } finally {
     await website`rollback`;
     await ops`delete from public.companies where id = ${company}`;

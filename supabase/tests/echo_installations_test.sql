@@ -52,5 +52,16 @@ begin
   assert (select status = 'void' from public.invoices where id = installation.invoice_id);
   assert (select count(*) = 2 and sum(amount) = 0 from public.payments where company_id = company);
   assert (select count(*) = 1 from public.notifications where company_id = company and title = 'Website deposit refunded');
+
+  -- Dispatch booked the second customer's visit before the website did.
+  booking := booking || jsonb_build_object('id', gen_random_uuid());
+  assert private.import_echo_installation(company, booking - 'starts_at' - 'ends_at') = 'created';
+  select * into strict installation from private.echo_installations
+    where company_id = company and booking_id = (booking->>'id')::uuid;
+  update public.visits set scheduled_on = '2027-01-08', status = 'scheduled' where id = installation.visit_id;
+  assert private.import_echo_installation(company, booking) = 'time_received';
+  assert private.import_echo_installation(company, booking) = 'unchanged';
+  assert (select scheduled_on = '2027-01-08' and starts_at is null from public.visits where id = installation.visit_id);
+  assert (select count(*) = 1 from public.notifications where company_id = company and title = 'Check website installation time');
 end $$;
 rollback;
