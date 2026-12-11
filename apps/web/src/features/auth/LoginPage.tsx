@@ -260,6 +260,8 @@ export function LoginPage({ notice = null }: { notice?: string | null } = {}) {
   const [confirming, setConfirming] = useState<{ email: string; password: string } | null>(null);
   useSignInWhenConfirmed(confirming);
   const google = settings.data?.external?.google ?? false;
+  // The instance may have a company mailbox even without a server-wide sender.
+  const canEmail = config.data?.features.emailCodes !== false;
 
   useEffect(() => {
     if (!cooldown) return;
@@ -448,7 +450,7 @@ export function LoginPage({ notice = null }: { notice?: string | null } = {}) {
           )}
           {(mode === "sign_in" || mode === "sign_up") && (
             <div className={styles.labelRow}>
-              {mode === "sign_in" && <button type="button" className={`link-btn ${styles.forgot}`} onClick={() => switchTo("forgot")}>{t("Forgot password?")}</button>}
+              {mode === "sign_in" && <button type="button" className={`link-btn ${styles.forgot}`} onClick={() => canEmail ? switchTo("forgot") : setEmailOff(true)}>{t("Forgot password?")}</button>}
               <Field label={t("Password")} hint={mode === "sign_up" ? t("At least 8 characters.") : undefined}>
                 <PasswordInput value={password} onChange={(next) => { setPassword(next); setError(null); }} autoComplete={mode === "sign_up" ? "new-password" : "current-password"} minLength={mode === "sign_up" ? 8 : 1} />
               </Field>
@@ -465,9 +467,9 @@ export function LoginPage({ notice = null }: { notice?: string | null } = {}) {
               {{ sign_in: t("Sign in"), sign_up: t("Create account"), magic_link: t("Email me a link"), forgot: t("Send reset link"), recover: t("Continue") }[mode]}
             </Button>
           )}
-          {(mode === "sign_in" || (mode === "sign_up" && google)) && <div className={styles.or}>{t("or")}</div>}
+          {((mode === "sign_in" && (canEmail || google)) || (mode === "sign_up" && google)) && <div className={styles.or}>{t("or")}</div>}
           {google && (mode === "sign_in" || mode === "sign_up") && <Button loading={busy === "google"} disabled={Boolean(busy)} onClick={withGoogle} icon="globe">{t("Continue with Google")}</Button>}
-          {mode === "sign_in" && <Button icon="mail" onClick={() => switchTo("magic_link")}>{t("Email me a sign-in link")}</Button>}
+          {mode === "sign_in" && canEmail && <Button icon="mail" onClick={() => switchTo("magic_link")}>{t("Email me a sign-in link")}</Button>}
         </div>
 
         <div className={styles.ways}>

@@ -68,10 +68,19 @@ describe("the keyboard focus outline", () => {
     expect(contrast(token("light", "green"), hex("#ffffff"))).toBeCloseTo(5.2, 1);
   });
 
-  it("replaces a glow that was far too faint to count", () => {
-    // --ring in the light theme: rgba(59, 125, 35, 0.22) over a white page.
-    expect(light).toContain("--ring: 0 0 0 3px rgba(59, 125, 35, 0.22);");
-    expect(contrast(over([59, 125, 35], 0.22, [255, 255, 255]), [255, 255, 255])).toBeLessThan(1.5);
+  it("does not rely on the decorative glow for contrast", () => {
+    const glow = /--ring: 0 0 0 3px rgba\((\d+), (\d+), (\d+), ([\d.]+)\);/.exec(light)!;
+    const rgb = glow.slice(1, 4).map(Number) as Rgb;
+    const white = hex("#ffffff");
+    expect(contrast(over(rgb, Number(glow[4]), white), white)).toBeLessThan(3);
+  });
+
+  it("keeps white button text readable on both brand fills", () => {
+    for (const theme of ["light", "dark"] as const) {
+      for (const name of ["brand-action", "brand-hover"]) {
+        expect(contrast(token(theme, name), hex("#ffffff"))).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 
   it("can't be turned off for anything that's pressed, by any screen's stylesheet", () => {
