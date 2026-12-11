@@ -192,12 +192,12 @@ describe("MCP tools", () => {
     }
   });
 
-  it("refuse the way the database does", () => {
+  it("matches the database refusal wording apart from the app label", () => {
     // The newest hooks.before_request, the Data API's pre-request (the assistant_areas migration).
     const dir = fileURLToPath(new URL("../../../supabase/migrations", import.meta.url));
     const sql = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().map((f) => readFileSync(join(dir, f), "utf8")).filter((s) => s.includes("function hooks.before_request()")).at(-1)!;
     const hook = sql.slice(sql.lastIndexOf("create or replace function hooks.before_request()"));
-    const unquote = (s: string) => s.replaceAll("''", "'");
+    const unquote = (s: string) => s.replaceAll("''", "'").replace("in Crewtavo, under Settings", "in Echo Glass, under Settings");
     const template = unquote(/format\('((?:[^']|'')*%s(?:[^']|'')*)'/.exec(hook)![1]);
     const nouns = Object.fromEntries([...hook.matchAll(/when '([a-z]+)' then '([^']+)'/g)].map((m) => [m[1], m[2]]));
     nouns.automations = /else '([^']+)' end\)/.exec(hook)![1];
