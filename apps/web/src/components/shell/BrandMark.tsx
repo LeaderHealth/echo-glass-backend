@@ -1,3 +1,5 @@
+export const BRAND_NAME = "Echo Glass"; // i18n-ignore: business name
+
 /** Echo Glass Operations: a glass pane and its reflection. */
 export function BrandMark({ size = 28, className }: { size?: number; className?: string }) {
   return (
@@ -13,7 +15,7 @@ export function BrandLockup({ size = 28 }: { size?: number }) {
   return (
     <>
       <BrandMark size={size} />
-      <span className="brand-name">Echo Glass</span>
+      <span className="brand-name">{BRAND_NAME}</span>
     </>
   );
 }
