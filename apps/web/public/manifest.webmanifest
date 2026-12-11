@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Crewtavo",
-  "short_name": "Crewtavo",
-  "description": "Quotes, scheduling, field work and invoicing for service businesses.",
+  "name": "Echo Glass Operations",
+  "short_name": "Echo Glass",
+  "description": "Estimates, installation scheduling, field work and invoices for Echo Glass.",
   "lang": "en",
   "start_url": "/",
   "scope": "/",

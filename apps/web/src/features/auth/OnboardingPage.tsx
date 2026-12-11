@@ -105,9 +105,9 @@ function TradePreview({ trade, full }: { trade: PresetSummary; full: TradePreset
       <p className={styles.previewText}>{trade.description}</p>
       {full && (
         <>
-          <p className={styles.asideHint} style={{ margin: "18px 0 12px" }}>Already in Crewtavo when you open it:</p>
+          <p className={styles.asideHint} style={{ margin: "18px 0 12px" }}>Included at setup:</p>
           <ul className={styles.list}>
-            <li><Icon name="check" size={16} /><span><b>{full.services.length} services with prices</b><br />{someOf(full.services.map((s) => s.name))}</span></li>
+            <li><Icon name="check" size={16} /><span><b>{full.services.length} services</b><br />{someOf(full.services.map((s) => s.name))}</span></li>
             {full.checklists.length > 0 && <li><Icon name="check" size={16} /><span><b>Checklists for the crew</b><br />{someOf(full.checklists.map((c) => c.name))}</span></li>}
             {full.intake_forms.length > 0 && <li><Icon name="check" size={16} /><span><b>Forms for your website</b><br />{someOf(full.intake_forms.map((f) => f.name))}</span></li>}
             {(full.packages?.length ?? 0) > 0 && <li><Icon name="check" size={16} /><span><b>Roof packages</b><br />{someOf(full.packages!.map((p) => p.name))}</span></li>}
@@ -150,7 +150,7 @@ function buildParts(p: TradePreset | undefined) {
   const n = p?.services.length;
   return [
     { doing: "Creating your business", done: "Created your business" },
-    n ? { doing: `Adding ${n} services with prices`, done: `Added ${n} services with prices` } : { doing: "Adding your services and prices", done: "Added your services and prices" },
+    n ? { doing: `Adding ${n} services`, done: `Added ${n} services` } : { doing: "Adding your services", done: "Added your services" },
     { doing: "Setting up checklists and forms", done: "Set up checklists and forms" },
     ...(p?.weather_rules.length ? [{ doing: "Adding weather rules", done: "Added weather rules" }] : []),
   ];
@@ -162,11 +162,11 @@ export function OnboardingPage({ onCreated, onSignOut }: { onCreated: () => void
   const details = usePresetDetails();
   const [step, setStep] = useState<Step>(1);
   const [name, setName] = useState("");
-  const [preset, setPreset] = useState("general");
+  const [preset, setPreset] = useState("glass_mirrors");
   const [search, setSearch] = useState("");
   // The trade the pointer is on: the picture beside the list shows it until the pointer leaves.
   const [pointed, setPointed] = useState<string | null>(null);
-  const [timezone, setTimezone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York");
+  const [timezone, setTimezone] = useState("America/Chicago");
   const [country, setCountry] = useState(() => countryFor(timezone));
   const [currency, setCurrency] = useState(() => currencyFor(timezone));
   const countries = useMemo(() => countryChoices(), []);
