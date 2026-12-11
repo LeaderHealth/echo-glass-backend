@@ -294,7 +294,7 @@ describe("the twice-daily check", () => {
       return [];
     });
     await checkHosting(env, adminClient(env), NOW);
-    expect(calls.find((c) => c.path === "notifications")?.body).toEqual([expect.objectContaining({ title: "Crewtavo lost its Railway connection" })]);
+    expect(calls.find((c) => c.path === "notifications")?.body).toEqual([expect.objectContaining({ title: "Echo Glass lost its Railway connection" })]);
   });
 
   it("does nothing off Railway", async () => {
@@ -357,7 +357,7 @@ describe("data sent out", () => {
     expect(SENT_WARN_GB).toBe(100);
     expect(sentWarnings(sent({ forecast: 99 }))).toEqual([]);
     const [warning] = sentWarnings(sent({ forecast: 140 }));
-    expect(warning).toMatchObject({ key: "sent:2026-10", level: "warning", title: "Crewtavo is on track to send about 140 GB this month" });
+    expect(warning).toMatchObject({ key: "sent:2026-10", level: "warning", title: "Echo Glass is on track to send about 140 GB this month" });
     expect(warning!.body).toContain("about $7.00 of Railway usage, at $0.05 for each GB");
   });
 
@@ -366,7 +366,7 @@ describe("data sent out", () => {
     expect(sentWarnings(sent({ perDay: 0.5 }))).toEqual([]);
     expect(SENT_JUMP_MIN_GB).toBe(2);
     const [jump] = sentWarnings(sent({ perDay: 6, usualPerDay: 0.7 }));
-    expect(jump).toMatchObject({ key: "sent-jump:2026-10", title: "Crewtavo sent far more data than usual in the last day" });
+    expect(jump).toMatchObject({ key: "sent-jump:2026-10", title: "Echo Glass sent far more data than usual in the last day" });
     expect(jump!.body).toContain("About 6 GB in the last day, 8 times its usual 0.7 GB a day this month");
     // Busy all month at 3 GB a day isn't a jump.
     expect(sentWarnings(sent({ perDay: 3, usualPerDay: 2.5, forecast: 80 }))).toEqual([]);

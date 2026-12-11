@@ -272,7 +272,7 @@ export function TimesheetsPage() {
                       <span className={styles.entryHours} data-unpaid={unpaidBreak ? "" : undefined}>{length}<span className="sr-only"> h</span></span>
                       <span className={styles.status}>
                         {r.auto_stopped_at && !r.approved_at ? (
-                          <span title={t("The clock was left running, so Crewtavo stopped it. Check the end time.")}><StatusPill label={t("Check end time")} tone="danger" /></span>
+                          <span title={t("The clock was left running, so Echo Glass stopped it. Check the end time.")}><StatusPill label={t("Check end time")} tone="danger" /></span>
                         ) : r.approved_at ? (
                           <StatusPill label={t("Approved")} tone="good" />
                         ) : r.ended_at ? (

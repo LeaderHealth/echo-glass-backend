@@ -118,7 +118,7 @@ describe("the check for English typed outside t()", () => {
         const path = \`/field/visits/\${v.id}\`;
         const header = { Authorization: \`Bearer \${token}\`, "Content-Type": "application/json" };
         const size = \`\${h}h \${m}m\`;
-        const title = \`\${v.title} · Crewtavo\`;
+        const title = \`\${v.title} · Echo Glass\`;
         const said = on ? t("Pinned to the top of the knowledge base") : t("Unpinned");
         const constant = msg("Moved to unscheduled");
         if (event.key === "Enter" || event.key === "Escape") document.getElementById("photo-editor-words")?.focus();

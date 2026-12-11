@@ -43,7 +43,7 @@ export function gateway(
     routes.get(`/auth/v1/.well-known/${doc}`, async (c) => {
       const issuer = `${(env.APP_URL ?? new URL(c.req.url).origin).replace(/\/$/, "")}/auth/v1`;
       const metadata = await authMetadata([`${stack.auth.replace(/\/$/, "")}/.well-known/${doc}`], stack.auth, issuer);
-      if (!metadata) return c.json({ message: "This part of Crewtavo is still starting. Try again in a moment." }, 503);
+      if (!metadata) return c.json({ message: "This part of Echo Glass is still starting. Try again in a moment." }, 503);
       return c.json(metadata, 200, { "Cache-Control": "public, max-age=300" });
     });
   }
@@ -90,7 +90,7 @@ export function gateway(
       return c.json({ statusCode: "403", error: "Forbidden", message: NO_S3 }, 403);
     }
     if (copiesAsPerson(c.req.raw, jwtSecret)) {
-      return c.json({ statusCode: "403", error: "Forbidden", message: "Crewtavo copies and moves stored files itself. Upload the file where you want it instead." }, 403);
+      return c.json({ statusCode: "403", error: "Forbidden", message: "Echo Glass copies and moves stored files itself. Upload the file where you want it instead." }, 403);
     }
     if (unsizedUpload(c.req.raw)) {
       return c.json({ statusCode: "411", error: "Length Required", message: "Send the file's size (Content-Length) with the upload, or send it as a form." }, 411);
@@ -167,7 +167,7 @@ const USER_FIELDS = ["password", "nonce", "data", "channel", "code_challenge", "
 export const PASSWORD_LINK_SECONDS = 15 * 60;
 export const PASSWORD_LINK_STALE = "That link was opened more than 15 minutes ago. Use Forgot password on the sign-in page to get a new one.";
 export const PASSWORD_TOO_SHORT = "Use at least 8 characters for your password.";
-export const NO_SIGN_IN_CHANGE = "Crewtavo doesn't change the email or phone someone signs in with.";
+export const NO_SIGN_IN_CHANGE = "Echo Glass doesn't change the email or phone someone signs in with.";
 
 /**
  * A new password straight through Auth (PUT /auth/v1/user with a password) only within 15 minutes of
@@ -241,7 +241,7 @@ export function storesFile(request: Request): boolean {
 /** Storage's S3 address (s3/...), as Storage's router reads the path. */
 const S3 = /^\/storage\/v1\/s3(?:\/|$)/;
 
-export const NO_S3 = "Crewtavo doesn't use Storage's S3 address. Open and upload files in Crewtavo.";
+export const NO_S3 = "Echo Glass doesn't use Storage's S3 address. Open and upload files in Echo Glass.";
 
 /**
  * A request to Storage's S3 address, to read or to write. Storage takes those from anyone signed in
@@ -348,6 +348,6 @@ async function forward(request: Request, upstream: string, prefix: string, visit
     return new Response(res.body, { status: res.status, statusText: res.statusText, headers: out });
   } catch (error) {
     console.error(`Gateway: ${target.host} didn't answer`, (error as Error).message);
-    return Response.json({ message: "This part of Crewtavo is still starting. Try again in a moment." }, { status: 503 });
+    return Response.json({ message: "This part of Echo Glass is still starting. Try again in a moment." }, { status: 503 });
   }
 }

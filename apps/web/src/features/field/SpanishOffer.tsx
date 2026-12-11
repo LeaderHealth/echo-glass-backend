@@ -33,9 +33,9 @@ export function SpanishOffer() {
       <Icon name="globe" size={16} />
       <div className="grow">
         {/* i18n-ignore: asked in both languages whatever the app is in */}
-        <strong id="spanish-offer" lang="es">¿Usar Crewtavo en español?</strong>
+        <strong id="spanish-offer" lang="es">¿Usar Echo Glass en español?</strong>
         {/* i18n-ignore */}
-        <div lang="en">Use Crewtavo in Spanish? You can change it later in Settings → Profile.</div>
+        <div lang="en">Use Echo Glass in Spanish? You can change it later in Settings → Profile.</div>
         <FormError error={answer.error} />
         <div className="field-ask-acts">
           {/* i18n-ignore: both quiet, Sí first: My day's one green button is the visit's next step. */}

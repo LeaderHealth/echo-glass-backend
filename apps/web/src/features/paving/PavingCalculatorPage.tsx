@@ -669,7 +669,7 @@ function ProfitPicker({ input, calc, onChange }: { input: CalcInput; calc: Calc;
           </>
         ) : (
           <span className={cx(styles.areaNote, styles.grow)}>
-            No profit line: it's in your prices, where Crewtavo can't see it. So this quote and its job show a 0% margin (or just what the minimum charge adds). That's expected, not a mistake.
+            No profit line: it's in your prices, where Echo Glass can't see it. So this quote and its job show a 0% margin (or just what the minimum charge adds). That's expected, not a mistake.
           </span>
         )}
         <span className={styles.lineTotal}>{formatMoney(calc.profit)}</span>

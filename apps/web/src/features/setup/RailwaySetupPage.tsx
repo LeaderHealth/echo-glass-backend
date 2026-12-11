@@ -57,7 +57,7 @@ export function RailwaySetupPage({ companyName, needed, inSetup, onDone, onSignO
       <AuthLayout onSignOut={onSignOut} width="read" step={1} top={inSetup ? <SetupProgress at="railway" /> : undefined}>
         <div className={authStyles.flow}>
           <h1 className={authStyles.title}>{railway?.error ? "Connect Railway again" : "Connect Railway"}</h1>
-          <p className={authStyles.sub}>{companyName}'s Crewtavo runs on Railway. This takes a minute, and you only do it once.</p>
+          <p className={authStyles.sub}>{companyName}'s Echo Glass runs on Railway. This takes a minute, and you only do it once.</p>
           <div style={{ marginTop: 24 }}>
             {overview.isPending ? <SectionSkeleton /> : railway ? <RailwayConnect railway={railway} returnTo="setup" /> : <ErrorState error={overview.error} onRetry={() => overview.refetch()} />}
           </div>
@@ -66,7 +66,7 @@ export function RailwaySetupPage({ companyName, needed, inSetup, onDone, onSignO
             <Button loading={later.isPending} onClick={() => later.mutate()}>Ask me tomorrow</Button>
           </div>
           <p className={authStyles.note} style={{ marginTop: 12 }}>
-            Can't right now, or someone else looks after Railway? Ask me tomorrow lets you in for today. Until Railway is connected, Crewtavo can't warn you before it stops.
+            Can't right now, or someone else looks after Railway? Ask me tomorrow lets you in for today. Until Railway is connected, Echo Glass can't warn you before it stops.
           </p>
         </div>
       </AuthLayout>
@@ -93,14 +93,14 @@ export function RailwaySetupPage({ companyName, needed, inSetup, onDone, onSignO
         <div className={authStyles.acts} data-stack="">
           {connected ? (
             <Button variant={started ? "primary" : "secondary"} loading={finish.isPending} onClick={() => finish.mutate("done")}>
-              {started ? "Continue to Crewtavo" : "Not now"}
+              {started ? "Continue to Echo Glass" : "Not now"}
             </Button>
           ) : (
             <Button loading={finish.isPending} onClick={() => finish.mutate("skipped")}>Skip for now</Button>
           )}
         </div>
         {connected && started && data?.change?.status !== "done" && (
-          <p className={authStyles.note} style={{ marginTop: 12 }}>Crewtavo finishes setting up the address by itself and lets you know when it's done.</p>
+          <p className={authStyles.note} style={{ marginTop: 12 }}>Echo Glass finishes setting up the address by itself and lets you know when it's done.</p>
         )}
       </div>
     </AuthLayout>

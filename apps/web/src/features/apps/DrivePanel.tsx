@@ -23,7 +23,7 @@ export function DrivePanel() {
     <Section className={kit.panel} id="app-setup" title="Drive is on">
       <p className={kit.text}>
         Owners, admins, office staff and estimators have <strong>Drive</strong> in the menu, with your company folders and every file on your clients' properties,
-        requests, quotes and jobs. Files deleted in Crewtavo, from plans to visit photos and receipts, stay in the <strong>Trash</strong> for 30 days.
+        requests, quotes and jobs. Files deleted in Echo Glass, from plans to visit photos and receipts, stay in the <strong>Trash</strong> for 30 days.
       </p>
       {storage.data && (
         <Facts>
@@ -40,10 +40,10 @@ export function DrivePanel() {
         <div className="grow">
           <div>{google ? "Importing from Google Drive is ready" : "Importing from Google Drive isn't set up yet"}</div>
           {google ? (
-            "In Drive, Import from Google Drive lets each person pick files from their own Google Drive. Crewtavo copies them in and keeps nothing of their Google account."
+            "In Drive, Import from Google Drive lets each person pick files from their own Google Drive. Echo Glass copies them in and keeps nothing of their Google account."
           ) : (
             <>
-              Whoever runs this Crewtavo adds a Google sign-in and a browser key to it, once.{" "}
+              Whoever runs this workspace adds a Google sign-in and a browser key to it, once.{" "}
               <a href={GOOGLE_IMPORT_DOCS} target="_blank" rel="noreferrer">How to set it up <Icon name="external" size={12} /></a>
             </>
           )}

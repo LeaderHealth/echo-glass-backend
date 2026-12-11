@@ -100,7 +100,7 @@ export function ClientNotificationSettings() {
         </p>
       </Section>
       <Section level={3} title="Requests, quotes, invoices and reviews">
-        <p className="set-note">The rest of what Crewtavo sends your clients for you, each a rule in <Link to="/automations">Automations</Link> too.</p>
+        <p className="set-note">The rest of what Echo Glass sends your clients for you, each a rule in <Link to="/automations">Automations</Link> too.</p>
         <div className="set-rows">{rest.map(row)}</div>
       </Section>
       <FormError error={toggle.error} />

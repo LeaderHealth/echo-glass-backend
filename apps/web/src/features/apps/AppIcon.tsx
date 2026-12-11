@@ -104,8 +104,8 @@ export function AppIcon({ id, name, size = "md" }: { id: string; name: string; s
   );
 }
 
-/** An app's name where Crewtavo is already said around it: "Team Chat", not "Team Chat - Crewtavo". */
-export const shortName = (app: Pick<AppRow, "name">) => app.name.replace(/\s+-\s+Crewtavo$/, "");
+/** Omit the brand suffix for both new and previously installed built-in apps. */
+export const shortName = (app: Pick<AppRow, "name">) => app.name.replace(/\s+-\s+(?:Echo Glass|Crewtavo)$/, "");
 
 /** Installed (or how many calendars), or needs attention: said on the right of the app's row. */
 export function appState(app: AppRow, installed: boolean): { tone: "good" | "danger"; label: string } | null {

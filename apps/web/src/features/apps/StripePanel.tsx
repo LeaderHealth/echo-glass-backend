@@ -38,7 +38,7 @@ export function StripePanel({ app, onChanged }: { app: AppRow; onChanged: () => 
             <Icon name="alert" size={16} />
             <div className="grow">
               <div>Stripe can't reach this address, so payments won't show up on their own.</div>
-              Once Crewtavo has a public https address, connect the key again.
+              Once Echo Glass has a public https address, connect the key again.
             </div>
           </div>
         )}

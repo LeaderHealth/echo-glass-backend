@@ -282,7 +282,7 @@ export function ThreadsView({ state }: { state: ChatState | undefined }) {
                 <time className={th.itemTime} dateTime={item.last_reply_at}>{listTime(item.last_reply_at)}</time>
               </span>
               <span className={th.itemBody}>
-                <strong>{root.author?.name ?? "Crewtavo"}</strong>{" "}
+                <strong>{root.author?.name ?? "Echo Glass"}</strong>{" "}
                 {root.deleted_at ? <em>{t("This message was deleted.")}</em> : chatPlainText(root.body, nameFor) || t("Photo")}
               </span>
               <span className={th.itemFoot}>{t.plural(item.replies, { one: "{count} reply", other: "{count} replies" })}</span>

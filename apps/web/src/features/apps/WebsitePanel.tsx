@@ -58,7 +58,7 @@ function FramingBlocked({ site }: { site: WebsiteSite }) {
       <Icon name="info" size={16} />
       <div className="grow">
         <div>{siteName(site)} doesn't let other sites show it, so Website opens your editor in its own tab.</div>
-        To see it inside Crewtavo, whoever looks after your website adds this header to the editor's page, then press <strong>Check again</strong>:
+        To see it inside Echo Glass, whoever looks after your website adds this header to the editor's page, then press <strong>Check again</strong>:
         <div className="app-callout-row"><CodeBlock code={frameHeader()} what="Header" done="Header copied" /></div>
       </div>
     </div>
@@ -84,7 +84,7 @@ function AddressCard({ onSaved }: { onSaved: () => void }) {
   return (
     <Section className={kit.panel} id="app-setup" title="Your website's address">
       <p className={kit.note}>
-        Where you sign in to Sveltia: usually your website with <strong>/admin</strong> at the end. Crewtavo checks the editor is there, then puts <strong>Website</strong> in the menu.
+        Where you sign in to Sveltia: usually your website with <strong>/admin</strong> at the end. Echo Glass checks the editor is there, then puts <strong>Website</strong> in the menu.
       </p>
       <AddressForm onSaved={onSaved} />
     </Section>

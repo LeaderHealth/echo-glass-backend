@@ -53,7 +53,7 @@ export function CalendarFeedCard({ title = t("Your schedule in your phone's cale
         },
         { label: t("New link"), icon: "refresh", onSelect: async () => (await confirm({ title: t("Make a new link?"), body: t("The old link stops working. Add the new one to your calendar."), confirmLabel: t("New link") })) && create.mutate(f.scope) },
         { separator: true },
-        { label: t("Turn off"), icon: "x", danger: true, onSelect: async () => (await confirm({ title: t("Turn off your calendar link?"), body: t("Your calendar stops getting visits from Crewtavo."), confirmLabel: t("Turn off"), danger: true })) && remove.mutate() },
+        { label: t("Turn off"), icon: "x", danger: true, onSelect: async () => (await confirm({ title: t("Turn off your calendar link?"), body: t("Your calendar stops getting visits from Echo Glass."), confirmLabel: t("Turn off"), danger: true })) && remove.mutate() },
       ]
     : null;
 
@@ -61,7 +61,7 @@ export function CalendarFeedCard({ title = t("Your schedule in your phone's cale
     <Section level={level ?? (title === undefined ? 3 : 2)} title={title} action={more && <Menu items={more} label={t("More for your calendar link")} title={t("Your calendar link")} />}>
       <div className="set-stack">
         <p className="set-note">
-          {t("Visits show up in Google, Apple or Outlook Calendar and update on their own. Each calendar app checks for changes on its own schedule, from about an hour to a day (Google is the slowest), so for a change made today, look in Crewtavo. Add it to Google on a computer: Google's phone app can't add calendars.")}
+          {t("Visits show up in Google, Apple or Outlook Calendar and update on their own. Each calendar app checks for changes on its own schedule, from about an hour to a day (Google is the slowest), so for a change made today, look in Echo Glass. Add it to Google on a computer: Google's phone app can't add calendars.")}
         </p>
         {feed.isPending ? (
           <Skeleton height={36} width={360} radius={8} />

@@ -124,7 +124,7 @@ export const invoiceTools = {
   }),
   update_invoice: tool({
     description:
-      "Change an invoice's custom fields (list_custom_fields), by key, or turn late fees off for it (no_late_fee true: the hourly run never adds one; false turns them back on for an invoice that hasn't had one). Its lines change with edit_invoice_lines; its dates, discount and tax rate in Crewtavo, while it's a draft.",
+      "Change an invoice's custom fields (list_custom_fields), by key, or turn late fees off for it (no_late_fee true: the hourly run never adds one; false turns them back on for an invoice that hasn't had one). Its lines change with edit_invoice_lines; its dates, discount and tax rate in Echo Glass, while it's a draft.",
     input: z.object({ invoice_id: z.uuid(), custom_fields: customFieldsArg.custom_fields, no_late_fee: z.boolean().optional(), ...companyArg }),
     area: "invoices",
     run: async (ctx, a) => {
@@ -188,7 +188,7 @@ export const invoiceTools = {
   }),
   send_invoice: tool({
     description:
-      "Send an invoice to the client by email (default) or text, in Crewtavo's usual words, with their link to view and pay it. It goes to the client and their contacts ticked for emails or texts, or to the ones recipients names from the client's own email or phone and their contacts' (get_client, 10 at most). An assistant never sends one to any other address, or to one an assistant put on file (the person sends those from Crewtavo), never with words of its own, and doesn't get the link. A draft becomes sent.",
+      "Send an invoice to the client by email (default) or text, in Echo Glass's usual words, with their link to view and pay it. It goes to the client and their contacts ticked for emails or texts, or to the ones recipients names from the client's own email or phone and their contacts' (get_client, 10 at most). An assistant never sends one to any other address, or to one an assistant put on file (the person sends those from Echo Glass), never with words of its own, and doesn't get the link. A draft becomes sent.",
     input: z.object({ invoice_id: z.uuid(), ...assistantSendSchema.shape, ...companyArg }).strict(),
     area: "invoices",
     run: async (ctx, { invoice_id, company_id: _, ...body }) => {
@@ -204,7 +204,7 @@ export const invoiceTools = {
     run: (ctx, a) => remindInvoices(salesScope(ctx), a.invoice_ids),
   }),
   record_payment: tool({
-    description: "Record a payment the client made outside Crewtavo's online pay page: cash, check, ACH or other, up to the balance due, with an optional tip and a note (a check number). A draft invoice becomes sent. Card payments come in through Stripe. Card refunds are made from the invoice page (Refund) or in Stripe.",
+    description: "Record a payment the client made outside Echo Glass's online pay page: cash, check, ACH or other, up to the balance due, with an optional tip and a note (a check number). A draft invoice becomes sent. Card payments come in through Stripe. Card refunds are made from the invoice page (Refund) or in Stripe.",
     input: z.object({
       invoice_id: z.uuid(),
       amount: z.number().positive().max(1e8),

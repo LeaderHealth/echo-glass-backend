@@ -280,7 +280,7 @@ function TemplateEditor({ row, rows, onSelect }: { row: TemplateRow | null; rows
               {/* The fold's own heading says it: the name is for the switch. */}
               <span className="sr-only" id="letterhead-kind">Letterhead</span>
               <div className="segmented" role="group" aria-labelledby="letterhead-kind" style={{ justifySelf: "start" }}>
-                <button type="button" aria-pressed={t.letterhead === "built_in"} onClick={() => set("letterhead", "built_in")}>Crewtavo's</button>
+                <button type="button" aria-pressed={t.letterhead === "built_in"} onClick={() => set("letterhead", "built_in")}>Echo Glass's</button>
                 <button type="button" aria-pressed={t.letterhead === "custom"} onClick={() => set("letterhead", "custom")}>Your own</button>
               </div>
             </div>
@@ -292,7 +292,7 @@ function TemplateEditor({ row, rows, onSelect }: { row: TemplateRow | null; rows
                 onChange={(pictures) => setT((prev) => ({ ...prev, letterhead: "custom", letterhead_header: pictures.header, letterhead_footer: pictures.footer }))}
               />
             )}
-            {own.footer && builtInTop && <p className={styles.note}>Your letterhead has no top, so Crewtavo's header prints at the top of the first page, in the style below.</p>}
+            {own.footer && builtInTop && <p className={styles.note}>Your letterhead has no top, so Echo Glass's header prints at the top of the first page, in the style below.</p>}
 
             {builtInTop && (
               <>

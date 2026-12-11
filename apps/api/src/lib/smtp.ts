@@ -292,7 +292,7 @@ function explain(step: string, reply: { code: number; text: string }, settings: 
 
 /** A mail server on a private network that whoever runs this server hasn't allowed (smtpReach). */
 export const privateServer = (host: string) =>
-  `${host} is on a private network, and Crewtavo only sends through mail servers on the internet. Use your email provider's server name, like smtp.gmail.com. If it's your own mail server, whoever runs Crewtavo can allow it with the CREWTAVO_SMTP_PRIVATE_HOSTS setting.`;
+  `${host} is on a private network, and Echo Glass only sends through mail servers on the internet. Use your email provider's server name, like smtp.gmail.com. If it's your own mail server, whoever runs Echo Glass can allow it with the CREWTAVO_SMTP_PRIVATE_HOSTS setting.`;
 
 /**
  * Connect, sign in, and (unless `message` is null, which only checks the sign-in) send one message.

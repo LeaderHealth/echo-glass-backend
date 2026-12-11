@@ -162,7 +162,7 @@ export function TeamSettings() {
             <strong>{name}</strong>
             {me && <span className="chip">You</span>}
             {/* Their own choice of language (Settings → Profile → Language): their screens and notices are in it. */}
-            {languageChoice() && m.profile?.locale === "es" && <span className="chip" title="Uses Crewtavo in Spanish">Español</span>}
+            {languageChoice() && m.profile?.locale === "es" && <span className="chip" title="Uses Echo Glass in Spanish">Español</span>}
           </div>
           <MetaLine
             className={styles.meta}
@@ -283,7 +283,7 @@ function storageLink(usage: StoragePerson | undefined): string {
 /** The changer's own password, for anything that gives admin access (the API checks it with confirmPassword). */
 export function YourPassword({ value, onChange, autoFocus }: { value: string; onChange: (password: string) => void; autoFocus?: boolean }) {
   return (
-    <Field label="Your Crewtavo password" hint={PASSWORD_HINT} requiredMessage="Enter your password to give someone admin access.">
+    <Field label="Your Echo Glass password" hint={PASSWORD_HINT} requiredMessage="Enter your password to give someone admin access.">
       <input className="input" type="password" value={value} onChange={(e) => onChange(e.target.value)} autoComplete="current-password" maxLength={200} required autoFocus={autoFocus} />
     </Field>
   );

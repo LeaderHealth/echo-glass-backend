@@ -571,7 +571,7 @@ function PinsDialog({ open, channel, ctx, onClose }: { open: boolean; channel: C
         <div className={s.pinList}>
           {pins.data?.map((m) => (
             <button key={m.id} type="button" className={s.pinItem} onClick={() => { ctx.onJumpTo(m.id); onClose(); }}>
-              <span className={s.pinWho}><strong>{m.author?.name ?? "Crewtavo"}</strong> · {dayLabel(m.created_at)}, {timeLabel(m.created_at)}</span>
+              <span className={s.pinWho}><strong>{m.author?.name ?? "Echo Glass"}</strong> · {dayLabel(m.created_at)}, {timeLabel(m.created_at)}</span>
               <div className={s.body}>{m.body ? <MessageText body={m.body} ctx={ctx} /> : m.attachments.length ? attachmentLabel(m.attachments[0]!) : t("Job")}</div>
             </button>
           ))}

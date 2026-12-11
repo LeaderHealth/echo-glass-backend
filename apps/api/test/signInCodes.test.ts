@@ -364,7 +364,7 @@ describe("asking for a code by text", () => {
       {
         To: "+15405550101",
         From: "+15405550000",
-        Body: `${code} is your sign-in code for Oscar Roofing on Crewtavo. It runs out in 10 minutes. If you didn't ask for it, ignore this text.`,
+        Body: `${code} is your sign-in code for Oscar Roofing. It runs out in 10 minutes. If you didn't ask for it, ignore this text.`,
       },
     ]);
     expect(code).toMatch(/^\d{6}$/);
@@ -403,7 +403,7 @@ describe("asking for a code by text", () => {
     const sent = serve(world);
     expect(await (await ask("540-555-0177")).json()).toEqual({ sent: true });
     await vi.waitFor(() => expect(sent.texts()).toHaveLength(2));
-    const [oscars, papas] = ["Oscar Roofing", "Papa Paving"].map((name) => sent.texts().find((t) => t.Body!.includes(`for ${name} on Crewtavo`))!.Body!.slice(0, 6));
+    const [oscars, papas] = ["Oscar Roofing", "Papa Paving"].map((name) => sent.texts().find((t) => t.Body!.includes(`for ${name}`))!.Body!.slice(0, 6));
     expect(oscars).toMatch(/^\d{6}$/);
     expect(papas).not.toBe(oscars);
     // One ask: a code for each sign-in, each tied to its own account.
@@ -734,7 +734,7 @@ describe("asking for a code by email", () => {
         to: ["al@apex.test"],
         reply_to: "office@oscar.test",
         subject: "Your sign-in code for Oscar Roofing",
-        text: `Hi Al,\n\nHere's your code to sign in to Oscar Roofing on Crewtavo:\n\n${code}\n\nIt runs out in 10 minutes. If you didn't ask for it, ignore this email.\n\nThanks,\nOscar Roofing`,
+        text: `Hi Al,\n\nHere's your code to sign in to Oscar Roofing:\n\n${code}\n\nIt runs out in 10 minutes. If you didn't ask for it, ignore this email.\n\nThanks,\nOscar Roofing`,
       }),
     ]);
     // The code is shown large, on its own.

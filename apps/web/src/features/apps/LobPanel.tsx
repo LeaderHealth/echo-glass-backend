@@ -84,7 +84,7 @@ export function LobPanel({ app, onChanged }: { app: AppRow; onChanged: () => voi
               <p className={kit.note}>No account yet? Sign up at lob.com first. Mailing for real needs a payment method in Lob.</p>
             </Step>
             <Step>Copy the <strong>secret</strong> key: the test one starts with <code>test_</code>, the live one with <code>live_</code>. Not the publishable key.</Step>
-            <Step>Paste it here. Crewtavo checks it with Lob before saving, at no cost.</Step>
+            <Step>Paste it here. Echo Glass checks it with Lob before saving, at no cost.</Step>
           </Steps>
         )}
         <form className="stack-sm" onSubmit={(e: FormEvent) => { e.preventDefault(); if (typed.length >= 10) save.mutate(); }}>

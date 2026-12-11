@@ -150,7 +150,7 @@ function ConnectForm({ twilio, changing, onSaved, onCancel }: { twilio: boolean;
           <T text="In Quo, open <b>Workspace Settings → API</b> and click <b>Generate API key</b>. A workspace owner or admin can. Name it so you'll know it later, like crewtavo." b={bold} />
         </Step>
         <Step>
-          <span>{t("Copy the key, paste it here and check it. Crewtavo asks Quo for your numbers, at no cost.")}</span>
+          <span>{t("Copy the key, paste it here and check it. Echo Glass asks Quo for your numbers, at no cost.")}</span>
           <form className="stack-sm" onSubmit={(e: FormEvent) => { e.preventDefault(); if (key.trim()) check.mutate(); }}>
             <Field label={t("Quo API key")} hint={t("Kept encrypted and never shown again.")}>
               <div className={kit.pasteRow}>
@@ -334,7 +334,7 @@ function DeliveriesSection({ quo }: { quo: QuoState }) {
       {state === "unreachable" && (
         <div className="callout callout-info" role="note">
           <Icon name="info" size={16} />
-          <div className="grow">{t("Quo only sends replies and calls to a public https address, and this Crewtavo doesn't have one yet. Texts still go out from your Quo number.")}</div>
+          <div className="grow">{t("Quo only sends replies and calls to a public https address, and this workspace doesn't have one yet. Texts still go out from your Quo number.")}</div>
         </div>
       )}
       {state === "problem" && (
@@ -351,7 +351,7 @@ function DeliveriesSection({ quo }: { quo: QuoState }) {
         <div className="callout callout-warning" role="alert">
           <Icon name="alert" size={16} />
           <div className={`grow ${kit.calloutBody}`}>
-            <div>{t("This Crewtavo's address changed")}</div>
+            <div>{t("This workspace's address changed")}</div>
             <span>{t("Quo still sends replies and calls to the old one. Update it in Quo to have them come here.")}</span>
             <div className={kit.actions}><Button size="sm" variant="primary" loading={setUp.isPending} onClick={() => setUp.mutate()}>{t("Update in Quo")}</Button></div>
           </div>
@@ -401,7 +401,7 @@ function DeliveriesSection({ quo }: { quo: QuoState }) {
       <Fold summary={t("The address Quo sends to")}>
         <CodeRow value={quo.webhook.url} name={t("Address for Quo's deliveries")} done={t("Address copied")} />
         <p className={kit.note}>
-          <T text="Crewtavo sets this up in Quo for you, as a webhook named Crewtavo under <b>Settings → Webhooks</b>. Don't add it there yourself: Quo signs what it sends with a key only the webhook Crewtavo made knows." b={bold} />
+          <T text="Echo Glass sets this up in Quo for you, as a webhook named Echo Glass under <b>Settings → Webhooks</b>. Don't add it there yourself: Quo signs what it sends with a key only the webhook Echo Glass made knows." b={bold} />
         </p>
       </Fold>
     </Section>
@@ -433,7 +433,7 @@ function SwitchesSection({ quo }: { quo: QuoState }) {
         checked={quiet}
         disabled={save.isPending}
         onChange={(on) => save.mutate({ quiet: on })}
-        hint={t("Reminders, on-my-way texts and other texts Crewtavo sends by itself go to Quo's Done view, unless the person texted you in the last 3 days, so a question waiting for an answer stays in your inbox. A reply reopens the conversation.")}
+        hint={t("Reminders, on-my-way texts and other texts Echo Glass sends by itself go to Quo's Done view, unless the person texted you in the last 3 days, so a question waiting for an answer stays in your inbox. A reply reopens the conversation.")}
       />
       <FormError error={save.error} />
     </Section>

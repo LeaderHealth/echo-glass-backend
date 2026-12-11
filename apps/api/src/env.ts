@@ -168,7 +168,7 @@ export function readEnv(source: object): Env {
   if (env.NODE_ENV === "production") {
     for (const name of STAND_INS) {
       if (!env[name]) continue;
-      console.warn(`${name} is ignored in a production build: Crewtavo talks to the real services.`);
+      console.warn(`${name} is ignored in a production build: Echo Glass talks to the real services.`);
       delete env[name];
     }
   }

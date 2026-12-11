@@ -59,7 +59,7 @@ export function OllamaPanel({ app, onSaved }: { app: AppRow; onSaved: () => void
           </label>
         </fieldset>
         {where === "own" && (
-          <Field label="Address" hint="Where Ollama answers, as the server Crewtavo runs on reaches it. Ollama's own port is 11434.">
+          <Field label="Address" hint="Where Ollama answers, as the server Echo Glass runs on reaches it. Ollama's own port is 11434.">
             <input className="input" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="192.168.1.20:11434" value={address} maxLength={300} onChange={(e) => { setAddress(e.target.value); save.reset(); }} />
           </Field>
         )}
@@ -77,7 +77,7 @@ export function OllamaPanel({ app, onSaved }: { app: AppRow; onSaved: () => void
       </form>
       {where === "own" ? (
         <p className={kit.note}>
-          The address has to be one Crewtavo's server can reach: an Ollama on your desk isn't reachable from a Crewtavo hosted somewhere else. On your own network (localhost, 192.168.x.x), whoever runs Crewtavo allows the address first, with the CREWTAVO_OLLAMA_PRIVATE_HOSTS setting. The Assistant gives a model about 150 tools to work with, so it needs a model that can use tools and a computer with room for a long conversation: larger models answer better.
+          The address has to be one Echo Glass's server can reach: an Ollama on your desk isn't reachable from an app hosted somewhere else. On your own network (localhost, 192.168.x.x), whoever runs Echo Glass allows the address first, with the CREWTAVO_OLLAMA_PRIVATE_HOSTS setting. The Assistant gives a model about 150 tools to work with, so it needs a model that can use tools and a computer with room for a long conversation: larger models answer better.
         </p>
       ) : (
         <p className={kit.note}>The Assistant offers Ollama's cloud models that can use tools. What it looks up to answer someone goes to Ollama, and stays held to that person's role.</p>

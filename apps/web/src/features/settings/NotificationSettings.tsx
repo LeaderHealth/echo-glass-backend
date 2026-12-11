@@ -132,16 +132,16 @@ export function NotificationSettings({ phone }: { phone: string | null }) {
   return (
     <>
     {canInstall && (
-      <Section level={3} title={t("Crewtavo app")}>
+      <Section level={3} title={t("Echo Glass app")}>
         <div className="set-stack">
-          <p className="set-note">{t("Install Crewtavo on this device. It opens in its own window, from your home screen or app list, like any other app.")}</p>
+          <p className="set-note">{t("Install Echo Glass on this device. It opens in its own window, from your home screen or app list, like any other app.")}</p>
           <InstallAppButton style={{ justifySelf: "start" }} />
         </div>
       </Section>
     )}
     <Section level={3} title={t("Notifications")}>
       <div className="set-stack">
-        <p className="set-note">{t("The bell shows everything. Choose what also reaches you when you're not in Crewtavo.")}</p>
+        <p className="set-note">{t("The bell shows everything. Choose what also reaches you when you're not in Echo Glass.")}</p>
         <PushRow state={push.data} sub={pushSub} busy={pushToggle.isPending} onToggle={(on) => pushToggle.mutate(on)} onTest={() => test.mutate()} testing={test.isPending} />
         <FormError error={pushToggle.error} />
 
@@ -189,7 +189,7 @@ export function NotificationSettings({ phone }: { phone: string | null }) {
         {isSub(session)
           ? !available("email") && (
             <p className="set-note">
-              {session.config.features.email ? t("Ask {company} to add your email to get these by email.", { company: session.company.name }) : t("{company} doesn't send email from Crewtavo yet.", { company: session.company.name })}
+              {session.config.features.email ? t("Ask {company} to add your email to get these by email.", { company: session.company.name }) : t("{company} doesn't send email from Echo Glass yet.", { company: session.company.name })}
             </p>
           )
           : !session.config.features.email && <p className="set-note">{t("Email needs the company's email connected (Settings → Email).")}</p>}
@@ -219,7 +219,7 @@ function PushRow({ state, sub, busy, testing, onToggle, onTest }: {
         <Icon name="phone" size={16} />
         <div className="grow">
           <div>{t("Get notifications on this iPhone")}</div>
-          <T text="Tap the Share button, choose <b>Add to Home Screen</b>, then open Crewtavo from your Home Screen and turn notifications on here." b={(s) => <strong>{s}</strong>} />
+          <T text="Tap the Share button, choose <b>Add to Home Screen</b>, then open Echo Glass from your Home Screen and turn notifications on here." b={(s) => <strong>{s}</strong>} />
           {sub?.note && <> {sub.note}</>}
         </div>
       </div>
@@ -230,7 +230,7 @@ function PushRow({ state, sub, busy, testing, onToggle, onTest }: {
     return (
       <div className="callout callout-warning">
         <Icon name="bell" size={16} />
-        <div className="grow">{t("Notifications are blocked for Crewtavo in this browser. Allow them in the browser's site settings, then come back here.")}</div>
+        <div className="grow">{t("Notifications are blocked for Echo Glass in this browser. Allow them in the browser's site settings, then come back here.")}</div>
       </div>
     );
   }

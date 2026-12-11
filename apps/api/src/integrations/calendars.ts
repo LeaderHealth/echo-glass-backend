@@ -100,7 +100,7 @@ export async function fetchIcs(link: string | URL): Promise<string> {
   let url = typeof link === "string" ? normalizeLink(link) : link;
   for (let hop = 0; hop < 5; hop++) {
     if (privateHost(url)) throw new CalendarError(PRIVATE);
-    const headers: Record<string, string> = { Accept: "text/calendar, text/plain;q=0.9, */*;q=0.5", "Accept-Encoding": "gzip, br", "User-Agent": "Crewtavo calendar sync" };
+    const headers: Record<string, string> = { Accept: "text/calendar, text/plain;q=0.9, */*;q=0.5", "Accept-Encoding": "gzip, br", "User-Agent": "Echo Glass calendar sync" };
     const target = new URL(url);
     // A link with a name and password in it (some self-hosted calendars) signs in with them.
     if (target.username || target.password) {
@@ -442,10 +442,10 @@ export const googleEventId = (visitId: string) => `ctv${visitId.replace(/-/g, ""
 /** Make the "<Company> (Crewtavo)" calendar in the connected account. Returns its ID. */
 export async function createVisitsCalendar(env: Env, admin: Db, companyId: string): Promise<{ id: string; name: string }> {
   const { data: company } = await admin.from("companies").select("name, timezone").eq("id", companyId).single();
-  const name = clip(`${company?.name ?? "Crewtavo"} visits`, 80);
+  const name = clip(`${company?.name ?? "Echo Glass"} visits`, 80);
   const created = (await gcal(env, admin, companyId, "POST", "/calendars", {
     summary: name,
-    description: "Visits from Crewtavo, kept up to date as the schedule changes. Changes made here aren't copied back.",
+    description: "Visits from Echo Glass, kept up to date as the schedule changes. Changes made here aren't copied back.",
     timeZone: company?.timezone ?? "UTC",
   }))!;
   return { id: String(created.id), name };
@@ -501,7 +501,7 @@ export async function pushVisit(env: Env, admin: Db, companyId: string, calendar
   const body = {
     summary: visit.status === "completed" ? `✓ ${visit.title}` : visit.title,
     location: place ? [place.line1, place.city, [place.region, place.postal_code].filter(Boolean).join(" ")].filter(Boolean).join(", ") : undefined,
-    description: [job?.client?.display_name, job ? `Job #${job.number}` : null, crew ? `Crew: ${crew.name}` : null, visit.notes, link ? `Open in Crewtavo: ${link}` : null]
+    description: [job?.client?.display_name, job ? `Job #${job.number}` : null, crew ? `Crew: ${crew.name}` : null, visit.notes, link ? `Open in Echo Glass: ${link}` : null]
       .filter(Boolean)
       .join("\n"),
     start: timed ? { dateTime: visit.starts_at } : { date: visit.scheduled_on },
@@ -511,7 +511,7 @@ export async function pushVisit(env: Env, admin: Db, companyId: string, calendar
     // The calendar is a mirror of the schedule; reminders for every visit would be noise.
     reminders: { useDefault: false, overrides: [] },
     extendedProperties: { private: { crewtavo_visit: visit.id } },
-    ...(link ? { source: { title: "Crewtavo", url: link } } : {}),
+    ...(link ? { source: { title: "Echo Glass", url: link } } : {}),
   };
 
   try {

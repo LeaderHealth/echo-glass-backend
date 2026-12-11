@@ -77,7 +77,7 @@ export function WorksheetsCard({ quoteId, editable, level = 2, flush }: { quoteI
                     </span>
                   )}
                   {/* Profit inside the prices reads as no margin everywhere else in Crewtavo. */}
-                  {saved?.input.profit.by === "none" && <span>Profit is in the prices on this one, where Crewtavo can't see it, so its margin shows as 0% (or just what the minimum charge adds).</span>}
+                  {saved?.input.profit.by === "none" && <span>Profit is in the prices on this one, where Echo Glass can't see it, so its margin shows as 0% (or just what the minimum charge adds).</span>}
                   {w.notes && <span className={styles.worksheetNotes}>{w.notes}</span>}
                 </span>
               }

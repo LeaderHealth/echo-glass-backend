@@ -165,7 +165,7 @@ export function EmailSettings() {
           {!canChange && <p className={`set-note ${styles.gap}`}>{OWNERS_ONLY}</p>}
           {askDisconnect && (
             <DisconnectWithPassword
-              body={fallback === "server" ? "Emails will go out from the address whoever installed Crewtavo set up." : "Quotes, invoices and invites won't be emailed until you connect a mailbox again. You can still copy their links."}
+              body={fallback === "server" ? "Emails will go out from the address whoever installed Echo Glass set up." : "Quotes, invoices and invites won't be emailed until you connect a mailbox again. You can still copy their links."}
               busy={disconnect.isPending}
               error={disconnect.error}
               onDisconnect={(password) => disconnect.mutate(password)}
@@ -190,7 +190,7 @@ export function EmailSettings() {
           <div className="grow">
             {fallback === "dev"
               ? `Test mode: until ${canChange ? "you connect" : "an owner connects"} a mailbox, emails go to the local Mailpit inbox.`
-              : `Until ${canChange ? "you connect" : "an owner connects"} a mailbox, emails go out from the address whoever installed Crewtavo set up.`}
+              : `Until ${canChange ? "you connect" : "an owner connects"} a mailbox, emails go out from the address whoever installed Echo Glass set up.`}
           </div>
         </div>
       )}
@@ -215,7 +215,7 @@ function DisconnectWithPassword({ body, busy, error, onDisconnect, onClose }: { 
         }}
       >
         <p className="set-note">{body}</p>
-        <Field label="Your Crewtavo password" hint={PASSWORD_HINT}>
+        <Field label="Your Echo Glass password" hint={PASSWORD_HINT}>
           <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" maxLength={200} required autoFocus />
         </Field>
         <FormError error={error} />
@@ -307,7 +307,7 @@ function ConnectForm({ existing, onRailway, onSaved, onCancel }: { existing: Mai
           <div className={styles.providers}>
             {MAIL_PRESETS.filter((p) => !p.recommended).map((p) => <ProviderButton key={p.id} preset={p} pressed={presetId === p.id} onChoose={choose} />)}
           </div>
-          {onRailway && <p className="set-note">Crewtavo is running on Railway. Railway's trial and Hobby plans block sending from a mailbox, so choose Resend unless you're on Railway Pro.</p>}
+          {onRailway && <p className="set-note">Echo Glass is running on Railway. Railway's trial and Hobby plans block sending from a mailbox, so choose Resend unless you're on Railway Pro.</p>}
         </div>
       </Section>
 
@@ -389,7 +389,7 @@ function ConnectForm({ existing, onRailway, onSaved, onCancel }: { existing: Mai
             </>
           )}
 
-          <Field label="Your Crewtavo password" hint={PASSWORD_HINT}>
+          <Field label="Your Echo Glass password" hint={PASSWORD_HINT}>
             <input className="input" type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required maxLength={200} autoComplete="current-password" />
           </Field>
 

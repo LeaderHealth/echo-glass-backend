@@ -364,7 +364,7 @@ export async function createQuoWebhook(
         url: input.url,
         events: [...QUO_TEXT_EVENTS, ...(input.calls ? QUO_CALL_EVENTS : [])],
         resourceIds: [input.phoneNumberId],
-        label: "Crewtavo",
+        label: "Echo Glass",
       },
     },
     fetcher,

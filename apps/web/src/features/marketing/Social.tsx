@@ -340,7 +340,7 @@ function WherePosts({ state }: { state: SocialState }) {
           </p>
         ) : <p className={styles.note}>{google.message} Ask an owner or admin to look at it in Apps.</p>)}
         {!state.images_public && (
-          <p className={styles.note}>Crewtavo's address isn't public, so Meta and Google can't fetch photos or review cards from it. Words alone can still post, and Share elsewhere works for the rest.</p>
+          <p className={styles.note}>Echo Glass's address isn't public, so Meta and Google can't fetch photos or review cards from it. Words alone can still post, and Share elsewhere works for the rest.</p>
         )}
       </div>
     </Section>
@@ -436,7 +436,7 @@ function AutoPosts({ state, timeZone }: { state: SocialState; timeZone: string }
         </fieldset>
         {!NETWORKS.some(ready) && !paused && <p className={styles.note}>Connect Facebook & Instagram or Google Business Profile first.</p>}
         {/* Why isn't said twice: Where it posts, just before this, says it. */}
-        {!state.images_public && <p className={styles.note}>Automatic posts need Crewtavo's address to be public.</p>}
+        {!state.images_public && <p className={styles.note}>Automatic posts need Echo Glass's address to be public.</p>}
         {last && <p className={styles.note}>They need one place to post. To stop them, turn them off.</p>}
         <FormError error={save.error} />
       </div>

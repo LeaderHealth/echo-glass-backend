@@ -26,7 +26,7 @@ export function CalendarSettings() {
   return (
     <>
       <Section level={3} title="Calendars on your schedule" count={list.length || undefined}>
-        <p className="set-note">Their events show next to your visits, and busy time counts in Find a time. Changes here only affect Crewtavo.</p>
+        <p className="set-note">Their events show next to your visits, and busy time counts in Find a time. Changes here only affect Echo Glass.</p>
         {calendars.isPending ? (
           <RowsSkeleton rows={2} />
         ) : calendars.error ? (
@@ -43,7 +43,7 @@ export function CalendarSettings() {
       </Section>
 
       <Section level={3} title="Calendars that stay up to date">
-        <p className="set-note">Add a calendar by its link and Crewtavo reads it again every 15 minutes. No sign-in or setup needed.</p>
+        <p className="set-note">Add a calendar by its link and Echo Glass reads it again every 15 minutes. No sign-in or setup needed.</p>
         <ul className={`rel ${styles.liveApps}`} role="list">
           {LIVE.map((app) => (
             // A phone draws its own chevron on a row that opens something.

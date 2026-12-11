@@ -127,7 +127,7 @@ export async function hostingOverview(env: Env, admin: Db, companyId: string, { 
   const cached = cache.get(companyId);
   if (!fresh && cached && now.getTime() - cached.at < CACHE_MS) return cached.overview;
   const access = await railwayAccess(env, admin, companyId);
-  if (!access) throw new HttpError(409, "Connect Railway to see what Crewtavo costs.");
+  if (!access) throw new HttpError(409, "Connect Railway to see what Echo Glass costs.");
   const read = await readHosting(env, access, now);
   // Settings → Storage's default limit follows the plan and the storage service's volume (services/storageUsage.ts).
   const volume = read.disks.find((d) => d.kind === "volume" && d.service === "storage" && d.sizeGb);
@@ -271,7 +271,7 @@ export function hostingWarnings(o: Omit<HostingOverview, "warnings">, { backend 
         key: `trial-${step}`,
         level: left <= 3 ? "urgent" : "warning",
         title: left <= 0 ? "Your Railway trial ends today" : `Your Railway trial ends in about ${plural(left, "day")}`,
-        body: "Crewtavo stops when it does. To keep it running, choose Railway's Hobby plan: $5 a month, including $5 of usage.",
+        body: "Echo Glass stops when it does. To keep it running, choose Railway's Hobby plan: $5 a month, including $5 of usage.",
         action: "upgrade",
       });
     }
@@ -281,14 +281,14 @@ export function hostingWarnings(o: Omit<HostingOverview, "warnings">, { backend 
         key: "trial-credit",
         level: "urgent",
         title: "Your Railway trial credit is almost used up",
-        body: `About ${money(trial.creditLeft)} of the $5 is left${days !== null ? `, about ${plural(days, "day")} at this rate` : ""}. Crewtavo stops when it runs out, so choose Railway's Hobby plan before then.`,
+        body: `About ${money(trial.creditLeft)} of the $5 is left${days !== null ? `, about ${plural(days, "day")} at this rate` : ""}. Echo Glass stops when it runs out, so choose Railway's Hobby plan before then.`,
         action: "upgrade",
       });
     }
   }
 
   if (plan === "free") {
-    warnings.push({ key: "free", level: "warning", title: "Crewtavo is on Railway's Free plan", body: "Free allows 3 services and one small volume, fewer than Crewtavo's 5 services and 2 volumes, and Railway stops it once the month's $5 of usage runs out. Choose the Hobby plan ($5 a month, including $5 of usage) to keep it running.", action: "upgrade" });
+    warnings.push({ key: "free", level: "warning", title: "Echo Glass is on Railway's Free plan", body: "Free allows 3 services and one small volume, fewer than Echo Glass's 5 services and 2 volumes, and Railway stops it once the month's $5 of usage runs out. Choose the Hobby plan ($5 a month, including $5 of usage) to keep it running.", action: "upgrade" });
   }
 
   const forecast = o.project?.forecast ?? null;
@@ -300,7 +300,7 @@ export function hostingWarnings(o: Omit<HostingOverview, "warnings">, { backend 
         key: `over:${period}`,
         level: "warning",
         title: `About ${money(forecast)} of Railway usage this month`,
-        body: `That's ${money(over)} more than the ${money(included)} ${name} includes, so Railway adds about ${money(over)} to the ${money(price)} plan. Settings → Hosting in Crewtavo shows what's using it.`,
+        body: `That's ${money(over)} more than the ${money(included)} ${name} includes, so Railway adds about ${money(over)} to the ${money(price)} plan. Settings → Hosting in Echo Glass shows what's using it.`,
         action: null,
       });
     }
@@ -316,7 +316,7 @@ export function hostingWarnings(o: Omit<HostingOverview, "warnings">, { backend 
       key: `disk:${disk.service}:${full >= 0.95 ? 95 : 85}`,
       level: full >= 0.95 ? "urgent" : "warning",
       title: `${label} storage is ${Math.floor(full * 100)}% full`,
-      body: `${disk.usedGb} of ${disk.sizeGb} GB is used. When it's full, Crewtavo can't save anything new there. Make the volume on the ${disk.service} service bigger in Railway; Hobby volumes go up to 5 GB, and Pro goes much higher.${
+      body: `${disk.usedGb} of ${disk.sizeGb} GB is used. When it's full, Echo Glass can't save anything new there. Make the volume on the ${disk.service} service bigger in Railway; Hobby volumes go up to 5 GB, and Pro goes much higher.${
         disk.service === "storage" ? " Or move photos and files to a Railway bucket, which grows as it fills, from Settings → Hosting." : ""
       }`,
       action: "project",
@@ -344,7 +344,7 @@ export function sentWarnings(o: Pick<HostingOverview, "period" | "sent">): Hosti
     warnings.push({
       key: `sent:${period}`,
       level: "warning",
-      title: `Crewtavo is on track to send about ${gbText(sent.forecast)} this month`,
+      title: `Echo Glass is on track to send about ${gbText(sent.forecast)} this month`,
       body: `That's about ${money(sent.forecast * price)} of Railway usage, at ${money(price)} for each GB sent to people's phones and browsers. ${shared} If that's more than your team and clients use, check what's shared by link.`,
       action: null,
     });
@@ -355,7 +355,7 @@ export function sentWarnings(o: Pick<HostingOverview, "period" | "sent">): Hosti
     warnings.push({
       key: `sent-jump:${period}`,
       level: "warning",
-      title: "Crewtavo sent far more data than usual in the last day",
+      title: "Echo Glass sent far more data than usual in the last day",
       body: `About ${gbText(perDay)} in the last day${times ? `, ${times} times its usual ${gbText(usualPerDay)} a day this month` : ""}. Railway charges ${money(price)} for each GB, so at that rate it's about ${money(perDay * price * 30)} a month. ${shared} If nobody expected that, check what's shared by link.`,
       action: null,
     });
@@ -387,8 +387,8 @@ export function bucketTip(o: Pick<HostingOverview, "plan" | "disks">, backend: S
 const LAPSED: HostingWarning = {
   key: "lapsed",
   level: "urgent",
-  title: "Crewtavo lost its Railway connection",
-  body: "Log in with Railway again in Settings → Hosting, so Crewtavo can warn you before your Railway trial runs out or the bill goes over your plan.",
+  title: "Echo Glass lost its Railway connection",
+  body: "Log in with Railway again in Settings → Hosting, so Echo Glass can warn you before your Railway trial runs out or the bill goes over your plan.",
   action: null,
 };
 

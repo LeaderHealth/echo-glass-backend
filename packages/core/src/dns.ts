@@ -277,7 +277,7 @@ export function providerById(id: string | null | undefined): DnsProvider {
 /** Cloudflare's "create token" page, filled in: Zone read and DNS edit, named Crewtavo. */
 export function cloudflareTokenUrl(): string {
   const permissions = JSON.stringify([{ key: "dns", type: "edit" }, { key: "zone", type: "read" }]);
-  return `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${encodeURIComponent(permissions)}&accountId=*&zoneId=all&name=Crewtavo`;
+  return `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${encodeURIComponent(permissions)}&accountId=*&zoneId=all&name=Echo%20Glass`;
 }
 
 /**

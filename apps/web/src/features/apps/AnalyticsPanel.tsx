@@ -60,7 +60,7 @@ export function useAnalyticsSwitch() {
   const turnOff = async () => {
     const ok = await confirm({
       title: "Uninstall Website Analytics?",
-      body: "Crewtavo stops counting visits to your website right away. Everything counted so far is kept, and shows in Marketing again if you install it again. The line on your website does nothing until then.",
+      body: "Echo Glass stops counting visits to your website right away. Everything counted so far is kept, and shows in Marketing again if you install it again. The line on your website does nothing until then.",
       confirmLabel: "Uninstall",
       danger: true,
     });
@@ -82,7 +82,7 @@ const BUILDERS: Builder[] = [
     label: "Wix",
     steps: [
       <>In your site's dashboard, go to <strong>Settings</strong>, then <strong>Custom Code</strong> (under Development &amp; integrations).</>,
-      <>Click <strong>+ Add Custom Code</strong> at the top right and paste the line. Name it Crewtavo.</>,
+      <>Click <strong>+ Add Custom Code</strong> at the top right and paste the line. Name it Echo Glass.</>,
       <>Under <strong>Add Code to Pages</strong>, choose <strong>All pages</strong> and <strong>Load code once</strong>. Under <strong>Place Code in</strong>, choose <strong>Head</strong>.</>,
       <>Click <strong>Apply</strong>.</>,
     ],
@@ -117,13 +117,13 @@ const BUILDERS: Builder[] = [
       <>Paste the line for GoDaddy below into <strong>Custom Code</strong>. On each other page, change <code className={kit.code}>data-page="/"</code> to that page's address, like <code className={kit.code}>"/services"</code>.</>,
       <>Publish.</>,
     ],
-    note: <>GoDaddy runs custom code in a box of its own, so Crewtavo can't see where these visitors came from. Pages and visitors still count.</>,
+    note: <>GoDaddy runs custom code in a box of its own, so Echo Glass can't see where these visitors came from. Pages and visitors still count.</>,
   },
   { id: "developer", label: "Built by a developer" },
   {
     id: "google-sites",
     label: "Google Sites",
-    note: <>Google Sites doesn't let a website add its own code to its pages, so Crewtavo can't count its visits. The booking form still works on it.</>,
+    note: <>Google Sites doesn't let a website add its own code to its pages, so Echo Glass can't count its visits. The booking form still works on it.</>,
   },
   {
     id: "other",
@@ -228,7 +228,7 @@ export function AnalyticsPanel() {
       </Section>
 
       <Section id="app-setup" title="Put this line on your website" className={kit.panel}>
-        <p className={kit.text}>It goes on every page, in the part of the page called the head. It loads from your own Crewtavo, uses no cookies and keeps nothing that tells who a visitor is.</p>
+        <p className={kit.text}>It goes on every page, in the part of the page called the head. It loads from your own workspace, uses no cookies and keeps nothing that tells who a visitor is.</p>
         <CodeRow value={line} name={builder.id === "godaddy" ? "The line for GoDaddy" : "The line to paste"} done="Line copied" />
         <Field label="Your website is on" className={styles.builder}>
           <Select className="select" value={builder.id} onChange={(e) => setBuilderId(e.target.value)}>
@@ -244,7 +244,7 @@ export function AnalyticsPanel() {
       </Section>
 
       <Section title="Check your website" className={kit.panel}>
-        <p className={kit.note}>After you publish, Crewtavo opens your home page and looks for the line. Once it finds it, only that website's pages count, so a copy of your site somewhere else doesn't add to your numbers.</p>
+        <p className={kit.note}>After you publish, Echo Glass opens your home page and looks for the line. Once it finds it, only that website's pages count, so a copy of your site somewhere else doesn't add to your numbers.</p>
         <form className={styles.check} onSubmit={submit}>
           <input className="input" type="text" inputMode="url" autoComplete="url" spellCheck={false} placeholder="greenlawn.com" aria-label="Your website's address" value={site} onChange={(e) => { setSite(e.target.value); check.reset(); }} />
           <Button type="submit" variant={working ? "secondary" : "primary"} icon="refresh" loading={check.isPending}>Check</Button>

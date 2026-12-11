@@ -271,7 +271,7 @@ async function textWentOut(admin: Db, account: QuoAccount, event: QuoEvent, wait
   if (!found.kept.length && fresh && (found.awaited || !found.sent)) {
     await wait(3000);
     found = await ours();
-    if (found.awaited && !found.kept.length) throw new Error("Quo reported on a text Crewtavo hasn't saved yet. Quo will send the report again.");
+    if (found.awaited && !found.kept.length) throw new Error("Quo reported on a text Echo Glass hasn't saved yet. Quo will send the report again.");
   }
   if (found.kept.length) {
     for (const row of found.kept) {

@@ -142,7 +142,7 @@ function IntuitSteps({ app }: { app: AppRow }) {
   return (
     <Steps>
       <Step>
-        <span>Sign in to Intuit Developer with your Intuit account, then create an app for <strong>QuickBooks Online</strong>. Name it Crewtavo and give it the <strong>Accounting</strong> permission.</span>
+        <span>Sign in to Intuit Developer with your Intuit account, then create an app for <strong>QuickBooks Online</strong>. Name it Echo Glass and give it the <strong>Accounting</strong> permission.</span>
         <a className="btn btn-sm" href={INTUIT_DEVELOPER} target="_blank" rel="noreferrer">Open Intuit Developer <Icon name="external" size={12} /></a>
       </Step>
       <Step>
@@ -169,7 +169,7 @@ export function GoogleSteps({ app }: { app: AppRow }) {
   return (
     <Steps>
       <Step>
-        <span>In Google Cloud, create a project for Crewtavo, signed in with a Google account that manages your Business Profile.</span>
+        <span>In Google Cloud, create a project for Echo Glass, signed in with a Google account that manages your Business Profile.</span>
         <a className="btn btn-sm" href={GOOGLE_CLOUD} target="_blank" rel="noreferrer">Open Google Cloud <Icon name="external" size={12} /></a>
       </Step>
       <Step>
@@ -253,7 +253,7 @@ export function MetaSteps({ app }: { app: AppRow }) {
       </Step>
       <Step>Under <strong>App settings → Basic</strong>, copy the <strong>App ID</strong> and the <strong>App secret</strong> (click <strong>Show</strong>), and paste them below. Fill in the <strong>Privacy policy URL</strong> and the <strong>User data deletion</strong> instructions URL there too, with the same privacy page.</Step>
       <Step>Save the keys, then sign in with Facebook and pick your Page and its Instagram account.</Step>
-      <Step>Switch the app to <strong>Live</strong> with the <strong>App mode</strong> switch at the top of the dashboard. Until it's Live, only you can see the posts. Meta's API can't tell Crewtavo when it's Live, so tick the box once you've switched it.</Step>
+      <Step>Switch the app to <strong>Live</strong> with the <strong>App mode</strong> switch at the top of the dashboard. Until it's Live, only you can see the posts. Meta's API can't tell Echo Glass when it's Live, so tick the box once you've switched it.</Step>
     </Steps>
   );
 }
@@ -303,7 +303,7 @@ function KeysForm({ app, initial, onSaved, onCancel }: { app: AppRow; initial: N
           </Step>
           <Step>
             <span>Fill it in with these, then click <strong>Create</strong>:</span>
-            <CopyRow label="Client Name" value="Crewtavo" />
+            <CopyRow label="Client Name" value="Echo Glass" />
             <CopyRow label="Homepage URL" value={origin} />
             {app.redirect_uri && <CopyRow label="Authorized Redirect URIs" value={app.redirect_uri} />}
           </Step>
@@ -332,7 +332,7 @@ function KeysForm({ app, initial, onSaved, onCancel }: { app: AppRow; initial: N
       )}
       {meta && (
         <Fold summary="More options" open={Boolean(initial?.config_id)}>
-          <Field label="Configuration ID" optional hint="Only if you made a Facebook Login for Business configuration. Leave it empty and Crewtavo asks for the permissions itself.">
+          <Field label="Configuration ID" optional hint="Only if you made a Facebook Login for Business configuration. Leave it empty and Echo Glass asks for the permissions itself.">
             <input className="input" autoComplete="off" spellCheck={false} inputMode="numeric" value={configId} onChange={(e) => { setConfigId(e.target.value); save.reset(); }} />
           </Field>
         </Fold>

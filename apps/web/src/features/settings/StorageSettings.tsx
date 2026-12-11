@@ -82,7 +82,7 @@ function Usage({ o }: { o: StorageReport }) {
   const described = `${companyLine(o)}${trash ? `, ${formatBytes(trash)} of it in the Trash` : ""}`;
   return (
     <Section level={3} title="Space used" action={o.railway?.backend ? <span className={styles.where}>{o.railway.backend === "bucket" ? "In a Railway bucket" : "On a Railway volume"}</span> : undefined}>
-      <p className="set-note">Every photo and file in Crewtavo, the Trash included.</p>
+      <p className="set-note">Every photo and file in Echo Glass, the Trash included.</p>
       <div className={styles.figure}>
         <span className={styles.big}>{formatBytes(o.used_bytes)}</span>
         <span className={styles.of}>
@@ -159,8 +159,8 @@ export function GbInput({ value, onChange, onFocus, label, disabled, invalid, pl
 function defaultNote(o: StorageReport): string {
   if (!o.default_bytes) {
     return o.railway
-      ? "No limit for now. Crewtavo sets one once it can read where Railway keeps your files."
-      : "Crewtavo doesn't know how much room this server has, so there's no default limit. Choose a size to set one.";
+      ? "No limit for now. Echo Glass sets one once it can read where Railway keeps your files."
+      : "Echo Glass doesn't know how much room this server has, so there's no default limit. Choose a size to set one.";
   }
   const basis = o.default_basis ? `${formatBytes(o.default_bytes)}: ${o.default_basis}.` : `${formatBytes(o.default_bytes)}.`;
   if (o.railway?.backend === "volume") return `${basis} A volume holds only its size, so this stops a little short of it and leaves time to grow the volume in Railway.`;
@@ -269,7 +269,7 @@ function LimitCard({ o }: { o: StorageReport }) {
                 ) : (
                   // Set while this Crewtavo ran on Railway: it holds at the size it came to there.
                   <span className={p.hint}>
-                    Set as {usd(o.limit_dollars ?? 0)} a month while Crewtavo ran on Railway{o.limit_bytes ? `, which holds files to ${formatBytes(o.limit_bytes)} here` : ""}. Choose Custom to set a size instead.
+                    Set as {usd(o.limit_dollars ?? 0)} a month while Echo Glass ran on Railway{o.limit_bytes ? `, which holds files to ${formatBytes(o.limit_bytes)} here` : ""}. Choose Custom to set a size instead.
                   </span>
                 )}
               </span>
@@ -620,7 +620,7 @@ function Areas({ areas }: { areas: NonNullable<StorageReport["by_area"]> }) {
   if (!rows.length) return null;
   return (
     <Section level={3} title="By area">
-      <p className="set-note">What each part of Crewtavo holds.</p>
+      <p className="set-note">What each part of Echo Glass holds.</p>
       <ul className={styles.areas}>
         {rows.map((a) => (
           <li key={a.area}>

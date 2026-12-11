@@ -41,8 +41,8 @@ export function useCheckAgain(onDone: () => void) {
     meta: { inline: true },
     mutationFn: () => api.get<Accounts>("/apps/google_business/locations"),
     onSuccess: (res) => {
-      if (!res.problem) toast.success("Google lets Crewtavo in now. Your reviews are on their way.");
-      else if (res.problem === "approval" || res.problem === "not_enabled") toast.info("Google still isn't letting Crewtavo in. Crewtavo checks again every 6 hours.");
+      if (!res.problem) toast.success("Google lets Echo Glass in now. Your reviews are on their way.");
+      else if (res.problem === "approval" || res.problem === "not_enabled") toast.info("Google still isn't letting Echo Glass in. Echo Glass checks again every 6 hours.");
       onDone();
     },
   });
@@ -86,7 +86,7 @@ export function ApprovalCallout({ own, projectNumber, admin, notEnabled = false,
           <>
             <span>
               Whoever owns {project} Google Cloud project fills in Google's access request form, using an email that manages your Business Profile. The profile needs to have
-              been verified for 60 days or more, and Google takes about 2 weeks. Review asks keep working meanwhile, and Crewtavo checks again every 6 hours.
+              been verified for 60 days or more, and Google takes about 2 weeks. Review asks keep working meanwhile, and Echo Glass checks again every 6 hours.
             </span>
             {projectNumber && (
               <span className={kit.inlineCopy}>
@@ -167,7 +167,7 @@ export function GoogleBeforeSignIn({ app, onConnect, connecting }: { app: AppRow
           <CopyRow label="Scope" value={BUSINESS_SCOPE} />
         </Step>
         <Step>
-          <span>Sign in with a Google account that manages your Business Profile. You can sign in before Google approves: Crewtavo checks every 6 hours and starts once it does.</span>
+          <span>Sign in with a Google account that manages your Business Profile. You can sign in before Google approves: Echo Glass checks every 6 hours and starts once it does.</span>
           <Button variant="primary" loading={connecting} onClick={onConnect}>Sign in with Google</Button>
         </Step>
       </Steps>
@@ -235,7 +235,7 @@ export function GoogleBusinessPanel({ app, onChanged, onReconnect, reconnecting 
           <Icon name="alert" size={16} />
           <div className={cx("grow", kit.calloutBody)}>
             <div>{g.problem_message}</div>
-            {g.next_sync_at && <span>Crewtavo tries again at {formatTime(g.next_sync_at, session.company.timezone)}.</span>}
+            {g.next_sync_at && <span>Echo Glass tries again at {formatTime(g.next_sync_at, session.company.timezone)}.</span>}
           </div>
         </div>
       )}
@@ -324,7 +324,7 @@ function LocationPicker({ current, kept, reviewCount, marketingOn, onDone, onCan
   if (list.isPending) return <RowsSkeleton rows={2} />;
   if (list.error) return <ErrorState compact error={list.error} onRetry={() => list.refetch()} />;
   const accounts = list.data.accounts.filter((a) => a.locations.length);
-  if (!accounts.length && list.data.problem && list.data.problem !== "pick") return <p className={kit.note}>Google isn't letting Crewtavo see your locations yet.</p>;
+  if (!accounts.length && list.data.problem && list.data.problem !== "pick") return <p className={kit.note}>Google isn't letting Echo Glass see your locations yet.</p>;
   if (!accounts.length) {
     return (
       <div className={kit.form}>
@@ -337,7 +337,7 @@ function LocationPicker({ current, kept, reviewCount, marketingOn, onDone, onCan
     <form className={kit.form} onSubmit={submit}>
       <div>
         <p className={kit.label}>Pick your business's location</p>
-        <p className={kit.note}>Crewtavo brings in one location's reviews.</p>
+        <p className={kit.note}>Echo Glass brings in one location's reviews.</p>
       </div>
       {accounts.map((account) => (
         <fieldset key={account.name} className={kit.choices}>

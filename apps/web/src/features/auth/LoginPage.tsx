@@ -361,10 +361,10 @@ export function LoginPage({ notice = null }: { notice?: string | null } = {}) {
       <AuthLayout>
         <div className={styles.flow}>
           <h1 className={styles.title}>{t("We can't email you a link")}</h1>
-          <p className={styles.sub}>{t("This Crewtavo isn't set up to send email yet, so here's how to get back in:")}</p>
+          <p className={styles.sub}>{t("This workspace isn't set up to send email yet, so here's how to get back in:")}</p>
           <ul className={styles.list} style={{ marginTop: 20 }}>
             <li><Icon name="users" size={16} /><span><T text="<b>On a team?</b> Ask the owner or an admin for a reset link. They make one under <b>Settings → People</b>, next to your name." b={(s) => <b>{s}</b>} /></span></li>
-            <li><Icon name="lock" size={16} /><span><T text="<b>The owner?</b> Upload the key file you saved when you set up Crewtavo." b={(s) => <b>{s}</b>} /></span></li>
+            <li><Icon name="lock" size={16} /><span><T text="<b>The owner?</b> Upload the key file you saved when you set up Echo Glass." b={(s) => <b>{s}</b>} /></span></li>
           </ul>
           <div className={styles.acts} data-stack="">
             <Button variant="primary" icon="lock" onClick={() => { setEmailOff(false); switchTo("recover"); }}>{t("I'm the owner: use my key file")}</Button>
@@ -421,7 +421,7 @@ export function LoginPage({ notice = null }: { notice?: string | null } = {}) {
   const heading = { sign_in: t("Sign in"), sign_up: t("Create your account"), magic_link: t("Sign in with email"), forgot: t("Reset your password"), recover: typingKey ? t("Type a spare key") : t("Use your key file") }[mode];
   const top =
     mode === "sign_in" ? (
-      signupOpen(settings.data) && <><span className={styles.topLead}>{t("New to Crewtavo?")}</span><button type="button" className="link-btn" onClick={() => switchTo("sign_up")}>{t("Create an account")}</button></>
+      signupOpen(settings.data) && <><span className={styles.topLead}>{t("New to Echo Glass?")}</span><button type="button" className="link-btn" onClick={() => switchTo("sign_up")}>{t("Create an account")}</button></>
     ) : mode === "sign_up" ? (
       <><span className={styles.topLead}>{t("Already have an account? ")}</span><button type="button" className="link-btn" onClick={() => switchTo("sign_in")}>{t("Sign in")}</button></>
     ) : null;
@@ -431,7 +431,7 @@ export function LoginPage({ notice = null }: { notice?: string | null } = {}) {
       <form className={styles.flow} onSubmit={submit} noValidate={false}>
         <h1 className={styles.title}>{heading}</h1>
         {mode === "sign_up" && <p className={styles.sub}>{t("Next you'll set up your business, then invite your team.")}</p>}
-        {mode === "recover" && !typingKey && <p className={styles.sub}><T text="Upload the key file you saved when you set up Crewtavo. It's called <b>{file}</b>." b={(s) => <strong>{s}</strong>} file={KEY_FILE_NAME} /></p>}
+        {mode === "recover" && !typingKey && <p className={styles.sub}><T text="Upload the key file you saved when you set up Echo Glass. It's called <b>{file}</b>." b={(s) => <strong>{s}</strong>} file={KEY_FILE_NAME} /></p>}
         {mode === "recover" && typingKey && <p className={styles.sub}>{t("Enter your email and one of the keys from your key file or printout. Each key works once.")}</p>}
 
         <div className={styles.form}>

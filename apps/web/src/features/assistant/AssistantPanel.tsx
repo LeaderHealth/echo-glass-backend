@@ -61,10 +61,10 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
   }, [onClose]);
 
   return (
-    <aside ref={panel} className={styles.panel} aria-label="Tavo" tabIndex={-1}>
+    <aside ref={panel} className={styles.panel} aria-label="Echo Assistant" tabIndex={-1}>
       <header className={styles.panelHead}>
         <BrandMark size={18} />
-        <h2>Tavo</h2>
+        <h2>Echo Assistant</h2>
         {chatId && (
           <button type="button" className={styles.iconButton} onClick={() => setChatId(null)} aria-label="New chat" title="New chat">
             <Icon name="compose" size={18} />
@@ -73,7 +73,7 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
         <Link to={chatId ? `/assistant/${chatId}` : "/assistant"} className={styles.iconButton} onClick={onClose} aria-label="Open the full page" title="Open the full page">
           <Icon name="maximize" size={16} />
         </Link>
-        <button type="button" className={styles.iconButton} onClick={onClose} aria-label="Close Tavo" title="Close">
+        <button type="button" className={styles.iconButton} onClick={onClose} aria-label="Close Echo Assistant" title="Close">
           <Icon name="x" size={18} />
         </button>
       </header>
@@ -108,7 +108,7 @@ function PanelHello({ context, composer, send }: { context: ChatContext | null; 
             <span>Asks about {context.label}</span>
           </p>
         ) : (
-          <p className={styles.seen}>Ask about anything in Crewtavo. Open a job, client or quote to ask about it.</p>
+          <p className={styles.seen}>Ask about anything in Echo Glass. Open a job, client or quote to ask about it.</p>
         )}
         {context && (
           <div className={styles.chips}>

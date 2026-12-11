@@ -215,7 +215,7 @@ export function AutopayCard({ client }: { client: { id: string; display_name: st
       {a.live ? (
         <>
           <p>{agreedText(a.live)}</p>
-          {a.since && <p>Charged from Crewtavo since {formatDate(a.since)}</p>}
+          {a.since && <p>Charged from Echo Glass since {formatDate(a.since)}</p>}
           {a.state === "paused" && <p>Nothing is charged until you turn it back on. Invoices go out with the Pay link meanwhile.</p>}
           {a.state === "pending" && <p>Charges start once Stripe has checked the bank account. This takes a few days.</p>}
           {a.state === "needs_update" && <p className={styles.bad}>{m ? "The card was declined or can't be charged. They were sent a link to update it." : "The card was removed. They need to add one again from their client page."}</p>}

@@ -105,7 +105,7 @@ describe("the tools the chat offers", () => {
       // Texting set up for the whole server sends the business's texts.
       serverTexts: true,
     });
-    expect(names).toEqual(expect.arrayContaining(["Paving - Crewtavo", "QuickBooks Online", "Google Business Profile", "Stripe", "Twilio", "Apple Calendar"]));
+    expect(names).toEqual(expect.arrayContaining(["Paving - Echo Glass", "QuickBooks Online", "Google Business Profile", "Stripe", "Twilio", "Apple Calendar"]));
     expect(names).toHaveLength(6);
     // A Twilio key saved without its account never sent anything.
     expect(appsOn({ ...none, rows: [{ provider: "twilio", status: "connected", external_account_id: null }] })).toEqual([]);
@@ -237,17 +237,17 @@ describe("what the chat is told with each question", () => {
       role: "estimator",
       permissions: ["sales"],
       company: "Meadows Exteriors",
-      business: { trade: "Landscaping", country: "United States", currency: "USD", apps: ["Stripe", "Team Chat - Crewtavo"], notes: "We call estimates bids." },
+      business: { trade: "Landscaping", country: "United States", currency: "USD", apps: ["Stripe", "Team Chat - Echo Glass"], notes: "We call estimates bids." },
       access: { level: "ask", areas: [] },
       context: null,
     });
     expect(note).toContain("Its areas they have: Quotes and sales.");
     expect(note).toContain("About Meadows Exteriors: trade: Landscaping, in United States, prices in USD.");
-    expect(note).toContain("Apps it has on in Crewtavo: Stripe, Team Chat - Crewtavo. Don't offer what needs an app it doesn't have");
+    expect(note).toContain("Apps it has on in Echo Glass: Stripe, Team Chat - Echo Glass. Don't offer what needs an app it doesn't have");
     expect(note).toContain("Its owner's notes for you (Settings → AI assistants), to follow:\nWe call estimates bids.");
     const none = questionNote({ now: new Date(), timezone: "UTC", name: "Ray", role: "field_crew", permissions: [], company: "M", business: { trade: null, country: null, currency: null, apps: [], notes: null }, access: { level: "read", areas: [] }, context: null });
     expect(none).toContain("Its areas they have: none of the extra areas.");
-    expect(none).toContain("Apps it has on in Crewtavo: none.");
+    expect(none).toContain("Apps it has on in Echo Glass: none.");
     expect(none).not.toContain("About M");
     expect(none).not.toContain("notes for you");
   });

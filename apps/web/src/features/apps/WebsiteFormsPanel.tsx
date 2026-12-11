@@ -93,8 +93,8 @@ export function useWebsiteFormsSwitch(kind: FormKind = "contact") {
     const ok = await confirm({
       title: careers ? "Uninstall Careers?" : "Uninstall Website Forms?",
       body: careers
-        ? "Your website's Apply form stops sending to Crewtavo right away, and people who fill it in are told it wasn't sent. Applicants leaves the sidebar, but every applicant and résumé is kept and every form keeps its address, so installing it again picks up where you left off."
-        : "Forms on your website stop sending to Crewtavo right away, and people who fill one in are told it wasn't sent. Every form keeps its address and its messages stay in Requests, so installing it again picks up where you left off.",
+        ? "Your website's Apply form stops sending to Echo Glass right away, and people who fill it in are told it wasn't sent. Applicants leaves the sidebar, but every applicant and résumé is kept and every form keeps its address, so installing it again picks up where you left off."
+        : "Forms on your website stop sending to Echo Glass right away, and people who fill one in are told it wasn't sent. Every form keeps its address and its messages stay in Requests, so installing it again picks up where you left off.",
       confirmLabel: "Uninstall",
       danger: true,
     });
@@ -145,7 +145,7 @@ export function WebsiteFormsPanel({ kind = "contact" }: { kind?: FormKind }) {
         <div className="callout callout-warning" role="status">
           <Icon name="mail" size={16} />
           <div className="grow">
-            Email isn't set up in Crewtavo yet, so {careers ? "applications only show in Applicants" : "messages only show in Requests"}. <Link to="/settings?tab=email" className="strong">Connect your email</Link> to get each one in your inbox too.
+            Email isn't set up in Echo Glass yet, so {careers ? "applications only show in Applicants" : "messages only show in Requests"}. <Link to="/settings?tab=email" className="strong">Connect your email</Link> to get each one in your inbox too.
           </div>
         </div>
       )}
@@ -310,7 +310,7 @@ function FormCard({ form, first, kind, promoBox, siteKey, keysUnreadable }: { fo
         <Field
           label={careers ? "Email each application to" : "Email each message to"}
           hint={careers
-            ? "Up to 5 addresses, separated by commas. Reply to the email to answer the applicant; their résumé stays in Crewtavo. Leave it empty to only see applications in Applicants."
+            ? "Up to 5 addresses, separated by commas. Reply to the email to answer the applicant; their résumé stays in Echo Glass. Leave it empty to only see applications in Applicants."
             : "Up to 5 addresses, separated by commas. Reply to the email to answer whoever sent it. Leave it empty to only see messages in Requests."}
         >
           <input className="input" type="text" inputMode="email" autoComplete="off" spellCheck={false} placeholder="office@greenlawn.com" value={emails} onChange={(e) => setEmails(e.target.value)} />
@@ -326,7 +326,7 @@ function FormCard({ form, first, kind, promoBox, siteKey, keysUnreadable }: { fo
             <Field label="After someone sends it">
               <div className={styles.after}>
                 <div className="segmented" role="group" aria-label="After someone sends it">
-                  <button type="button" aria-pressed={!ownPage} onClick={() => setOwnPage(false)}>A thank-you page from Crewtavo</button>
+                  <button type="button" aria-pressed={!ownPage} onClick={() => setOwnPage(false)}>A thank-you page from Echo Glass</button>
                   <button type="button" aria-pressed={ownPage} onClick={() => setOwnPage(true)}>My own page</button>
                 </div>
                 {ownPage && (
@@ -334,7 +334,7 @@ function FormCard({ form, first, kind, promoBox, siteKey, keysUnreadable }: { fo
                 )}
               </div>
             </Field>
-            <Field label="Only take messages from" optional hint="Your website, like greenlawn.com, so a copy of your form somewhere else can't send to Crewtavo. Leave it empty to take messages from any website.">
+            <Field label="Only take messages from" optional hint="Your website, like greenlawn.com, so a copy of your form somewhere else can't send to Echo Glass. Leave it empty to take messages from any website.">
               <input className="input" type="text" inputMode="url" autoComplete="off" spellCheck={false} placeholder="greenlawn.com" value={sites} onChange={(e) => setSites(e.target.value)} />
             </Field>
           </Fold>
@@ -349,7 +349,7 @@ function FormCard({ form, first, kind, promoBox, siteKey, keysUnreadable }: { fo
   );
 }
 
-const CHECK_NAMES: Record<BotCheck, string> = { off: "Hidden field only", script: "Crewtavo's check", turnstile: "Cloudflare Turnstile" };
+const CHECK_NAMES: Record<BotCheck, string> = { off: "Hidden field only", script: "Echo Glass's check", turnstile: "Cloudflare Turnstile" };
 
 /** What each choice stops and what it needs, said plainly. */
 const CHECK_NOTES: Record<BotCheck, string> = {
@@ -450,7 +450,7 @@ function BotCheckSettings({ form, careers, check, onCheck, siteKey, keysUnreadab
               <div className="grow">
                 <div>The check is on your website: {careers ? "an application" : "a message"} last came through with it {timeAgo(passedAt)}. Nothing is refused yet.</div>
                 {missed > 0
-                  ? <>{count(missed)} came without it since it was turned on{form.bot_check_missed_at ? `, the last one ${timeAgo(form.bot_check_missed_at)}` : ""}. A page that has this form may be missing {theLine}, or {missed === 1 ? "that was a bot" : "those were bots"}: Crewtavo can't tell which.</>
+                  ? <>{count(missed)} came without it since it was turned on{form.bot_check_missed_at ? `, the last one ${timeAgo(form.bot_check_missed_at)}` : ""}. A page that has this form may be missing {theLine}, or {missed === 1 ? "that was a bot" : "those were bots"}: Echo Glass can't tell which.</>
                   : <>None has come without it since it was turned on.</>}
               </div>
             </div>
@@ -545,7 +545,7 @@ function TurnstileKeys({ siteKey, unreadable, formId, choosing }: { siteKey: str
           <Icon name="alert" size={16} />
           <div className="grow">
             <div>Nothing is being checked.</div>
-            Turnstile keys were saved, but this Crewtavo can't read the secret key any more (its encryption key changed, or it was restored somewhere new). Enter both keys again.
+            Turnstile keys were saved, but this workspace can't read the secret key any more (its encryption key changed, or it was restored somewhere new). Enter both keys again.
           </div>
         </div>
       )}

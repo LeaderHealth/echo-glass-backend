@@ -12,7 +12,7 @@ import styles from "./WebAddressSettings.module.css";
 
 type Railway = NonNullable<AddressOverview["railway"]>;
 
-const TOKEN_INTRO = "With a project token, Crewtavo shows what it costs, warns you before the trial runs out, and sets up your web address, the same as logging in.";
+const TOKEN_INTRO = "With a project token, Echo Glass shows what it costs, warns you before the trial runs out, and sets up your web address, the same as logging in.";
 
 export function RailwayConnect({ railway, returnTo }: { railway: Railway; returnTo: RailwayReturn }) {
   return (
@@ -30,7 +30,7 @@ export function RailwayConnect({ railway, returnTo }: { railway: Railway; return
         <div className={styles.split}>
           <div className="stack-sm">
             <span className={styles.lead}>
-              Railway runs Crewtavo and bills you for it. Once you log in, Crewtavo shows what it costs under Settings → Hosting and warns you before your trial runs out or the bill
+              Railway runs Echo Glass and bills you for it. Once you log in, Echo Glass shows what it costs under Settings → Hosting and warns you before your trial runs out or the bill
               goes over your plan, so it never stops by surprise. It can set up your own web address too.
             </span>
             <ConnectRailway returnTo={returnTo} projectName={railway.projectName} />
@@ -43,7 +43,7 @@ export function RailwayConnect({ railway, returnTo }: { railway: Railway; return
       <span className={styles.lockNote}>
         <Icon name="lock" size={13} />
         <span>
-          Crewtavo only uses {railway.projectName ? <strong>{railway.projectName}</strong> : "its own project"}, and never sees your card or billing, so it can't set a spending limit for you:
+          Echo Glass only uses {railway.projectName ? <strong>{railway.projectName}</strong> : "its own project"}, and never sees your card or billing, so it can't set a spending limit for you:
           once you're in, Settings → Hosting shows where to set one in Railway. You can take the access back any time there too.
         </span>
       </span>

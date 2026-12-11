@@ -462,7 +462,7 @@ describe("Connecting Quo on the Apps page", () => {
       url: `https://crew.example.com/api/webhooks/quo/${CO}`,
       events: ["message.received", "message.delivered", "message.failed", "message.undelivered", "call.completed", "call.summary.completed", "call.voicemail.completed"],
       resourceIds: [PN],
-      label: "Crewtavo",
+      label: "Echo Glass",
     });
     const row = data.tables.integrations!.find((r) => r.provider === "quo")!;
     expect(row).toMatchObject({ status: "connected", external_account_id: PN });
@@ -513,7 +513,7 @@ describe("Bringing in past texts and calls", () => {
         { id: "ACknown", direction: "incoming", from: ANA, to: [OWN], text: "Already here", status: "received", createdAt: "2026-10-02T10:00:00.000Z", media: [] },
       ], nextCursor: "page2" },
       second: { data: [
-        { id: "ACcrewtavo", direction: "outgoing", from: OWN, to: [ANA], text: "Reminder from Crewtavo", status: "delivered", createdAt: "2026-10-01T10:00:00.000Z", media: [] },
+        { id: "ACcrewtavo", direction: "outgoing", from: OWN, to: [ANA], text: "Reminder from Echo Glass", status: "delivered", createdAt: "2026-10-01T10:00:00.000Z", media: [] },
         { id: "ACstranger", direction: "incoming", from: "+15405559999", to: [OWN], text: "Who is this?", status: "received", createdAt: "2026-10-01T09:00:00.000Z", media: [] },
         { id: "ACstop", direction: "incoming", from: ANA, to: [OWN], text: "STOP", status: "received", createdAt: "2026-09-30T09:00:00.000Z", media: [] },
       ], nextCursor: null },

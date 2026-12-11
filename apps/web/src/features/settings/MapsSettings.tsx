@@ -179,7 +179,7 @@ export function MapsSettings() {
           <>Make a free account at <a href="https://location.arcgis.com/sign-up/" target="_blank" rel="noreferrer">ArcGIS Location Platform</a>.</>,
           <>In the dashboard, open <strong>Developer credentials</strong>, then <strong>New developer credential</strong> and choose <strong>API key credentials</strong>.</>,
           <>Under privileges, open <strong>Location services</strong> and tick <strong>Basemaps</strong>.</>,
-          <>Under referrers, add <code>{location.origin}</code> so the key only works on your Crewtavo.</>,
+          <>Under referrers, add <code>{location.origin}</code> so the key only works on your workspace.</>,
           <>Copy the API key (it starts with <code>AAPT</code> or <code>AAPK</code>) and paste it below.</>,
         ]}
       />
@@ -202,7 +202,7 @@ export function MapsSettings() {
         ]}
         footnote={
           <>
-            Google Maps features and content in Crewtavo are subject to the{" "}
+            Google Maps features and content in Echo Glass are subject to the{" "}
             <a href={GOOGLE_MAPS_TERMS_URL} target="_blank" rel="noreferrer">Google Maps/Google Earth Additional Terms of Service</a> and the{" "}
             <a href={GOOGLE_PRIVACY_URL} target="_blank" rel="noreferrer">Google Privacy Policy</a>.
           </>
@@ -285,7 +285,7 @@ function KeyCard({
     <Section
       level={3}
       title={<>{title} <span className="set-tag">{badge}</span></>}
-      action={set ? <StatusPill tone="good" label={`Working · key ending ${current!.slice(-4)}`} /> : inherited ? <StatusPill tone="good" label="Set up by whoever installed Crewtavo" /> : <StatusPill tone="muted" label="Not set up" />}
+      action={set ? <StatusPill tone="good" label={`Working · key ending ${current!.slice(-4)}`} /> : inherited ? <StatusPill tone="good" label="Set up by whoever installed Echo Glass" /> : <StatusPill tone="muted" label="Not set up" />}
     >
       <div className="set-stack">
       <p className="set-note">{intro}</p>

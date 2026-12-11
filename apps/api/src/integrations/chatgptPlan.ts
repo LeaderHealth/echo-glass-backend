@@ -357,7 +357,7 @@ export async function notePlanUnsupported(admin: Db, person: Person, row: PlanRo
 
 async function hostId(admin: Db): Promise<string> {
   const { data, error } = await loose(admin).rpc("chatgpt_host_id");
-  if (error || typeof data !== "string" || !data.startsWith("urn:uuid:")) throw new Error(`This Crewtavo's id for OpenAI couldn't be read${error ? `: ${error.message}` : ""}`);
+  if (error || typeof data !== "string" || !data.startsWith("urn:uuid:")) throw new Error(`This workspace's id for OpenAI couldn't be read${error ? `: ${error.message}` : ""}`);
   return data;
 }
 
@@ -438,7 +438,7 @@ export async function finishSignIn(env: Env, admin: Db, person: Person, pasted: 
   const first = attempt.client_id === FIRST_CLIENT;
   const returned = params.get("client_id");
   if (first && (!returned || returned === FIRST_CLIENT || !/^[\w.:-]{1,200}$/.test(returned))) {
-    throw new HttpError(400, `ChatGPT didn't finish registering Crewtavo for your account. ${START_AGAIN}`);
+    throw new HttpError(400, `ChatGPT didn't finish registering Echo Glass for your account. ${START_AGAIN}`);
   }
   if (!first && returned && returned !== attempt.client_id) throw new HttpError(400, `That sign-in came back for a different registration than the one saved for you, so it wasn't used. ${START_AGAIN}`);
   const clientId = first ? returned! : attempt.client_id;
@@ -454,7 +454,7 @@ export async function finishSignIn(env: Env, admin: Db, person: Person, pasted: 
       // a second time): the registration stands, so it's kept and the next sign-in is for it,
       // never one more registration.
       const kept = first && before?.status !== "connected" && (await savePlan(admin, person, { client_id: clientId, host_id: attempt.host_id }).then(() => true, () => false));
-      throw new HttpError(400, kept ? "ChatGPT set Crewtavo up for your account but didn't finish signing you in. Press Continue with ChatGPT once more to finish." : `That sign-in code was used already or has run out. ${START_AGAIN}`);
+      throw new HttpError(400, kept ? "ChatGPT set Echo Glass up for your account but didn't finish signing you in. Press Continue with ChatGPT once more to finish." : `That sign-in code was used already or has run out. ${START_AGAIN}`);
     }
     throw new HttpError(502, `ChatGPT didn't complete the sign-in. ${START_AGAIN}`);
   }

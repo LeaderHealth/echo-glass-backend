@@ -83,7 +83,7 @@ export const automationTools = {
   }),
   save_automation: tool({
     description:
-      "Make an automation rule (no rule_id) or replace one (with rule_id). Build it from automation_options. New rules start off. A rule that emails or texts clients (send_email, send_sms) is turned on, or changed while it's on, by the person in Crewtavo under Automations, where they read what it sends: save it off (turn one that's on off first) and tell them. Turn any other rule on (enabled) only when the person says to.",
+      "Make an automation rule (no rule_id) or replace one (with rule_id). Build it from automation_options. New rules start off. A rule that emails or texts clients (send_email, send_sms) is turned on, or changed while it's on, by the person in Echo Glass under Automations, where they read what it sends: save it off (turn one that's on off first) and tell them. Turn any other rule on (enabled) only when the person says to.",
     input: z.object({
       rule_id: z.uuid().optional(),
       name: z.string().max(120),

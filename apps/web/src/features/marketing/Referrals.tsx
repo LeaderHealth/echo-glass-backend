@@ -148,7 +148,7 @@ function Numbers({ stats }: { stats: UseQueryResult<Stats> }) {
         note={<>{EARNED_HINT}<span className={styles.noteLine}>{pending}</span></>}
       />
       <Stat label={`Credits ${statusText("credit", "applied").toLowerCase()}`} value={formatMoneyCents(credits.applied)} note="On clients' invoices" />
-      <Stat label={`Credits ${statusText("credit", "issued").toLowerCase()}`} value={formatMoneyCents(credits.given)} note="Outside Crewtavo" />
+      <Stat label={`Credits ${statusText("credit", "issued").toLowerCase()}`} value={formatMoneyCents(credits.given)} note="Outside Echo Glass" />
     </StatStrip>
   );
 }

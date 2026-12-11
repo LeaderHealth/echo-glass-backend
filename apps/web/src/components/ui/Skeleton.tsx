@@ -195,7 +195,7 @@ export function ShellSkeleton() {
   const closed = sidebarClosed() || startsClosed(globalThis.location?.pathname ?? "");
   return (
     <div className="shell skeleton-wrap" data-sidebar={closed ? "closed" : undefined} role="status" aria-busy="true">
-      <span className="sr-only">{t("Loading Crewtavo…")}</span>
+      <span className="sr-only">{t("Loading Echo Glass…")}</span>
       <aside className="sidebar" aria-hidden="true">
         <div className="row" style={{ margin: "0 0 14px 6px" }}><Skeleton width={34} height={34} radius={8} />{!closed && <Skeleton width={100} height={14} />}</div>
         {Array.from({ length: 11 }, (_, i) => (

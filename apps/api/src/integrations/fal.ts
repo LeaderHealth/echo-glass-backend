@@ -50,7 +50,7 @@ export function falProblem(status: number, body: string): string {
   if (status === 422 || status === 400) {
     // A 422 names what it refused. Only the picture is something zooming can change.
     const refused = refusedInput(body);
-    if (refused) return `fal.ai refused part of what Crewtavo asked for (${refused}). Zooming in won't change that.`;
+    if (refused) return `fal.ai refused part of what Echo Glass asked for (${refused}). Zooming in won't change that.`;
     return "fal.ai couldn't read the map picture. Zoom in a little and try again.";
   }
   return "fal.ai had a problem looking at the aerial. Try again in a minute.";

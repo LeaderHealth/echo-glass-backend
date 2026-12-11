@@ -307,7 +307,7 @@ export function messageEmail(input: { formName: string; submission: Submission; 
       short.join("\n"),
       ...long,
       promoLine(input.promo ?? null),
-      link ?? "It's in Requests in Crewtavo.",
+      link ?? "It's in Requests in Echo Glass.",
       s.email ? `Reply to this email to answer ${first || "them"}.` : null,
     ].filter(Boolean).join("\n\n"),
   };

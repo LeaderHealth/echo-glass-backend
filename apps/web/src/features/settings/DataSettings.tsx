@@ -53,7 +53,7 @@ export function DataSettings() {
       <Section level={3} title="Download all your data">
         <div className="set-stack">
           <p className="set-note">
-            Everything {session.company.name} keeps in Crewtavo, as one .zip file. Keep it as a copy, or take it to another app. It opens on any computer, with nothing to install.
+            Everything {session.company.name} keeps in Echo Glass, as one .zip file. Keep it as a copy, or take it to another app. It opens on any computer, with nothing to install.
           </p>
           <ul className="app-steps">
             <li><strong>Spreadsheets</strong> of clients, properties, requests, quotes, jobs, visits, invoices, payments, expenses, the price list, the team, timesheets and equipment, for Excel, Google Sheets or another app&apos;s import.</li>

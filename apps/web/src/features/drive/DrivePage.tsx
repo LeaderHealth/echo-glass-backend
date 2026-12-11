@@ -1031,7 +1031,7 @@ function FileList({ scope, dropping }: { scope: "recent"; dropping: boolean }) {
   else if (!rows.length) {
     body = (
       <DropArea dropping={dropping}>
-        <EmptyState icon="clock" title="No files yet">Files added anywhere in Crewtavo, on a job, a quote or in your company folders, show up here newest first.</EmptyState>
+        <EmptyState icon="clock" title="No files yet">Files added anywhere in Echo Glass, on a job, a quote or in your company folders, show up here newest first.</EmptyState>
       </DropArea>
     );
   } else {

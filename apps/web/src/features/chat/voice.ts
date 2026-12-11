@@ -45,8 +45,8 @@ export function microphoneProblem(error: unknown): string {
   const name = (error as { name?: string } | null)?.name;
   if (name === "NotAllowedError" || name === "SecurityError") {
     return isIPhone()
-      ? t("Crewtavo isn't allowed to use the microphone. On an iPhone, open Settings → Safari → Microphone (or the aA menu → Website settings) and choose Allow, then try again.")
-      : t("Crewtavo isn't allowed to use the microphone. Tap the lock or the settings icon by the address bar, allow the microphone for this site, then try again.");
+      ? t("Echo Glass isn't allowed to use the microphone. On an iPhone, open Settings → Safari → Microphone (or the aA menu → Website settings) and choose Allow, then try again.")
+      : t("Echo Glass isn't allowed to use the microphone. Tap the lock or the settings icon by the address bar, allow the microphone for this site, then try again.");
   }
   if (name === "NotFoundError" || name === "OverconstrainedError") return t("No microphone was found on this device.");
   if (name === "NotReadableError") return t("Another app is using the microphone. Close it and try again.");

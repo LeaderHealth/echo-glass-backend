@@ -175,7 +175,7 @@ export function StripeCards({ enabled, termsVersion }: { enabled: boolean; terms
   return (
     <Section level={3} title="Cards saved in Stripe" count={rows.length}>
       <p className="set-note">
-        {plural(rows.length, "client has", "clients have")} a card saved in Stripe. They aren't charged from Crewtavo until they agree. Ask them with a Confirm autopay link: they see their card and your terms, and tap once. Stop charging each one by hand in Stripe from the day they move over; their client page says when.
+        {plural(rows.length, "client has", "clients have")} a card saved in Stripe. They aren't charged from Echo Glass until they agree. Ask them with a Confirm autopay link: they see their card and your terms, and tap once. Stop charging each one by hand in Stripe from the day they move over; their client page says when.
       </p>
       {!enabled && (
         <div className={`callout callout-warning ${p.gapTop}`}>

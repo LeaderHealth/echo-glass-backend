@@ -97,7 +97,7 @@ export function TeamAiModels() {
           end={<Button size="sm" onClick={begin}>Choose</Button>}
         />
       </div>
-      <Dialog open={open} onClose={() => setOpen(false)} title="Models your team can pick" description="In Crewtavo's AI chat, for everyone, owners included." className={styles.modelsDialog}>
+      <Dialog open={open} onClose={() => setOpen(false)} title="Models your team can pick" description="In Echo Glass's AI chat, for everyone, owners included." className={styles.modelsDialog}>
         <div className={`dialog-body ${styles.models}`}>
           <fieldset className={kit.choices}>
             <legend className="sr-only">Which models</legend>
@@ -119,7 +119,7 @@ export function TeamAiModels() {
               <input type="radio" name="team-models" checked={mode === "names"} onChange={() => setMode("names")} />
               <span className={kit.rowText}>
                 <span className={kit.rowTitle}><span>Your own names for them</span></span>
-                <span className={kit.rowSub}>Everyone picks from your names, like Tavo and Tavo Quick. Point a name at another model and everyone using it moves too.</span>
+                <span className={kit.rowSub}>Everyone picks from your names, like Echo Assistant and Echo Assistant Quick. Point a name at another model and everyone using it moves too.</span>
               </span>
             </label>
           </fieldset>
@@ -127,7 +127,7 @@ export function TeamAiModels() {
             <div className={styles.aliases}>
               {names.map((a, i) => (
                 <div key={a.key} className={styles.alias} role="group" aria-label={a.name.trim() || `Name ${i + 1}`}>
-                  <input className="input" value={a.name} maxLength={40} placeholder={i ? "Tavo Quick" : "Tavo"} aria-label="Name" autoComplete="off" onChange={(e) => change(a.key, { name: e.target.value })} />
+                  <input className="input" value={a.name} maxLength={40} placeholder={i ? "Echo Assistant Quick" : "Echo Assistant"} aria-label="Name" autoComplete="off" onChange={(e) => change(a.key, { name: e.target.value })} />
                   <Select className="input" value={a.model} aria-label="Model" onChange={(e) => change(a.key, { model: e.target.value })} disabled={models.isLoading}>
                     <option value="" disabled>{models.isLoading ? "Getting the models…" : "Choose a model"}</option>
                     {a.model && !all.some((m) => m.id === a.model) && <option value={a.model}>{a.model} (not offered now)</option>}

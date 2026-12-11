@@ -36,7 +36,7 @@ const app = (id: string, extra: Partial<AppRow> = {}) =>
 describe("the Stripe key card", () => {
   it("asks for the Crewtavo password, and the key field stays a password field browsers don't fill", () => {
     const html = render(createElement(KeyCard, { app: app("stripe", { stripe: STRIPE }), onSaved: () => undefined }));
-    expect(text(html)).toContain("Your Crewtavo password");
+    expect(text(html)).toContain("Your Echo Glass password");
     expect(text(html)).toContain("No password yet? Set one under Settings → Profile.");
     expect(html).toMatch(/<input[^>]*type="password"[^>]*autoComplete="current-password"/);
     expect(html).toMatch(/<input[^>]*type="password"[^>]*autoComplete="off"[^>]*aria-label="Key from Stripe"/);
@@ -46,7 +46,7 @@ describe("the Stripe key card", () => {
 
   it("doesn't ask for a password for the other apps' keys", () => {
     const html = render(createElement(KeyCard, { app: app("anthropic"), onSaved: () => undefined }));
-    expect(text(html)).not.toContain("Your Crewtavo password");
+    expect(text(html)).not.toContain("Your Echo Glass password");
     expect(html).not.toContain("current-password");
   });
 
@@ -73,8 +73,8 @@ describe("uninstalling Stripe", () => {
   // made and lets go of every saved card (leaveAccount in the API's integrations/stripe.ts).
   it("says first that open Stripe invoices are voided and saved cards removed, ending autopay", () => {
     const words = stripeUninstallWords();
-    expect(words).toContain("Crewtavo's webhook comes out of your Stripe account, and new invoices and payments stop showing up here.");
-    expect(words).toContain("The open invoices Crewtavo made in Stripe are voided there, so clients can't pay them online; what they owe here doesn't change.");
+    expect(words).toContain("Echo Glass's webhook comes out of your Stripe account, and new invoices and payments stop showing up here.");
+    expect(words).toContain("The open invoices Echo Glass made in Stripe are voided there, so clients can't pay them online; what they owe here doesn't change.");
     expect(words).toContain("Every card and bank account clients saved is removed, which ends autopay for them until they set it up again.");
     expect(words).toContain("Nothing already recorded is deleted.");
   });

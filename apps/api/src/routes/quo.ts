@@ -77,7 +77,7 @@ const reread = new Map<string, number>();
 const HANDLING_MS = 2 * 60_000;
 
 quo.post("/webhooks/quo/:company", async (c) => {
-  const refused = () => new HttpError(401, "Not a delivery for this Crewtavo.");
+  const refused = () => new HttpError(401, "Not a delivery for this workspace.");
   const companyId = c.req.param("company");
   if (!UUID.test(companyId)) throw refused();
   const body = await c.req.text();
@@ -260,7 +260,7 @@ async function setUpWebhook(c: Context<AppEnv>, admin: Db, key: string, settings
   const base = appUrl(c);
   const url = quoWebhookUrl(base, c.var.companyId);
   const input = { url, phoneNumberId: settings.phone_number_id, calls: settings.calls !== false };
-  if (!reachable(c.env, base)) return { webhook_problem: "Quo can only send replies and calls to a public https address, and this Crewtavo doesn't have one yet." };
+  if (!reachable(c.env, base)) return { webhook_problem: "Quo can only send replies and calls to a public https address, and this workspace doesn't have one yet." };
   try {
     let id = settings.webhook_id ?? null;
     if (id) {

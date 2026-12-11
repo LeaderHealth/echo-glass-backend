@@ -1016,7 +1016,7 @@ describe("accounting sync", () => {
         return url.pathname.endsWith("/invoices") ? { code: 0, invoice: { invoice_id: "zoho-inv-1", status: "draft", total: 400 } } : { code: 0 };
       });
       await expect(runAccountingJob(env, db, invoiceJob)).rejects.toThrow(
-        "Zoho Books left the tax off invoice #1042. Crewtavo sends it as an adjustment: turn on Adjustments in Zoho Books (Settings, Preferences, General), then press Try again.",
+        "Zoho Books left the tax off invoice #1042. Echo Glass sends it as an adjustment: turn on Adjustments in Zoho Books (Settings, Preferences, General), then press Try again.",
       );
       // It's there and linked, so Try again updates that one.
       expect(asked(calls)).toEqual([["GET", "invoices"], ["POST", "invoices"], ["POST", "invoices/zoho-inv-1/status/sent"]]);

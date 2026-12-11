@@ -31,7 +31,7 @@ export const address = new Hono<AppEnv>();
 export const addressWellKnown = new Hono<AppEnv>();
 
 const instanceOnly = createMiddleware<AppEnv>(async (c, next) => {
-  if (c.env.CREWTAVO_SINGLE_COMPANY !== "1") throw new HttpError(404, "A web address is set for a whole Crewtavo instance, so it isn't available here.");
+  if (c.env.CREWTAVO_SINGLE_COMPANY !== "1") throw new HttpError(404, "A web address is set for a whole Echo Glass instance, so it isn't available here.");
   await next();
 });
 const admins = [instanceOnly, requireUser, requireCompany(ADMINS, "settings")] as const;
@@ -45,9 +45,9 @@ function plain(error: unknown): never {
 const domainBody = z.object({ domain: z.string().trim().min(1).max(300) });
 
 /** Choosing the address as anyone but the owner. */
-export const OWNER_CHOOSES = "Only the owner can choose Crewtavo's web address, since every link it sends points there, the owner's own password resets included.";
+export const OWNER_CHOOSES = "Only the owner can choose Echo Glass's web address, since every link it sends points there, the owner's own password resets included.";
 /** Choosing the address without the password. */
-export const ADDRESS_PASSWORD = "Enter your password to change Crewtavo's web address.";
+export const ADDRESS_PASSWORD = "Enter your password to change Echo Glass's web address.";
 /** Connecting Railway, which switches the address by itself, without the password. */
 export const RAILWAY_PASSWORD = "Enter your password to connect Railway.";
 /** The password a request carries, if any (checked by confirmAddressChange). */

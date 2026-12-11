@@ -146,7 +146,7 @@ export function Conversation({
         draftFiles={givenBack.files}
         context={context}
         onDropContext={onDropContext}
-        placeholder={chatId ? "Reply to Tavo" : "Ask Tavo"}
+        placeholder={chatId ? "Reply to Echo Assistant" : "Ask Echo Assistant"}
         autoFocus={variant === "page" && window.matchMedia("(pointer: fine)").matches}
         keep={`crewtavo.assistant.draft.${company.id}.${userId}.${variant}`}
       />
@@ -163,11 +163,11 @@ export function Conversation({
       </div>
       {/* For a screen reader: that it's answering, and when the answer is there or wants an OK. The words themselves are read from the thread. */}
       <p className="sr-only" role="status">
-        {busy ? "Tavo is answering." : messages.at(-1)?.state === "waiting" ? "Tavo needs your OK to make a change." : messages.at(-1)?.state === "failed" ? "The answer stopped before it finished." : messages.length ? "Tavo answered." : ""}
+        {busy ? "Echo Assistant is answering." : messages.at(-1)?.state === "waiting" ? "Echo Assistant needs your OK to make a change." : messages.at(-1)?.state === "failed" ? "The answer stopped before it finished." : messages.length ? "Echo Assistant answered." : ""}
       </p>
       <div className={styles.dock}>
         {composer}
-        {variant === "page" && <p className={styles.fine}>Tavo is an AI and can make mistakes. It sees only what your role can.</p>}
+        {variant === "page" && <p className={styles.fine}>Echo Assistant is an AI and can make mistakes. It sees only what your role can.</p>}
       </div>
     </div>
   );

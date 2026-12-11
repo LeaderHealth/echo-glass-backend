@@ -34,7 +34,7 @@ import { adminClient, userClient, type Db } from "./lib/supabase";
 export const mcp = new Hono<AppEnv>();
 
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"];
-const SERVER_INFO = { name: "crewtavo", title: "Crewtavo", version: "0.1.0" };
+const SERVER_INFO = { name: "crewtavo", title: "Echo Glass", version: "0.1.0" };
 
 // ---------------------------------------------------------------------------------------------
 // OAuth discovery
@@ -50,7 +50,7 @@ const resourceMetadata = async (c: Context<AppEnv>) =>
     resource: `${await ownOrigin(c)}/mcp`,
     authorization_servers: [authIssuer(c)],
     bearer_methods_supported: ["header"],
-    resource_name: "Crewtavo",
+    resource_name: "Echo Glass",
     resource_documentation: `${appUrl(c)}/apps`,
   });
 mcp.get("/.well-known/oauth-protected-resource", resourceMetadata);
@@ -169,8 +169,8 @@ mcp.post("/mcp", async (c) => {
         const allowed = oauthClient ? ((await connectionAccess(db, oauthClient)) ?? READ_ONLY_ACCESS) : null;
         const access = allowed && held?.state === "changes" ? underLimit(allowed, "changes") : allowed;
         ctx = await toolContext(c.env, db, userId, await ownOrigin(c), access, (parsed.data as { company_id?: string }).company_id);
-        if (!ctx.assistants.enabled) throw new Error("AI assistants are turned off for this company, or for your role here. An owner or admin can turn them on in Crewtavo, under Settings → AI assistants.");
-        if (ctx.assistants.read_only && t.area) throw new Error("Assistants can only look things up for this company, or for your role here, not make changes. An owner or admin can change this in Crewtavo, under Settings → AI assistants.");
+        if (!ctx.assistants.enabled) throw new Error("AI assistants are turned off for this company, or for your role here. An owner or admin can turn them on in Echo Glass, under Settings → AI assistants.");
+        if (ctx.assistants.read_only && t.area) throw new Error("Assistants can only look things up for this company, or for your role here, not make changes. An owner or admin can change this in Echo Glass, under Settings → AI assistants.");
         if (held?.state === "read_only" && t.area) throw new Error(assistantsLookOnly(held.company, held.role));
         // A sign-in that isn't an assistant's connection has no switch of the database's to hold it: the role's Make changes is held here.
         if (!oauthClient && ctx.assistants.no_money && t.area && (isMoneyArea(t.area) || t.destructive)) throw new Error(assistantsNoMoney(null));
@@ -197,7 +197,7 @@ async function toolContext(env: Env, db: Db, userId: string, origin: string, acc
   )) as unknown as Array<{ company_id: string; role: string; role_id: string | null; company: { timezone: string; country?: string | null } | null }>;
   // A sub's sign-in is never an assistant's to use (the database gives an assistant none of it too).
   const memberships = all.filter((m) => isStaff(m.role));
-  if (!memberships.length) throw new Error(all.length ? NO_ASSISTANTS_FOR_SUBS : "You aren't a member of any company in Crewtavo yet.");
+  if (!memberships.length) throw new Error(all.length ? NO_ASSISTANTS_FOR_SUBS : "You aren't a member of any company in Echo Glass yet.");
   const chosen = companyId ? memberships.find((m) => m.company_id === companyId) : memberships[0];
   if (!chosen || !isStaff(chosen.role)) throw new Error(companyId && all.some((m) => m.company_id === companyId) ? NO_ASSISTANTS_FOR_SUBS : "You aren't a member of that company.");
   // The areas their role gives them, as requireCompany works them out (lib/auth.ts).

@@ -224,9 +224,9 @@ export function ollamaWords(problem: OllamaProblem, server: Pick<OllamaServer, "
     case "address":
       return "That doesn't look like a server's address. Use one like 192.168.1.20:11434 or https://ollama.example.com.";
     case "private":
-      return `${ollamaHost(server)} is on a private network, and Crewtavo only asks servers on the internet unless whoever runs it allows one. They can, by setting CREWTAVO_OLLAMA_PRIVATE_HOSTS to ${new URL(server.url).hostname.replace(/^\[|\]$/g, "")}.`;
+      return `${ollamaHost(server)} is on a private network, and Echo Glass only asks servers on the internet unless whoever runs it allows one. They can, by setting CREWTAVO_OLLAMA_PRIVATE_HOSTS to ${new URL(server.url).hostname.replace(/^\[|\]$/g, "")}.`;
     case "unreachable":
-      return cloud ? "Ollama's cloud isn't answering right now. Try again in a moment." : `Couldn't reach ${where}. Check the address, that Ollama is running, and that the server Crewtavo runs on can reach it.`;
+      return cloud ? "Ollama's cloud isn't answering right now. Try again in a moment." : `Couldn't reach ${where}. Check the address, that Ollama is running, and that the server Echo Glass runs on can reach it.`;
     case "key":
       return cloud ? "Ollama didn't accept the key. Check that it was copied whole, from ollama.com/settings/keys." : `${where} asked for a key, and didn't accept this one.`;
     case "model":
@@ -238,7 +238,7 @@ export function ollamaWords(problem: OllamaProblem, server: Pick<OllamaServer, "
     case "busy":
       return cloud ? "Ollama's cloud is busy, or your plan's usage for now is used up. Try again later, or pick another model." : `${where} is busy. Try again in a moment.`;
     case "timeout":
-      return cloud ? "The AI took too long to answer. Try again." : `${model ?? "The model"} took too long to answer. A model on your own computer reads Crewtavo's instructions slowly the first time; try again, or pick a smaller one.`;
+      return cloud ? "The AI took too long to answer. Try again." : `${model ?? "The model"} took too long to answer. A model on your own computer reads Echo Glass's instructions slowly the first time; try again, or pick a smaller one.`;
     default:
       return `${where} had a problem answering. Try again.`;
   }

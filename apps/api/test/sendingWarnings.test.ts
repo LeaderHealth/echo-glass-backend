@@ -157,7 +157,7 @@ describe("a text", () => {
       p_company: co, p_channel: "sms", p_ok: false, p_refused: true,
       p_error: "The text provider refused it (401: Authenticate).",
       p_title: "Texts aren't going out",
-      p_body: "The text provider refused it (401: Authenticate). Reminders and other texts won't reach anyone until it's fixed. Check the Twilio account, and the Twilio keys this Crewtavo was set up with.",
+      p_body: "The text provider refused it (401: Authenticate). Reminders and other texts won't reach anyone until it's fixed. Check the Twilio account, and the Twilio keys this workspace was set up with.",
     }]);
   });
 

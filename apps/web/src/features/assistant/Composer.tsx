@@ -72,7 +72,7 @@ export function Composer({
   draftFiles = [],
   context,
   onDropContext,
-  placeholder = "Ask Tavo",
+  placeholder = "Ask Echo Assistant",
   autoFocus,
   keep,
 }: {
@@ -119,7 +119,7 @@ export function Composer({
     for (const file of files.slice(0, room)) {
       const kind = chatFileKind(file);
       if (!kind) {
-        toast.error(`Tavo can't read ${file.name}. It takes photos, PDFs and text files.`);
+        toast.error(`Echo Assistant can't read ${file.name}. It takes photos, PDFs and text files.`);
         continue;
       }
       const key = crypto.randomUUID();
@@ -240,7 +240,7 @@ export function Composer({
           add([...e.clipboardData.files]);
         }}
         placeholder={placeholder}
-        aria-label="Message to Tavo, Crewtavo's AI"
+        aria-label="Message to Echo Assistant, Echo Glass's AI"
         maxLength={20_000}
         autoFocus={autoFocus}
       />
@@ -291,7 +291,7 @@ function AccessPicker({ options, prefs, setPrefs }: { options: AssistantOptions;
   ]);
 
   const items: MenuEntry[] = [
-    { heading: "In this chat, Tavo can" },
+    { heading: "In this chat, Echo Assistant can" },
     ...(["read", "ask", "changes", "full"] as const).map((key) => ({
       label: LEVELS[key].label,
       icon: LEVELS[key].icon,
@@ -312,8 +312,8 @@ function AccessPicker({ options, prefs, setPrefs }: { options: AssistantOptions;
     <>
     <Menu
       items={items}
-      label="What Tavo can change in this chat"
-      title="In this chat, Tavo can"
+      label="What Echo Assistant can change in this chat"
+      title="In this chat, Echo Assistant can"
       align="start"
       triggerClassName={styles.pill}
       trigger={

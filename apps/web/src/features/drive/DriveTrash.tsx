@@ -133,7 +133,7 @@ export function TrashList() {
       ) : trash.error && !trash.data ? (
         <ErrorState error={trash.error} onRetry={() => trash.refetch()} />
       ) : items.length === 0 ? (
-        <EmptyState icon="trash" title="The Trash is empty">Files deleted in Crewtavo, from a plan to a visit photo or a receipt, wait here for {TRASH_DAYS} days in case you need them back.</EmptyState>
+        <EmptyState icon="trash" title="The Trash is empty">Files deleted in Echo Glass, from a plan to a visit photo or a receipt, wait here for {TRASH_DAYS} days in case you need them back.</EmptyState>
       ) : (
         <InboxList
           label="In the Trash"

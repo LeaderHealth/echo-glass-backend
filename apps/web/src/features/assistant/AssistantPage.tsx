@@ -136,7 +136,7 @@ function Hello({ options, composer, send }: { options: AssistantOptions; compose
           </button>
         ))}
       </div>
-      <p className={styles.fine}>Tavo is an AI and can make mistakes. It sees only what your role can.</p>
+      <p className={styles.fine}>Echo Assistant is an AI and can make mistakes. It sees only what your role can.</p>
     </div>
   );
 }
@@ -249,7 +249,7 @@ function HistoryRow({ chat, current, onPicked }: { chat: ChatRow; current: boole
   }
 
   const remove = async () => {
-    const ok = await confirm({ title: "Delete this chat?", body: "Its messages go too. Anything it changed in Crewtavo stays changed.", confirmLabel: "Delete", danger: true });
+    const ok = await confirm({ title: "Delete this chat?", body: "Its messages go too. Anything it changed in Echo Glass stays changed.", confirmLabel: "Delete", danger: true });
     if (!ok) return;
     try {
       await actions.remove(chat.id);

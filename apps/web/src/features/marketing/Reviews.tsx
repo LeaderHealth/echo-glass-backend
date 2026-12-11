@@ -600,7 +600,7 @@ function AskNow() {
               <button type="button" aria-pressed={channel === "link"} onClick={() => setChannel("link")}>Copy link</button>
             </div>
             <div className={styles.notes}>
-              {!ready.sms && <p className={styles.note}>Texting isn't set up on this Crewtavo.</p>}
+              {!ready.sms && <p className={styles.note}>Texting isn't set up on this workspace.</p>}
               {!ready.email && <p className={styles.note}>Email isn't connected yet.<ConnectEmailHint /></p>}
               {!settings.review_url && <p className={styles.warnLine}>Save your Google review link first.</p>}
               {refusal && <p className={styles.warnLine}>{refusal}</p>}

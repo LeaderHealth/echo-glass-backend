@@ -63,12 +63,12 @@ export function AbcSupplyPanel({ app, onChanged }: { app: AppRow; onChanged: () 
         <Step>
           <span>Click <strong>Create New App</strong> and fill it in with these:</span>
           <div>
-            <CodeRow label="Application Name" value="Crewtavo" />
+            <CodeRow label="Application Name" value="Echo Glass" />
             <div className={kit.codeRow}><span className={kit.codeLabel}>Used by multiple ABC customers?</span><strong>No</strong></div>
           </div>
           <p className={kit.note}>That's ABC's question "Do you plan to integrate our APIs into a product or platform that will be used by multiple ABC customers?" The app is for your company only.</p>
           <CodeRow label="OAuth 2.0 Redirect URIs" value={PLACEHOLDER_REDIRECT} />
-          <p className={kit.note}>ABC fills this in already: leave it as it is. Crewtavo doesn't use it, but ABC's form needs one. Description and Application URL can stay empty.</p>
+          <p className={kit.note}>ABC fills this in already: leave it as it is. Echo Glass doesn't use it, but ABC's form needs one. Description and Application URL can stay empty.</p>
           <p>Then click <strong>Create App</strong>. ABC sets it up in its sandbox, with test prices, right away.</p>
         </Step>
         <Step>Under <strong>Manage Applications</strong>, click <strong>Manage</strong> next to the app and copy its <strong>Client ID</strong> and <strong>Client Secret</strong>. Keep them private, like a password. Paste them below with <strong>Sandbox</strong> ticked and click <strong>Connect</strong> to try it with ABC's test prices.</Step>
@@ -125,7 +125,7 @@ function KeysForm({ sandboxFirst, onSaved, onCancel }: { sandboxFirst: boolean; 
         <Button type="submit" variant="primary" loading={save.isPending} disabled={!ready}>Connect</Button>
         {onCancel && <Button variant="ghost" onClick={onCancel}>Cancel</Button>}
       </div>
-      <p className={kit.note}>Crewtavo checks the keys with ABC before keeping them, then keeps them encrypted on your server. It only reads your account, ABC's catalog and your prices: it can't order anything.</p>
+      <p className={kit.note}>Echo Glass checks the keys with ABC before keeping them, then keeps them encrypted on your server. It only reads your account, ABC's catalog and your prices: it can't order anything.</p>
     </form>
   );
 }

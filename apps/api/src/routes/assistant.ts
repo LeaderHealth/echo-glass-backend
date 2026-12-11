@@ -25,7 +25,7 @@ import { appsOn, browsableModels, carryOn, chatAccessFor, chatAreasFor, chatFold
 export const assistant = new Hono<AppEnv>();
 
 const OFF = "AI assistants are turned off for this company. An owner or admin can turn them on under Settings → AI assistants.";
-const ROLE_OFF = "Crewtavo's AI isn't turned on for your role. An owner or admin can turn it on under Settings → AI assistants.";
+const ROLE_OFF = "Echo Glass's AI isn't turned on for your role. An owner or admin can turn it on under Settings → AI assistants.";
 const BUSY_HERE = "It's still answering in this chat. Wait for it to finish, or start a new chat.";
 const NOT_FOUND = "That chat isn't there anymore.";
 const NO_CHAT_AI = "There's no AI to answer yet. An owner or admin can add Claude, ChatGPT, OpenRouter or Ollama on the Apps page.";
@@ -291,7 +291,7 @@ async function filesOf(c: Context<AppEnv>, admin: Db, model: ChatModel, sent: Ar
     if (!/^[0-9a-f-]{36}\.[a-z0-9]{1,8}$/.test(stored) || files.some((f) => f.path === file.path)) throw new HttpError(400, "That attachment isn't one of yours. Attach it again.");
     const name = file.name.replace(/[\u0000-\u001f"<>]/g, "").trim().slice(0, 120) || "file";
     const kind = chatFileKind({ name, type: file.type });
-    if (!kind) throw new HttpError(400, `Crewtavo's AI can't read ${name}. It takes photos, PDFs and text files.`);
+    if (!kind) throw new HttpError(400, `Echo Glass's AI can't read ${name}. It takes photos, PDFs and text files.`);
     if (!modelTakes(model, kind)) throw new HttpError(400, `${model.name} can't ${kind === "photo" ? "see photos" : "read PDFs"}. Pick another model, or take ${name} off.`);
     const { data, error } = await admin.storage.from("files").list(folder.slice(0, -1), { search: stored, limit: 1 });
     const found = data?.find((o) => o.name === stored);

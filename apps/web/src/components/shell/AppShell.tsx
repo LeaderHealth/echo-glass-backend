@@ -390,7 +390,7 @@ export function AppShell() {
 
       {/* Closed, or on Measure, each icon names itself on hover, beside it (Tooltips). */}
       <aside className="sidebar" id="sidebar" aria-label={t("Primary")} lang={shellLang} data-tip={icons ? "right" : undefined}>
-        <Link to={sub ? "/field" : "/"} className="brand" aria-label={t("Crewtavo home")} viewTransition>
+        <Link to={sub ? "/field" : "/"} className="brand" aria-label={t("Echo Glass home")} viewTransition>
           <BrandLockup size={30} />
         </Link>
         <CreateMenu />

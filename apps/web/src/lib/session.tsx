@@ -391,7 +391,7 @@ export function SessionProvider({ children, requireCompany = true }: { children:
     return (
       <SetupGate>
         <Centered>
-          <ErrorState title={t("Can't reach Crewtavo")} error={config.error} onRetry={() => config.refetch()} />
+          <ErrorState title={t("Can't reach Echo Glass")} error={config.error} onRetry={() => config.refetch()} />
         </Centered>
       </SetupGate>
     );

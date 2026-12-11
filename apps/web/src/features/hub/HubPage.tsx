@@ -25,7 +25,7 @@ import { Field, FormError } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { PrivacyLink } from "@/components/ui/PrivacyLink";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { BrandMark } from "@/components/shell/BrandMark";
+import { BRAND_NAME, BrandMark } from "@/components/shell/BrandMark";
 import {
   awaitingInitials,
   choiceLabel,
@@ -196,6 +196,7 @@ const monogram = (name: string) => (name.split(/\s+/).filter((w) => /^[A-Za-z0-9
 function CompanyMark({ company, logoClass = "hub-logo", tileClass = "tile" }: { company: Pick<HubCompany, "name" | "logo">; logoClass?: string; tileClass?: string }) {
   const [broken, setBroken] = useState(false);
   if (company.logo && !broken) return <img className={logoClass} src={company.logo} alt="" onError={() => setBroken(true)} />;
+  if (company.name === BRAND_NAME) return <BrandMark className={logoClass} size={40} />;
   return <span className={tileClass} aria-hidden="true">{monogram(company.name)}</span>;
 }
 
@@ -301,7 +302,7 @@ export function HubPage() {
             <footer className="public-foot hub-foot">
               <span><Icon name="lock" size={12} /> Private link{clientName ? ` for ${clientName}` : ""}. Keep it to yourself.</span>
               {d.company.privacy_url && <span><PrivacyLink url={d.company.privacy_url} /></span>}
-              <span className="hub-powered">Powered by <BrandMark size={13} /> <strong>Crewtavo</strong></span>
+              <a className="hub-powered" href="/license">Terms and license</a>
             </footer>
           </>
         )}
@@ -756,7 +757,7 @@ function RangeHub({ token, data, onChanged, onAsk, onPrint, children }: { token:
             {credits && <span>{credits}</span>}
             {company.privacy_url && <span><PrivacyLink url={company.privacy_url} /></span>}
           </div>
-          <span className={styles.private}>A private link{clientName ? ` for ${clientName}` : ""}. Powered by Crewtavo.</span>
+          <span className={styles.private}>A private link{clientName ? ` for ${clientName}` : ""}. <a href="/license">Terms and license</a></span>
         </div>
       </footer>
       {children}
