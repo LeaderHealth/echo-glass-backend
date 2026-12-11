@@ -1,11 +1,18 @@
-<!-- GitLab ignores <source> and shows the <img>, so that one is on a white tile to read on its light and dark themes -->
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/crewtavo-logo-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/brand/crewtavo-logo.png">
-    <img src="docs/brand/crewtavo-logo-tile.png" alt="Crewtavo" width="300">
-  </picture>
-</p>
+# Echo Glass Operations
+
+An independent, modified version based on [Crewtavo](https://github.com/jviars/crewtavo),
+not an official release. See [LICENSE](LICENSE), [NOTICE](NOTICE) and [TERMS](TERMS).
+
+**[Start here: Echo Glass setup and booking sync](docs/echo-glass.md).** This fork adds a
+Glass & Mirrors trade preset, customer estimate intake, crew checklists and an optional
+read-only feed of paid website installations. The storefront remains responsible for
+checkout, deposits, appointment selection and refunds.
+
+Build from this repository. The original project's hosted template and release images
+below do **not** include these changes. The inherited release, mirror, authorship and PR
+workflows are upstream-specific; leave Actions disabled until they have been adapted.
+
+## Upstream reference
 
 <p align="center">
   <strong>Free, open-source field service software for service businesses.</strong><br>
