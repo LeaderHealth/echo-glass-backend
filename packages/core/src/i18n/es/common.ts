@@ -132,16 +132,8 @@ export default {
 
   // Help (components/shell/Help.tsx)
   "Help": "Ayuda",
-  "Ask AI about Echo Glass": "Pregúntale a la IA sobre Echo Glass",
-  "Ask Claude": "Preguntarle a Claude",
-  "Ask ChatGPT": "Preguntarle a ChatGPT",
-  "It reads Echo Glass's docs to answer. Leave out client names.": "Lee la documentación de Echo Glass para responder. No pongas nombres de clientes.",
   "Docs for this screen": "Documentación de esta pantalla",
-  "Echo Glass docs": "Documentación de Echo Glass",
   "Your company's guides": "Las guías de tu empresa",
-  "Connect Claude or ChatGPT": "Conectar Claude o ChatGPT",
-  "Report a problem": "Reportar un problema",
-  "Public on GitHub, with no promise of a reply. Leave out client details.": "Es público en GitHub y no se promete respuesta. No pongas datos de clientes.",
   "Stuck on something else? Ask someone at {company}.": "¿Atorado con otra cosa? Pregúntale a alguien de {company}.",
 
   // Notifications (components/shell/Notifications.tsx)
@@ -633,12 +625,12 @@ export default {
   "{filter}, {count} selected": "{filter}, {count} seleccionados",
 
   // The sign-in page's picture of the app, and waiting for the link (features/auth/LoginPage.tsx)
-  "Weekly mowing": "Corte de pasto semanal",
-  "Leaf cleanup": "Limpieza de hojas",
-  "Holiday lights": "Luces navideñas",
+  "Site measurement": "Medición en sitio",
+  "Mirror installation": "Instalación de espejo",
+  "Backlit mirror": "Espejo retroiluminado",
   "{done} of {total} done": "{done} de {total} terminadas",
   "Quote #{number} approved": "Cotización #{number} aprobada",
-  "Requests, quotes, the schedule, invoices and your crews in one place.": "Solicitudes, cotizaciones, la agenda, facturas y tus cuadrillas en un solo lugar.",
+  "From the first measurement to the final invoice.": "Desde la primera medición hasta la factura final.",
   "Hide": "Ocultar",
   "Waiting for you to open the link": "Esperando a que abras el enlace",
   "Not there after a minute? Check your spam folder.": "¿No llega en un minuto? Revisa la carpeta de spam.",

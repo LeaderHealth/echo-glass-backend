@@ -8,6 +8,7 @@ import { countryChoices, countryFor, countryName, currencyForCountry } from "@cr
 import type { TradePreset } from "@crewtavo/core/presets";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { BRAND_NAME, BrandMark } from "@/components/shell/BrandMark";
 import { initials } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Field, FormError } from "@/components/ui/Field";
@@ -69,6 +70,7 @@ const TRADE_ICONS: Record<string, IconName> = {
   lawn_exterior: "plant", paving: "paving", pest_control: "bug", plumbing: "drop", pool_service: "waves", roofing_exteriors: "roofing",
 };
 function TradeIcon({ id, size = 18 }: { id: string; size?: number }) {
+  if (id === "glass_mirrors") return <BrandMark size={size} />;
   return <Icon name={TRADE_ICONS[id] ?? "apps"} size={size} />;
 }
 
@@ -161,7 +163,7 @@ export function OnboardingPage({ onCreated, onSignOut }: { onCreated: () => void
   const presets = useQuery({ queryKey: ["presets"], queryFn: () => api.get<PresetSummary[]>("/presets") });
   const details = usePresetDetails();
   const [step, setStep] = useState<Step>(1);
-  const [name, setName] = useState("");
+  const [name, setName] = useState<string>(BRAND_NAME);
   const [preset, setPreset] = useState("glass_mirrors");
   const [search, setSearch] = useState("");
   // The trade the pointer is on: the picture beside the list shows it until the pointer leaves.
@@ -238,7 +240,8 @@ export function OnboardingPage({ onCreated, onSignOut }: { onCreated: () => void
 
   const found = searchTrades(presets.data ?? [], search);
   // General / Other and the trade picked stay in the list whatever's typed.
-  const shown = presets.data?.filter((p) => p.id === "general" || p.id === preset || found.includes(p));
+  const shown = presets.data?.filter((p) => p.id === "general" || p.id === preset || found.includes(p))
+    .sort((a, b) => Number(b.id === "glass_mirrors") - Number(a.id === "glass_mirrors"));
   const status = !search.trim() || !presets.data ? ""
     : found.length ? `${found.length} ${found.length === 1 ? "trade matches" : "trades match"}`
     : "No trade matches. General / Other works for any business.";
@@ -300,7 +303,7 @@ export function OnboardingPage({ onCreated, onSignOut }: { onCreated: () => void
           <p className={styles.sub}>It goes on your quotes, invoices and the page your clients see.</p>
           <div className={styles.form}>
             <Field label="Business name" requiredMessage="Enter your business name. It goes on your quotes and invoices." error={nameProblem}>
-              <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Ridgeline Outdoor" required maxLength={200} autoFocus autoComplete="organization" />
+              <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={BRAND_NAME} required maxLength={200} autoFocus autoComplete="organization" />
             </Field>
           </div>
           {!changing && (
@@ -364,7 +367,7 @@ export function OnboardingPage({ onCreated, onSignOut }: { onCreated: () => void
           <div className={`input-group ${styles.tradeSearch}`}>
             <span className="addon"><Icon name="search" size={16} /></span>
             {/* Enter only searches; it doesn't go on. */}
-            <input className="input" type="search" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} placeholder="Search trades, like plumbing or pool" aria-label="Search trades" maxLength={80} />
+            <input className="input" type="search" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} placeholder="Search trades" aria-label="Search trades" maxLength={80} />
           </div>
           <span className={styles.tradeStatus} role="status">{status}</span>
           <fieldset className={styles.trades}>

@@ -85,7 +85,7 @@ img, svg { flex-shrink: 0; }
 .brand { display: flex; align-items: center; gap: 10px; align-self: flex-start; margin: 2px 0 14px 8px; border-radius: 6px; color: var(--brand-ink); font-weight: 800; font-size: 19px; letter-spacing: -0.03em; }
 .brand:hover { color: var(--brand-ink); }
 .brand svg { flex: none; }
-.brand-name { line-height: 1; }
+.brand-name { line-height: 1; white-space: nowrap; }
 .nav { display: flex; flex-direction: column; gap: 2px; }
 .nav-link {
   position: relative; display: flex; align-items: center; gap: 12px; height: 38px; padding: 0 12px; border-radius: 8px;
@@ -346,11 +346,6 @@ select.business-name:hover { background: var(--fill-2); }
 .notif-mark-foot { flex: none; width: 100%; padding: 9px 14px; border-top: 1px solid var(--divider); font-size: var(--fs-12); text-align: left; }
 
 .panel.help-panel { width: min(300px, calc(100vw - 24px)); }
-.help-ask { display: grid; gap: 8px; padding: 12px; }
-.help-ask .input { height: 34px; font-size: var(--fs-13); }
-.help-ask-buttons { display: flex; gap: 6px; }
-.help-ask-buttons .btn { height: 26px; padding: 0 9px; border-radius: 6px; font-size: var(--fs-12); }
-.help-note { font-size: var(--fs-11); line-height: 1.35; color: var(--quiet); }
 .help-list { padding: 4px; border-top: 1px solid var(--divider); }
 .help-row {
   display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 6px 6px 6px 8px; border-radius: 6px; color: var(--ink);
@@ -359,9 +354,6 @@ select.business-name:hover { background: var(--fill-2); }
 .help-row:hover { background: var(--menu-hi); color: var(--ink); text-decoration: none; }
 .help-row > svg { width: 15px; height: 15px; color: var(--text-3); flex: none; }
 .help-row-text { flex: 1; min-width: 0; }
-.help-row-desc { display: block; margin-top: 1px; font-size: var(--fs-12); font-weight: 400; color: var(--text-3); }
-.help-row:has(.help-row-desc) { align-items: flex-start; }
-.help-row:has(.help-row-desc) > svg { margin-top: 1px; }
 .help-row-out { display: inline-flex; flex: none; align-self: center; color: var(--quiet); }
 .help-row-out svg { width: 14px; height: 14px; }
 .help-foot { margin: 0; padding: 9px 12px; border-top: 1px solid var(--divider); font-size: var(--fs-12); color: var(--text-3); }
@@ -487,16 +479,11 @@ select.business-name:hover { background: var(--fill-2); }
   @starting-style { .topbar .help-panel:popover-open::backdrop { opacity: 0; } }
   .help-panel .sheet-grab { display: block; }
   .help-panel .sheet-title { display: block; padding: 0 20px 4px; font-size: 17px; font-weight: 600; letter-spacing: normal; }
-  .help-ask { padding: 8px 16px 16px; gap: 10px; }
-  .help-ask .input { height: 44px; font-size: var(--fs-16); }
-  .help-ask-buttons .btn { height: 44px; border-radius: 12px; font-size: var(--fs-14); }
-  .help-note { font-size: var(--fs-13); }
   .help-list { padding: 6px 0; }
   .help-row { min-height: 52px; padding: 6px 20px; gap: 14px; border-radius: 0; font-size: var(--fs-16); }
   .help-row:hover { background: none; }
   .help-row:active { background: var(--fill-2); }
   .help-row > svg { width: 21px; height: 21px; }
-  .help-row-desc { font-size: var(--fs-13); }
   .help-row-out svg { width: 17px; height: 17px; }
   .help-foot { padding: 12px 20px; font-size: var(--fs-14); }
 }

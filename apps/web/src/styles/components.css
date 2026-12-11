@@ -54,8 +54,8 @@ a.card-row:hover, button.card-row:hover { background: var(--fill); color: inheri
 .callout .grow > :first-child, .callout > div > strong:first-child { font-weight: 600; }
 .callout .btn { height: 28px; padding: 0 10px; border-color: color-mix(in srgb, currentColor 18%, transparent); background: transparent; font-size: var(--fs-12); }
 .callout .btn:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
-.callout .btn-primary { border-color: var(--green-solid); background: var(--green-solid); color: #fff; }
-.callout .btn-primary:hover { background: var(--green-solid-hover); }
+.callout .btn-primary { border-color: var(--brand-action); background: var(--brand-action); color: #fff; }
+.callout .btn-primary:hover { background: var(--brand-hover); }
 @media (max-width: 900px) {
   .callout { padding: 12px 14px; border-radius: 14px; font-size: var(--fs-14); }
   .callout .btn { height: 36px; font-size: var(--fs-14); }
@@ -131,8 +131,8 @@ a.card-row:hover, button.card-row:hover { background: var(--fill); color: inheri
 .btn:focus-visible { box-shadow: var(--ring); }
 /* A file picker inside a label (its input is .sr-only, so it can take focus): the label shows it (and base.css gives it the outline). */
 label.btn:focus-within { box-shadow: var(--ring); }
-.btn-primary { background: var(--green-solid); border-color: var(--green-solid); color: #fff; font-weight: 600; }
-.btn-primary:hover:where(:not(:disabled, [aria-disabled="true"])) { background: var(--green-solid-hover); border-color: var(--green-solid-hover); color: #fff; }
+.btn-primary { background: var(--brand-action); border-color: var(--brand-action); color: #fff; font-weight: 600; }
+.btn-primary:hover:where(:not(:disabled, [aria-disabled="true"])) { background: var(--brand-hover); border-color: var(--brand-hover); color: #fff; }
 /* A key hint on the primary (New request R) reads on the green. */
 .btn-primary .kbd, .btn-primary kbd { border-color: rgba(255, 255, 255, 0.35); background: transparent; color: rgba(255, 255, 255, 0.85); }
 .btn-danger { color: var(--danger); }

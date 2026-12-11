@@ -127,7 +127,7 @@ export function HomePage() {
         <PageHeader
           title={`Welcome, ${firstName}`}
           documentTitle="Home"
-          lede="A few things make Echo Glass yours. Most take a couple of minutes."
+          lede="Set your prices, add a client and get ready for your first installation."
           actions={<Button icon="x" onClick={setup.hide}>Hide checklist</Button>}
         />
       ) : (
@@ -297,18 +297,16 @@ function SetupSection({ setup }: { setup: Extract<Setup, { state: "ready" }> }) 
 
 /** A business's first visit (Setup-Flow.dc.html, Setup-Phone.dc.html): the checklist, and ways to bring work over. */
 function FirstVisit({ setup }: { setup: Extract<Setup, { state: "ready" }> }) {
-  const session = useSession();
   const install = useInstallHint();
   return (
     <DetailColumns
       grouped
       side={
-        <Section title="Bring your work over">
+        <Section title="Quick links">
           <RelatedList>
             <RelatedRow to="/clients" title="Import clients" sub="From a spreadsheet, or add them one at a time" />
-            {session.role === "owner" && <RelatedRow to="/settings?tab=data" title="Bring your open work from Jobber" sub="Clients, quotes, jobs and invoices" />}
             {install === "prompt" && <RelatedRow onClick={() => void installApp().catch(() => undefined)} title="Get the app" sub="Echo Glass on this device, opened like any other app" />}
-            <RelatedRow onClick={openHelp} title="Ask about Echo Glass" sub="Claude or ChatGPT, from Help" />
+            <RelatedRow onClick={openHelp} title="Help" sub="Team guides and documentation" />
           </RelatedList>
         </Section>
       }

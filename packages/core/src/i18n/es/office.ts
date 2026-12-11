@@ -132,8 +132,6 @@ export default {
   "{count} with numbers that aren't clients' were left in Quo.": { one: "1 de un número que no es de un cliente se quedó en Quo.", other: "{count} de números que no son de clientes se quedaron en Quo." },
 
   // The setup checklist (features/home/SetupCard.tsx)
-  "Reminders and on-my-way texts from your own number, with Quo or your Twilio account.": "Recordatorios y avisos de en camino desde tu propio número, con Quo o tu cuenta de Twilio.",
-  "Connect Quo or Twilio": "Conectar Quo o Twilio",
 
   // Turning texting on (features/settings/ConnectEmailHint.tsx)
   "Connect <quo>Quo</quo> or <twilio>Twilio</twilio> {then}.": "Conecta <quo>Quo</quo> o <twilio>Twilio</twilio> {then}.",

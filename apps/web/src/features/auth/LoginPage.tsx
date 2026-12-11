@@ -142,9 +142,9 @@ const PICTURE_STAGES = [
 
 /** A day of the app drawn small beside sign-in: a picture, so it's read as one (the headline says what it shows). */
 const DAY = [
-  { at: 8, what: msg("Weekly mowing"), who: "Rosa D.", hue: "#2f6f6a", status: "completed" }, // i18n-ignore: a person's name
-  { at: 10.5, what: msg("Leaf cleanup"), who: "Maya O.", hue: "#2f6f6a", status: "in_progress" }, // i18n-ignore: a person's name
-  { at: 13, what: msg("Holiday lights"), who: "Henderson", hue: "#6b3fa0", status: "scheduled" },
+  { at: 8, what: msg("Site measurement"), who: "Rosa D.", hue: "#116381", status: "completed" }, // i18n-ignore: a person's name
+  { at: 10.5, what: msg("Mirror installation"), who: "Maya O.", hue: "#116381", status: "in_progress" }, // i18n-ignore: a person's name
+  { at: 13, what: msg("Backlit mirror"), who: "Henderson", hue: "#6b3fa0", status: "scheduled" },
 ] as const;
 
 /**
@@ -155,7 +155,7 @@ function DayPicture() {
   const at = (hours: number) => formatTime(new Date(2026, 10, 21, Math.floor(hours), (hours % 1) * 60).toISOString());
   return (
     <div className={styles.panel}>
-      <p className={styles.panelHead}>{t("Requests, quotes, the schedule, invoices and your crews in one place.")}</p>
+      <p className={styles.panelHead}>{t("From the first measurement to the final invoice.")}</p>
       <div className={styles.shot} aria-hidden="true">
         <div className={styles.shotStrip}>
           {PICTURE_STAGES.map((s) => (
@@ -427,7 +427,7 @@ export function LoginPage({ notice = null }: { notice?: string | null } = {}) {
     ) : null;
 
   return (
-    <AuthLayout {...signInAside()} top={top}>
+    <AuthLayout {...signInAside()} top={top} foot={<a href="/license">{t("Terms and license")}</a>}>
       <form className={styles.flow} onSubmit={submit} noValidate={false}>
         <h1 className={styles.title}>{heading}</h1>
         {mode === "sign_up" && <p className={styles.sub}>{t("Next you'll set up your business, then invite your team.")}</p>}
