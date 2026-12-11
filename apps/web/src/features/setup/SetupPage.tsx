@@ -150,7 +150,7 @@ function steps(s: SetupStatus): { title: string; summary: string; steps: ReactNo
       case "newer_database":
         return fail("This is an older version of Echo Glass than the one that last updated its database.", [
           railway
-            ? <>In your Railway project, open the <strong>crewtavo</strong> service's <strong>Settings</strong>, and under <strong>Source</strong> set the image to <Code>ghcr.io/jviars/crewtavo:latest</Code>, the newest version. Railway then redeploys it.</>
+            ? <>Redeploy the latest matching version of the Echo Glass backend from your project's source repository.</>
             : <>Get the newest Echo Glass (<Code>git pull</Code> in the echo-glass-backend folder) and run <Code>npm run instance</Code> again.</>,
         ]);
       default:
