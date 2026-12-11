@@ -9,6 +9,12 @@ import type { Permission, Role } from "@crewtavo/core";
  */
 export interface Env {
   SUPABASE_URL: string;
+  SUPABASE_DB_URL?: string;
+  DATABASE_URL?: string;
+  /** Optional read-only website feed, destination business and explicit import cutoff. */
+  ECHO_BOOKINGS_DB_URL?: string;
+  ECHO_COMPANY_ID?: string;
+  ECHO_BOOKINGS_SINCE?: string;
   SUPABASE_PUBLISHABLE_KEY?: string;
   SUPABASE_ANON_KEY?: string; // legacy name
   SUPABASE_SECRET_KEY?: string;
