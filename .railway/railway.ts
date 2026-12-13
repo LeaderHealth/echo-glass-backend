@@ -1,8 +1,6 @@
 /**
- * One Crewtavo instance as Railway Infrastructure as Code: the same five services the Railway
- * template creates for each business (deploy/README.md explains the template), and the same as
- * docker-compose.yml locally. Use it to stand up an instance from this repo, then turn that project
- * into the template. From this folder:
+ * The Echo Glass instance as Railway Infrastructure as Code: the same five services as
+ * docker-compose.yml locally, built from this repository and served at DOMAIN. From this folder:
  *
  *   npm install
  *   railway link              # an empty Railway project
@@ -10,15 +8,20 @@
  *   railway config apply      # create or update the services
  *
  * The two secrets are kept with preserve(): set them once in the dashboard (deploy/README.md lists
- * them); in the template they're generated with ${{secret(...)}}.
+ * them).
  *
  * Only crewtavo is public. It forwards /auth/v1, /rest/v1 and /storage/v1 to the others over the
  * private network (apps/api/src/lib/stack.ts).
  */
 import { defineRailway, github, group, image, preserve, project, service, volume } from "railway/iac";
 
-// The public repository the template builds from; change it to deploy your own fork.
-const REPO = "jviars/crewtavo";
+// The repository crewtavo and db build from. The original project's template and images
+// (deploy/README.md) are not builds of this fork.
+const REPO = "LeaderHealth/echo-glass-backend";
+
+// The address people use. Its DNS records are the two Railway lists for it under the crewtavo
+// service's Settings → Networking.
+const DOMAIN = "office.echoglasscompany.com";
 
 export default defineRailway(() => {
   const dbData = volume("db-data");
@@ -48,11 +51,12 @@ export default defineRailway(() => {
     healthcheck: "/api/health",
     // A new instance waits for its database and services, then sets up the schema.
     healthcheckTimeout: 600,
-    // Public networking: generate a *.up.railway.app domain for this service (port 8080) in the dashboard.
+    domains: [{ domain: DOMAIN, port: 8080 }],
     env: {
       PORT: "8080",
-      // The address people use. Settings → Web address changes it (and redeploys auth) for the owner.
-      APP_URL: "https://${{RAILWAY_PUBLIC_DOMAIN}}",
+      // Settings → Web address changes it on Railway (and redeploys auth) for the owner; change
+      // DOMAIN to match, or the next apply puts this one back.
+      APP_URL: `https://${DOMAIN}`,
       JWT_SECRET: preserve(),
       SUPABASE_DB_URL: `postgres://postgres:${dbPassword}@${dbHost}:5432/postgres`,
       SUPABASE_AUTH_URL: "http://${{auth.RAILWAY_PRIVATE_DOMAIN}}:9999",
